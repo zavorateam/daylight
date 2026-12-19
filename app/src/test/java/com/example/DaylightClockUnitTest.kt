@@ -148,10 +148,12 @@ class DaylightClockUnitTest {
         )
         assertEquals("PROVISIONAL_NOT_PERSONALIZED", vm.uiState.value.wake.statusKey.name)
         assertFalse(vm.uiState.value.wake.hasPhaseAnchor)
-        vm.toggleDemoPhaseAnchor()
+        vm.setPhaseAnchor(22, 0)
         assertTrue(vm.uiState.value.wake.hasPhaseAnchor)
         // With real v0.3.1 model rules, 1/5 personal signals remains provisional (not partial).
         assertEquals("PROVISIONAL_NOT_PERSONALIZED", vm.uiState.value.wake.statusKey.name)
+        vm.clearPhaseAnchor()
+        assertFalse(vm.uiState.value.wake.hasPhaseAnchor)
     }
 
     @Test

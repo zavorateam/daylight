@@ -36,7 +36,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -85,7 +87,7 @@ import com.example.design.ActionVariant
 import com.example.design.BadgeTone
 import com.example.design.DaylightTextField
 import com.example.design.DaylightTheme
-import com.example.design.PillChip
+import com.example.design.DaylightTimePickerDialog
 import com.example.design.SelectionCheckIcon
 import com.example.design.SettingRow
 import com.example.design.SheetOptionRow
@@ -392,17 +394,32 @@ fun AlarmCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    if (showLabelLine) {
-                        Text(
-                            text = alarm.label,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = labelColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("alarm_label_${alarm.id}")
-                        )
+                    if (showLabelLine || alarm.smartWake) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (alarm.smartWake) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WbSunny,
+                                    contentDescription = stringResource(R.string.nav_wake),
+                                    tint = labelColor,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            if (showLabelLine) {
+                                Text(
+                                    text = alarm.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = labelColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("alarm_label_${alarm.id}")
+                                )
+                            }
+                        }
                     }
                     if (showRepeatDays) {
                         Text(
@@ -572,35 +589,64 @@ fun AlarmSwitch(
 
 // ===== DownMenu sheet contents for Alarms =====
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AlarmEditorSheet(
     draft: AlarmDraft,
+    clockFormat: ClockFormat = ClockFormat.H24,
     onUpdateDraft: ((AlarmDraft) -> AlarmDraft) -> Unit,
     onOpenSoundPicker: () -> Unit,
     onOpenSnoozePicker: () -> Unit,
-    onOpenAutoStopPicker: () -> Unit
+    onOpenAutoStopPicker: () -> Unit,
+    onOpenWake: (() -> Unit)? = null
 ) {
     val c = DaylightTheme.colors
-    var timeText by remember(draft.editingId) {
-        mutableStateOf(String.format("%02d:%02d", draft.hour24, draft.minute))
+    var showTimePicker by remember { mutableStateOf(false) }
+    val displayParts = remember(draft.hour24, draft.minute, clockFormat) {
+        TimeFormatting.formatAlarmDisplay(draft.hour24, draft.minute, clockFormat)
     }
-    val timeError = TimeFormatting.parseTimeInput(timeText) == null
+    val formattedTime = remember(displayParts) {
+        if (displayParts.period != null) "${displayParts.numerals} ${displayParts.period}" else displayParts.numerals
+    }
+
+    if (showTimePicker) {
+        DaylightTimePickerDialog(
+            title = stringResource(R.string.alarm_field_time),
+            initialHour24 = draft.hour24,
+            initialMinute = draft.minute,
+            is24Hour = clockFormat == ClockFormat.H24,
+            onDismiss = { showTimePicker = false },
+            onConfirm = { h, m ->
+                onUpdateDraft { it.copy(hour24 = h, minute = m) }
+                showTimePicker = false
+            }
+        )
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        DaylightTextField(
-            value = timeText,
-            onValueChange = { raw ->
-                timeText = raw
-                TimeFormatting.parseTimeInput(raw)?.let { (h, m) ->
-                    onUpdateDraft { it.copy(hour24 = h, minute = m) }
+        SheetOptionRow(
+            title = stringResource(R.string.alarm_field_time),
+            subtitle = null,
+            onClick = { showTimePicker = true },
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = formattedTime,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = c.accent
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = c.secondary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             },
-            label = stringResource(R.string.alarm_field_time),
-            placeholder = "07:30",
-            isError = timeError,
-            supportingText = if (timeError) stringResource(R.string.alarm_time_invalid) else null,
-            modifier = Modifier.testTag("alarm_editor_time_input")
+            testTag = "alarm_editor_time_input"
         )
 
         DaylightTextField(
@@ -615,23 +661,46 @@ fun AlarmEditorSheet(
             style = MaterialTheme.typography.labelMedium,
             color = c.muted
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             SyntheticRepositories.weekdayResIds.forEach { (dayNum, dayLabelRes) ->
                 val isSelected = dayNum in draft.repeatDays
-                PillChip(
-                    label = stringResource(dayLabelRes),
-                    selected = isSelected,
+                Surface(
                     onClick = {
                         onUpdateDraft { cur ->
                             val next = if (dayNum in cur.repeatDays) cur.repeatDays - dayNum else cur.repeatDays + dayNum
                             cur.copy(repeatDays = next)
                         }
                     },
-                    testTag = "alarm_day_chip_$dayNum"
-                )
+                    shape = CircleShape,
+                    color = if (isSelected) c.accent.copy(alpha = 0.18f) else c.surface2,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isSelected) c.accent.copy(alpha = 0.6f) else c.border
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("alarm_day_chip_$dayNum")
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(dayLabelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) c.accent else c.muted,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
 
@@ -705,11 +774,31 @@ fun AlarmEditorSheet(
             )
         }
 
-        SettingRow(title = stringResource(R.string.alarm_field_smart)) {
+        SettingRow(
+            title = stringResource(R.string.alarm_field_smart),
+            showDivider = draft.smartWake && onOpenWake != null
+        ) {
             SwitchControl(
                 checked = draft.smartWake,
                 onCheckedChange = { on -> onUpdateDraft { it.copy(smartWake = on) } },
                 contentDescriptionText = stringResource(R.string.alarm_field_smart)
+            )
+        }
+
+        if (draft.smartWake && onOpenWake != null) {
+            SheetOptionRow(
+                title = stringResource(R.string.nav_wake),
+                subtitle = stringResource(R.string.alarm_open_wake_hint),
+                onClick = onOpenWake,
+                trailing = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = c.secondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                testTag = "alarm_editor_open_wake_row"
             )
         }
     }

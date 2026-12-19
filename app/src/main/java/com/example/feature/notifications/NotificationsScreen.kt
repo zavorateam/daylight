@@ -190,7 +190,7 @@ fun NotificationItemCard(
         else -> Icons.Outlined.Notifications
     }
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
         color = if (item.unread) c.accent.copy(alpha = 0.08f) else c.surface,
         border = BorderStroke(1.dp, if (item.unread) c.accent.copy(alpha = 0.42f) else c.border),
         modifier = modifier
@@ -232,7 +232,7 @@ fun NotificationItemCard(
             }
             Text(
                 text = item.timeLabel,
-                fontSize = 9.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = c.muted
             )
         }

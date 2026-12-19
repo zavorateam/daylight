@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pure vector monochrome sun-with-clock silhouette for Material You themed icons -->
+    <path
+        android:pathData="M54,31.5V27.2 M54,76.5V80.8 M31.5,54H27.2 M76.5,54H80.8 M69.9,38.1L72.9,35.1 M69.9,69.9L72.9,72.9 M38.1,69.9L35.1,72.9 M38.1,38.1L35.1,35.1"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.8" />
+    <path
+        android:pathData="M54,38.5A15.5,15.5 0,1 1,54 69.5A15.5,15.5 0,1 1,54 38.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.8" />
+    <path
+        android:pathData="M54,54L46.9,49.2 M54,54L61.8,46.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.2" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,51.3A2.7,2.7 0,1 1,54 56.7A2.7,2.7 0,1 1,54 51.3Z" />
+</vector>

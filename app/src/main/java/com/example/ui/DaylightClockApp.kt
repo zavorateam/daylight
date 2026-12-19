@@ -221,7 +221,15 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
 
                                 AppRoute.WAKE -> WakeScreen(
                                     wake = state.wake,
-                                    onToggleDemoAnchor = viewModel::toggleDemoPhaseAnchor,
+                                    clockFormat = prefs.clockFormat,
+                                    boundLightEntity = state.integrations.homeAssistant.boundEntity(
+                                        com.example.data.integrations.HaEntityRole.LIGHT_SENSOR
+                                    ),
+                                    boundSleepEntity = state.integrations.homeAssistant.boundEntity(
+                                        com.example.data.integrations.HaEntityRole.SLEEP_SENSOR
+                                    ),
+                                    onSetPhaseAnchor = viewModel::setPhaseAnchor,
+                                    onClearPhaseAnchor = viewModel::clearPhaseAnchor,
                                     onToggleRoomLight = viewModel::toggleModelledRoomLight,
                                     onSelectCandidate = viewModel::selectWakeCandidate,
                                     onUpdateConfig = viewModel::updateWakeConfigEntity,
@@ -236,7 +244,6 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     timezone = state.wake.timezone,
                                     historyCoverageDays = state.wake.recommendation?.meta?.historyCoverageDays ?: 0.0,
                                     onAddSession = { viewModel.pushDownMenu(DownMenuRoute.LogSleepSession) },
-                                    onSeedDemo = viewModel::seedDemoWakeHistory,
                                     onDeleteSession = viewModel::deleteSleepSession,
                                     onBackToWake = { viewModel.navigate(AppRoute.WAKE) }
                                 )
@@ -265,11 +272,38 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     onSaveHomeAssistantToken = viewModel::saveHomeAssistantToken,
                                     onClearHomeAssistantToken = viewModel::clearHomeAssistantToken,
                                     onTestHomeAssistant = viewModel::testHomeAssistantConnection,
+                                    onOpenHaEntityPicker = { role ->
+                                        if (state.integrations.homeAssistant.entities.isEmpty() &&
+                                            state.integrations.homeAssistant.hasStoredToken
+                                        ) {
+                                            viewModel.testHomeAssistantConnection()
+                                        }
+                                        viewModel.pushDownMenu(DownMenuRoute.HaEntityPicker(role))
+                                    },
+                                    onTriggerHaEntity = viewModel::triggerHomeAssistantEntity,
                                     onSelectSection = viewModel::setSettingsSection,
                                     onUpdatePreferences = viewModel::updatePreferences,
                                     onToggleTabVisibility = viewModel::toggleTabVisibility,
-                                    onExportDemo = { viewModel.showToast(com.example.domain.UiText.Resource(R.string.setting_privacy_toast_export)) },
-                                    onClearDemoHistory = viewModel::clearDemoHistory,
+                                    onExportData = {
+                                        val payload = viewModel.buildExportJson()
+                                        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "application/json"
+                                            putExtra(android.content.Intent.EXTRA_SUBJECT, "daylight-clock-export.json")
+                                            putExtra(android.content.Intent.EXTRA_TEXT, payload)
+                                        }
+                                        val started = runCatching {
+                                            context.startActivity(
+                                                android.content.Intent.createChooser(
+                                                    shareIntent,
+                                                    context.getString(R.string.setting_privacy_export)
+                                                )
+                                            )
+                                        }.isSuccess
+                                        if (started) {
+                                            viewModel.showToast(com.example.domain.UiText.Resource(R.string.setting_privacy_toast_export))
+                                        }
+                                    },
+                                    onClearHistory = viewModel::clearHistory,
                                     onBack = viewModel::navigateBackFromSecondary
                                 )
 
@@ -359,6 +393,14 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                 is DownMenuRoute.WidgetConfigurator -> stringResource(R.string.widget_config_title)
                 DownMenuRoute.WakeConfig -> stringResource(R.string.wake_config_title)
                 DownMenuRoute.LogSleepSession -> stringResource(R.string.wake_log_sleep_title)
+                is DownMenuRoute.HaEntityPicker -> stringResource(
+                    when (topSheet.role) {
+                        com.example.data.integrations.HaEntityRole.LIGHT_SENSOR -> R.string.ha_role_light_sensor
+                        com.example.data.integrations.HaEntityRole.SLEEP_SENSOR -> R.string.ha_role_sleep_sensor
+                        com.example.data.integrations.HaEntityRole.WAKE_LIGHT -> R.string.ha_role_wake_light
+                        com.example.data.integrations.HaEntityRole.ROUTINE_SWITCH -> R.string.ha_role_routine_switch
+                    }
+                )
                 null -> ""
             }
 
@@ -413,10 +455,17 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                         state.alarmDraft?.let { draft ->
                             AlarmEditorSheet(
                                 draft = draft,
+                                clockFormat = prefs.clockFormat,
                                 onUpdateDraft = viewModel::updateAlarmDraft,
                                 onOpenSoundPicker = { viewModel.pushDownMenu(DownMenuRoute.SoundPicker) },
                                 onOpenSnoozePicker = { viewModel.pushDownMenu(DownMenuRoute.SnoozePicker) },
-                                onOpenAutoStopPicker = { viewModel.pushDownMenu(DownMenuRoute.AutoStopPicker) }
+                                onOpenAutoStopPicker = { viewModel.pushDownMenu(DownMenuRoute.AutoStopPicker) },
+                                onOpenWake = {
+                                    viewModel.closeAllDownMenus()
+                                    if (state.route != AppRoute.WAKE) {
+                                        viewModel.navigate(AppRoute.WAKE)
+                                    }
+                                }
                             )
                         }
                     }
@@ -520,12 +569,26 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                     DownMenuRoute.WakeConfig -> {
                         WakeConfigSheet(
                             wake = state.wake,
+                            clockFormat = prefs.clockFormat,
+                            onSetPhaseAnchor = viewModel::setPhaseAnchor,
+                            onClearPhaseAnchor = viewModel::clearPhaseAnchor,
                             onUpdateConfig = viewModel::updateWakeConfigEntity
                         )
                     }
                     DownMenuRoute.LogSleepSession -> {
                         LogSleepSessionSheet(
                             onSave = viewModel::logSleepSession
+                        )
+                    }
+                    is DownMenuRoute.HaEntityPicker -> {
+                        com.example.feature.settings.HaEntityPickerSheet(
+                            role = topSheet.role,
+                            entities = state.integrations.homeAssistant.entities,
+                            selectedEntityId = state.integrations.homeAssistant.bindings.get(topSheet.role),
+                            onSelect = { entityId ->
+                                viewModel.bindHomeAssistantEntity(topSheet.role, entityId)
+                            },
+                            onRefresh = viewModel::testHomeAssistantConnection
                         )
                     }
                     null -> Unit

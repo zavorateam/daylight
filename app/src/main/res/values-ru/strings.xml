@@ -1,7 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Daylight Clock</string>
-
-    <!-- Navigation -->
     <string name="nav_world">Мировое время</string>
     <string name="nav_world_short">Мир</string>
     <string name="nav_alarms">Будильники</string>
@@ -15,8 +14,6 @@
     <string name="nav_widgets">Виджеты</string>
     <string name="nav_notifications">Уведомления</string>
     <string name="nav_settings">Настройки</string>
-
-    <!-- Common Actions & Accessibility -->
     <string name="action_close">Закрыть</string>
     <string name="action_back">Назад</string>
     <string name="action_save">Сохранить</string>
@@ -41,8 +38,8 @@
     <string name="cd_drag_handle">Потяните для изменения высоты или закрытия</string>
     <string name="cd_decrease_label">Уменьшить %1$s</string>
     <string name="cd_increase_label">Увеличить %1$s</string>
-
-    <!-- Alarms -->
+    <string name="cd_switch_to_keyboard_input">Ввести время с клавиатуры</string>
+    <string name="cd_switch_to_clock_dial">Переключить на циферблат</string>
     <string name="alarm_list_cd">Список будильников</string>
     <string name="alarm_new_title">Новый будильник</string>
     <string name="alarm_edit_title">Редактировать будильник</string>
@@ -65,14 +62,15 @@
     <string name="alarm_menu_cd">Действия для %1$s</string>
     <string name="alarm_switch_cd">Переключить будильник %1$s</string>
     <string name="alarm_add_cd">Добавить будильник</string>
-    <string name="alarm_demo_ring_cd">Демо срабатывания</string>
-    <string name="alarm_demo_ring_badge">ДЕМО-ЭКРАН СРАБАТЫВАНИЯ</string>
+    <string name="alarm_demo_ring_cd">Тест экрана будильника</string>
+    <string name="alarm_demo_ring_badge">ТЕСТ БУДИЛЬНИКА</string>
     <string name="alarm_snooze_button">Отложить (%1$d мин)</string>
     <string name="alarm_saved_toast">Будильник сохранён</string>
     <string name="alarm_duplicated_toast">Будильник дублирован</string>
     <string name="alarm_deleted_toast">Будильник удалён</string>
     <string name="alarm_snoozed_toast">Отложено на %1$d мин</string>
     <string name="alarm_edit_hint">Время, дни, звук и Snooze</string>
+    <string name="alarm_open_wake_hint">Настроить сон, окно и модель</string>
     <string name="alarm_delete_confirm_desc">Это действие удалит будильник %1$s из списка.</string>
     <string name="alarm_empty">Нет будильников</string>
     <string name="alarm_time_invalid">Укажите корректное время ЧЧ:ММ</string>
@@ -82,8 +80,6 @@
     <string name="alarm_repeat_daily">Ежедневно</string>
     <string name="alarm_repeat_weekdays">Будни</string>
     <string name="alarm_repeat_weekends">Выходные</string>
-
-    <!-- World Clock & Globe -->
     <string name="world_mode_cd">Режим отображения мирового времени</string>
     <string name="world_mode_globe">Только глобус</string>
     <string name="world_mode_combined">Глобус и список</string>
@@ -110,14 +106,10 @@
     <string name="renderer_2d">2D</string>
     <string name="renderer_2d_label">2D Canvas</string>
     <string name="renderer_3d">3D GL</string>
-
-    <!-- Clock Styles -->
     <string name="style_global">Общий</string>
     <string name="style_digital">Цифры</string>
     <string name="style_analog">Стрелки</string>
     <string name="style_hybrid">Гибрид</string>
-
-    <!-- Timers -->
     <string name="timer_add">Добавить таймер</string>
     <string name="timer_new_title">Новый таймер</string>
     <string name="timer_field_name">Название</string>
@@ -126,11 +118,9 @@
     <string name="timer_quick_start">Быстрый старт</string>
     <string name="timer_delete_cd">Удалить таймер %1$s</string>
     <string name="timer_reset_cd">Сбросить таймер %1$s</string>
-    <string name="timer_finished_badge">ТАЙМЕР ЗАВЕРШЁН · ДЕМО</string>
-    <string name="timer_history_title">История (демо)</string>
+    <string name="timer_finished_badge">ТАЙМЕР ЗАВЕРШЁН</string>
+    <string name="timer_history_title">История</string>
     <string name="timer_preset_label">%1$d мин</string>
-
-    <!-- Stopwatch -->
     <string name="sw_laps_title">Круги (%1$d)</string>
     <string name="sw_col_index">#</string>
     <string name="sw_col_split">Интервал</string>
@@ -142,14 +132,12 @@
     <string name="sw_avg">Средний</string>
     <string name="sw_save">Сохранить</string>
     <string name="sw_saved_toast">Сессия сохранена локально</string>
-
-    <!-- Daylight Wake-up & Sleep History -->
     <string name="wake_demo_badge">Модель 0.3.1</string>
     <string name="wake_status_provisional">Предварительный · не персон.</string>
     <string name="wake_status_partial">Частично персонализирован</string>
     <string name="wake_status_high">Высокая персонализация · проверка</string>
     <string name="wake_process_c_title">Process C (циркадный ритм)</string>
-    <string name="wake_process_c_on">Фазовый якорь активен (демо-маркер)</string>
+    <string name="wake_process_c_on">Фазовый якорь активен</string>
     <string name="wake_process_c_off">Отключён (нет био-якоря фазы)</string>
     <string name="wake_process_s_title">Process S (давление сна)</string>
     <string name="wake_process_s_value">У постели %1$.2f · при подъёме %2$.2f [%3$.2f–%4$.2f]</string>
@@ -218,8 +206,7 @@
     <string name="wake_flag_relative_ranking">Балл отражает относительное ранжирование внутри окна</string>
     <string name="wake_log_sleep_title">Записать ночь</string>
     <string name="wake_log_sleep_action">Добавить ночь</string>
-    <string name="wake_load_demo_nights">Загрузить 7 демо-ночей</string>
-    <string name="wake_sleep_empty">Пока нет сохранённых ночей сна. Добавьте запись вручную или загрузите 7-дневный демо-шаблон для разогрева Process S.</string>
+    <string name="wake_sleep_empty">Пока нет сохранённых ночей сна. Нажмите «Добавить ночь», чтобы вести историю сна.</string>
     <string name="wake_placeholder_note">Локальный расчёт v0.3.1 (Monte Carlo, не медицинский прибор)</string>
     <string name="sleep_demo_tag">ИСТОРИЯ · %1$d НОЧ.</string>
     <string name="sleep_avg_duration">Средняя длительность</string>
@@ -227,9 +214,9 @@
     <string name="sleep_edi_coverage">Покрытие Process S</string>
     <string name="sleep_coverage_days">%1$.1f / 7 дн.</string>
     <string name="sleep_duration_hm">%1$d ч %2$s м</string>
-    <string name="sleep_demo_source">Демо · Оценка</string>
+    <string name="sleep_demo_source">Оценка</string>
     <string name="sleep_source_manual">Вручную</string>
-    <string name="sleep_source_demo">Демо</string>
+    <string name="sleep_source_demo">Оценка</string>
     <string name="sleep_source_estimate">Оценка</string>
     <string name="sleep_source_activity">По активности</string>
     <string name="sleep_log_bed">Отбой: %1$s</string>
@@ -238,10 +225,7 @@
     <string name="sleep_log_date_days_ago">%1$d дн. назад</string>
     <string name="sleep_log_source_title">Источник данных</string>
     <string name="sleep_saved_toast">Ночь сна сохранена</string>
-    <string name="sleep_demo_loaded_toast">Загружено 7 демо-ночей</string>
     <string name="sleep_delete_cd">Удалить запись сна</string>
-
-    <!-- Settings -->
     <string name="settings_appearance">Внешний вид</string>
     <string name="settings_navigation">Навигация</string>
     <string name="settings_connectivity">Интеграции</string>
@@ -254,7 +238,6 @@
     <string name="settings_widgets">Виджеты</string>
     <string name="settings_privacy">Приватность и данные</string>
     <string name="settings_about">О приложении</string>
-
     <string name="setting_language">Язык приложения</string>
     <string name="setting_language_subtitle">Независимо от системного языка устройства</string>
     <string name="language_system">Системный</string>
@@ -294,7 +277,7 @@
     <string name="setting_offline_mode">Автономный режим приложения</string>
     <string name="setting_connectivity_note">Управляет только источниками приложения, не системным Wi-Fi/сотовой сетью</string>
     <string name="setting_data_saver">Экономия трафика</string>
-    <string name="setting_source_weather">Погода (демо)</string>
+    <string name="setting_source_weather">Погода</string>
     <string name="setting_source_calendar">Календарь (не подключено)</string>
     <string name="setting_source_ha">Home Assistant (не подключено)</string>
     <string name="setting_alarm_default_sound">Мелодия по умолчанию</string>
@@ -306,17 +289,17 @@
     <string name="setting_alarm_show_days">Показывать дни повтора</string>
     <string name="setting_timer_keep_screen">Держать экран активным</string>
     <string name="setting_timer_sound">Звук завершения таймера</string>
-    <string name="setting_location_auto">Текущая геолокация (opt-in)</string>
+    <string name="setting_location_auto">Геолокация</string>
     <string name="setting_location_permission_note">Разрешение не запрашивалось (фаза 01)</string>
-    <string name="setting_calendar_opt_in">Доступ к календарю (opt-in)</string>
+    <string name="setting_calendar_opt_in">Календарь</string>
     <string name="setting_calendar_note">Подключение Calendar Provider — в фазе 04</string>
-    <string name="setting_ha_opt_in">Интеграция Home Assistant (opt-in)</string>
+    <string name="setting_ha_opt_in">Home Assistant</string>
     <string name="setting_ha_url">URL сервера (локально)</string>
     <string name="setting_ha_note">Токены не хранятся в коде; защищённое хранилище — фаза 04</string>
-    <string name="setting_privacy_export">Экспорт локальных данных (демо)</string>
-    <string name="setting_privacy_delete">Очистить демо-историю</string>
-    <string name="setting_privacy_toast_export">Экспорт запланирован (демо)</string>
-    <string name="setting_privacy_toast_clear">История уведомлений и сна очищена (демо)</string>
+    <string name="setting_privacy_export">Экспорт данных</string>
+    <string name="setting_privacy_delete">Очистить историю</string>
+    <string name="setting_privacy_toast_export">Экспорт готов к отправке</string>
+    <string name="setting_privacy_toast_clear">История уведомлений и сна очищена</string>
     <string name="history_cleared_toast">История уведомлений и сна очищена</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">Фаза 03 · Wake-up 0.3.1 + Room</string>
@@ -327,10 +310,8 @@
     <string name="setting_first_weekday">Первый день недели</string>
     <string name="weekday_mon">Понедельник</string>
     <string name="weekday_sun">Воскресенье</string>
-
-    <!-- Widgets -->
     <string name="widget_preview_badge">Preview</string>
-    <string name="widget_home_label">Виджет рабочего стола (демо)</string>
+    <string name="widget_home_label">Виджет рабочего стола</string>
     <string name="widget_stale_note">Обновление ограничено ОС; не ежесекундный refresh</string>
     <string name="widget_configure">Настроить</string>
     <string name="widget_config_title">Настройка виджета</string>
@@ -339,8 +320,6 @@
     <string name="widget_size_large">LARGE</string>
     <string name="widget_opacity_label">Прозрачность фона (%1$d%%)</string>
     <string name="widget_show_secondary">Показывать доп. поле</string>
-
-    <!-- Notifications -->
     <string name="notif_filter_all">Все (%1$d)</string>
     <string name="notif_filter_unread">Непрочитанные</string>
     <string name="notif_filter_alarms">Будильники</string>
@@ -350,8 +329,6 @@
     <string name="notif_clear_all">Очистить</string>
     <string name="notif_empty">Уведомлений нет</string>
     <string name="notif_demo_disclaimer">Локальная история событий в Room (системная доставка — по статусу разрешений ниже)</string>
-
-    <!-- Phase 02 Delivery & Channels -->
     <string name="notif_channel_alarms">Будильники</string>
     <string name="notif_channel_alarms_desc">Точные сигналы будильников с кнопками Отложить и Выключить</string>
     <string name="notif_channel_timers">Таймеры</string>
@@ -377,8 +354,6 @@
     <string name="delivery_notif_note">Без разрешения системные уведомления не будут отображаться</string>
     <string name="alarm_scheduled_toast">Запланирован %1$s</string>
     <string name="alarm_scheduled_fallback_toast">Запланирован %1$s (неточный режим)</string>
-
-    <!-- Weekdays Short -->
     <string name="day_mon">Пн</string>
     <string name="day_tue">Вт</string>
     <string name="day_wed">Ср</string>
@@ -386,24 +361,16 @@
     <string name="day_fri">Пт</string>
     <string name="day_sat">Сб</string>
     <string name="day_sun">Вс</string>
-
-    <!-- Palettes -->
     <string name="palette_plum_coral">Слива и коралл</string>
     <string name="palette_ocean">Океан</string>
     <string name="palette_lavender">Лаванда</string>
     <string name="palette_graphite">Графит</string>
-
-    <!-- Countdown -->
     <string name="countdown_less_than_min">меньше минуты</string>
     <string name="countdown_days_hours_mins">через %1$d д %2$d ч %3$d мин</string>
     <string name="countdown_hours_mins">через %1$d ч %2$d мин</string>
     <string name="countdown_mins">через %1$d мин</string>
-
-    <!-- World Clock Toasts -->
     <string name="world_city_added_toast">Город добавлен</string>
     <string name="world_home_updated_toast">Домашний город обновлён</string>
-
-    <!-- Localized Seed Defaults -->
     <string name="seed_alarm_unrushed">Без спешки</string>
     <string name="seed_timer_tea">Чай</string>
     <string name="seed_timer_break">Перерыв</string>
@@ -413,11 +380,9 @@
     <string name="seed_notif_wake_title">Wake-up: предварительный</string>
     <string name="seed_notif_wake_msg" formatted="false">Нет калибровки PSG или melanopic EDI (&lt; 80%)</string>
     <string name="seed_notif_alarm_title">Будильник включён</string>
-    <string name="seed_notif_alarm_msg">%1$s · 10:30 (демо)</string>
+    <string name="seed_notif_alarm_msg">%1$s · 10:30</string>
     <string name="seed_notif_weather_title">Погода обновлена</string>
-    <string name="seed_notif_weather_msg">Демо-данные · 06:00</string>
-
-    <!-- Regions -->
+    <string name="seed_notif_weather_msg">Обновлено · 06:00</string>
     <string name="region_africa">Африка</string>
     <string name="region_america">Америка</string>
     <string name="region_antarctica">Антарктика</string>
@@ -431,8 +396,6 @@
     <string name="region_azores">Азорские острова</string>
     <string name="region_utc">Всемирное координированное время</string>
     <string name="region_system">Система</string>
-
-    <!-- Cities -->
     <string name="city_kaliningrad">Калининград</string>
     <string name="city_moscow">Москва</string>
     <string name="city_st_petersburg">Санкт-Петербург</string>
@@ -564,7 +527,6 @@
     <string name="city_montevideo">Монтевидео</string>
     <string name="city_la_paz">Ла-Пас</string>
     <string name="city_manaus">Манаус</string>
-
     <string name="widget_state_running">Идёт</string>
     <string name="widget_state_paused">Пауза</string>
     <string name="integration_sync_now">Обновить</string>
@@ -587,4 +549,37 @@
     <string name="integration_status_connecting">Подключение…</string>
     <string name="integration_status_connected">Подключено</string>
     <string name="integration_status_error">Ошибка: %1$s</string>
+    <string name="ha_bindings_title">Устройства и датчики</string>
+    <string name="ha_role_light_sensor">Датчик освещённости</string>
+    <string name="ha_role_sleep_sensor">Датчик сна / присутствия</string>
+    <string name="ha_role_wake_light">Свет для пробуждения</string>
+    <string name="ha_role_routine_switch">Выключатель / сценарий утра</string>
+    <string name="ha_not_selected">Не выбрано</string>
+    <string name="ha_trigger_test">Тест</string>
+    <string name="ha_picker_search_hint">Поиск по имени или entity_id</string>
+    <string name="ha_picker_result_count">%1$d из %2$d объектов</string>
+    <string name="ha_picker_clear">Сбросить</string>
+    <string name="ha_picker_empty_hint">Список ещё не загружен. Нажмите «Проверить подключение», чтобы получить сущности с сервера.</string>
+    <string name="ha_picker_no_matches">Ничего не найдено по фильтру.</string>
+    <string name="ha_service_sent_toast">Команда отправлена в Home Assistant</string>
+    <string name="ha_service_error_toast">Не удалось отправить команду в Home Assistant</string>
+    <string name="ha_wake_light_reading">Датчик HA (%1$s): %2$s (фотопическая, не калиброванный EDI)</string>
+    <string name="ha_wake_sleep_reading">Датчик HA (%1$s): %2$s</string>
+    <string name="wake_filtered_start_note">Минуты с %1$s до %2$s отсечены по вероятности минимального сна (&lt; 90%%).</string>
+    <string name="wake_unpersonalized_edge_note">Персональные биомаркеры пока не заданы (0/5), поэтому индекс монотонно растёт к концу окна.</string>
+    <string name="wake_process_c_anchor_time">Ручной якорь фазы: %1$s</string>
+    <string name="wake_cfg_address_label">Название места / комнаты</string>
+    <string name="wake_cfg_floor_label">Этаж</string>
+    <string name="wake_cfg_room_width_label">Шир. (м)</string>
+    <string name="wake_cfg_room_depth_label">Глуб. (м)</string>
+    <string name="wake_cfg_room_height_label">Выс. пот. (м)</string>
+    <string name="wake_cfg_window_width_label">Окно Ш (м)</string>
+    <string name="wake_cfg_window_height_label">Окно В (м)</string>
+    <string name="wake_cfg_window_sill_label">Подок. (м)</string>
+    <string name="wake_cfg_bed_dist_slider">Кровать от окна (макс. %1$.1f м)</string>
+    <string name="wake_cfg_target_sleep_label">Цель сна (ч)</string>
+    <string name="wake_cfg_latency_mean_label">Латентн. ср. (м)</string>
+    <string name="wake_cfg_latency_sd_label">Разброс SD (м)</string>
+    <string name="wake_cfg_last_act_label">Активн. +мин</string>
+    <string name="wake_cfg_set_anchor">Задать якорь фазы</string>
 </resources>

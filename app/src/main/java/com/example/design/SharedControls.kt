@@ -33,23 +33,32 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +80,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 
 enum class BadgeTone { NEUTRAL, ACCENT, TEAL, WARNING, DANGER }
@@ -161,7 +172,12 @@ fun ActionButton(
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
         }
-        Text(text = text, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 
     when (variant) {
@@ -716,3 +732,126 @@ fun SheetOptionRow(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DaylightTimePickerDialog(
+    title: String,
+    initialHour24: Int,
+    initialMinute: Int,
+    is24Hour: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (hour24: Int, minute: Int) -> Unit
+) {
+    val c = DaylightTheme.colors
+    val pickerState = rememberTimePickerState(
+        initialHour = initialHour24.coerceIn(0, 23),
+        initialMinute = initialMinute.coerceIn(0, 59),
+        is24Hour = is24Hour
+    )
+    var useKeyboardInput by remember { mutableStateOf(false) }
+
+    val pickerColors = TimePickerDefaults.colors(
+        clockDialColor = c.surface2,
+        clockDialSelectedContentColor = c.accentText,
+        clockDialUnselectedContentColor = c.text,
+        selectorColor = c.accent,
+        containerColor = c.surface,
+        periodSelectorBorderColor = c.border,
+        periodSelectorSelectedContainerColor = c.accent.copy(alpha = 0.22f),
+        periodSelectorUnselectedContainerColor = c.surface2,
+        periodSelectorSelectedContentColor = c.accent,
+        periodSelectorUnselectedContentColor = c.muted,
+        timeSelectorSelectedContainerColor = c.accent.copy(alpha = 0.22f),
+        timeSelectorUnselectedContainerColor = c.surface2,
+        timeSelectorSelectedContentColor = c.accent,
+        timeSelectorUnselectedContentColor = c.text
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
+            color = c.surface,
+            border = BorderStroke(1.dp, c.border),
+            tonalElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .testTag("m3_time_picker_dialog")
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.text,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                val pickerTypography = MaterialTheme.typography.copy(
+                    displayLarge = androidx.compose.ui.text.TextStyle(
+                        fontFamily = UiBodyFontFamily,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 57.sp,
+                        lineHeight = 64.sp,
+                        letterSpacing = (-0.25).sp,
+                        fontFeatureSettings = "tnum, lnum"
+                    )
+                )
+                MaterialTheme(
+                    colorScheme = MaterialTheme.colorScheme,
+                    typography = pickerTypography,
+                    shapes = MaterialTheme.shapes
+                ) {
+                    if (useKeyboardInput) {
+                        TimeInput(state = pickerState, colors = pickerColors)
+                    } else {
+                        TimePicker(state = pickerState, colors = pickerColors)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { useKeyboardInput = !useKeyboardInput },
+                        modifier = Modifier.testTag("time_picker_mode_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (useKeyboardInput) Icons.Outlined.Schedule else Icons.Outlined.Keyboard,
+                            contentDescription = stringResource(
+                                if (useKeyboardInput) R.string.cd_switch_to_clock_dial
+                                else R.string.cd_switch_to_keyboard_input
+                            ),
+                            tint = c.secondary
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionButton(
+                            text = stringResource(R.string.action_cancel),
+                            variant = ActionVariant.GHOST,
+                            onClick = onDismiss,
+                            testTag = "time_picker_cancel_button"
+                        )
+                        ActionButton(
+                            text = stringResource(R.string.action_done),
+                            variant = ActionVariant.PRIMARY,
+                            onClick = { onConfirm(pickerState.hour, pickerState.minute) },
+                            testTag = "time_picker_confirm_button"
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

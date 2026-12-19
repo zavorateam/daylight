@@ -521,6 +521,7 @@ class DaylightClockViewModel(
                             minute = d.minute,
                             label = cleanLabel,
                             repeatDays = d.repeatDays,
+                            enabled = d.enabled,
                             soundName = d.soundName,
                             volume = d.volume,
                             fadeIn = d.fadeIn,
@@ -552,11 +553,23 @@ class DaylightClockViewModel(
                 savedAlarm = created
                 listOf(created) + state.alarms
             }
+            val toast = savedAlarm?.takeIf { it.enabled }?.let { alarm ->
+                AlarmScheduleCalculator.computeNextTrigger(alarm, now)?.let { trigger ->
+                    val p = AlarmScheduleCalculator.computeCountdown(trigger.triggerEpochMs, now)
+                    UiText.AlarmScheduled(
+                        p.lessThanMinute,
+                        p.days,
+                        p.hours,
+                        p.minutes,
+                        state.deliveryStatus.exactAlarmsAllowed
+                    )
+                }
+            } ?: UiText.Resource(R.string.alarm_saved_toast)
             state.copy(
                 alarms = updatedList,
                 alarmDraft = null,
                 downMenuStack = emptyList(),
-                toast = UiText.Resource(R.string.alarm_saved_toast)
+                toast = toast
             )
         }
 
@@ -995,6 +1008,7 @@ class DaylightClockViewModel(
                     windowStart = formatMinutesOfDay(cfg.windowStartMinutesOfDay),
                     windowEnd = formatMinutesOfDay(cfg.windowEndMinutesOfDay),
                     hasPhaseAnchor = cfg.phaseOriginAtEpochMs != null,
+                    phaseOriginAtEpochMs = cfg.phaseOriginAtEpochMs,
                     bedMinutesOfDay = cfg.bedMinutesOfDay,
                     lastActivityOffsetMin = cfg.lastActivityOffsetMin,
                     windowStartMinutesOfDay = cfg.windowStartMinutesOfDay,
@@ -1010,6 +1024,8 @@ class DaylightClockViewModel(
                     useModelledRoomLight = cfg.useModelledRoomLight,
                     timezone = cfg.timezone,
                     addressLabel = cfg.addressLabel,
+                    latitudeDeg = cfg.latitudeDeg,
+                    longitudeDeg = cfg.longitudeDeg,
                     floorIndex = cfg.floorIndex,
                     roomWidthM = cfg.roomWidthM,
                     roomDepthM = cfg.roomDepthM,
@@ -1080,10 +1096,23 @@ class DaylightClockViewModel(
                     val modelCfg = cfg.toWakeModelConfig()
                     val cycleDist = WakeOptimizer.fitCycleDistribution(modelCfg)
                     val onsetCal = WakeOptimizer.fitSleepOnsetLatency(sessions, modelCfg)
+                    val activeLoc = _uiState.value.integrations.location
+                    val roomCfg = cfg.toDaylightRoomConfig().let { rc ->
+                        if (_uiState.value.preferences.locationOptIn &&
+                            activeLoc.latitude != null && activeLoc.longitude != null
+                        ) {
+                            rc.copy(
+                                location = rc.location.copy(
+                                    latitudeDeg = activeLoc.latitude,
+                                    longitudeDeg = activeLoc.longitude
+                                )
+                            )
+                        } else rc
+                    }
                     val lightSamples = if (cfg.useModelledRoomLight) {
                         val lookbackMs = modelCfg.light.prewakeLookbackMinutes * 60_000L
                         DaylightGeometryModel.estimatePrewakeLightSeries(
-                            config = cfg.toDaylightRoomConfig(),
+                            config = roomCfg,
                             startEpochMs = winStartMs - lookbackMs,
                             endEpochMs = winEndMs,
                             stepMinutes = 5
@@ -1179,21 +1208,23 @@ class DaylightClockViewModel(
         }
     }
 
-    fun toggleDemoPhaseAnchor() {
+    fun setPhaseAnchor(hour24: Int, minute: Int) {
         updateWakeConfigEntity { cfg ->
-            if (cfg.phaseOriginAtEpochMs != null) {
-                cfg.copy(phaseOriginAtEpochMs = null, phaseOriginSource = "unanchored")
-            } else {
-                val tz = TimeZone.getTimeZone(cfg.timezone)
-                val cal = Calendar.getInstance(tz).apply {
-                    timeInMillis = wallClockProvider()
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                cfg.copy(phaseOriginAtEpochMs = cal.timeInMillis, phaseOriginSource = "demo_anchor")
+            val tz = TimeZone.getTimeZone(cfg.timezone)
+            val cal = Calendar.getInstance(tz).apply {
+                timeInMillis = wallClockProvider()
+                set(Calendar.HOUR_OF_DAY, hour24.coerceIn(0, 23))
+                set(Calendar.MINUTE, minute.coerceIn(0, 59))
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
             }
+            cfg.copy(phaseOriginAtEpochMs = cal.timeInMillis, phaseOriginSource = "manual_anchor")
+        }
+    }
+
+    fun clearPhaseAnchor() {
+        updateWakeConfigEntity { cfg ->
+            cfg.copy(phaseOriginAtEpochMs = null, phaseOriginSource = "unanchored")
         }
     }
 
@@ -1256,57 +1287,6 @@ class DaylightClockViewModel(
         recomputeWakeRecommendation()
     }
 
-    fun seedDemoWakeHistory() {
-        val cfg = cachedWakeConfig
-        val tz = TimeZone.getTimeZone(cfg.timezone)
-        val now = wallClockProvider()
-        val samplePairs = listOf(
-            Pair(23 * 60 + 5, 7 * 60 + 25),
-            Pair(23 * 60 + 20, 7 * 60 + 40),
-            Pair(22 * 60 + 55, 7 * 60 + 10),
-            Pair(23 * 60 + 40, 7 * 60 + 50),
-            Pair(23 * 60 + 10, 7 * 60 + 30),
-            Pair(23 * 60 + 0, 7 * 60 + 45),
-            Pair(23 * 60 + 15, 7 * 60 + 20)
-        )
-        val sessions = samplePairs.mapIndexed { idx, (bedMin, wakeMin) ->
-            val daysAgo = idx + 1
-            val cal = Calendar.getInstance(tz).apply {
-                timeInMillis = now
-                add(Calendar.DAY_OF_YEAR, -daysAgo)
-            }
-            val y = cal.get(Calendar.YEAR)
-            val d = cal.get(Calendar.DAY_OF_YEAR)
-            val bedMs = Calendar.getInstance(tz).apply {
-                clear(); set(Calendar.YEAR, y); set(Calendar.DAY_OF_YEAR, d - 1)
-                set(Calendar.HOUR_OF_DAY, bedMin / 60); set(Calendar.MINUTE, bedMin % 60)
-            }.timeInMillis
-            val wakeMs = Calendar.getInstance(tz).apply {
-                clear(); set(Calendar.YEAR, y); set(Calendar.DAY_OF_YEAR, d)
-                set(Calendar.HOUR_OF_DAY, wakeMin / 60); set(Calendar.MINUTE, wakeMin % 60)
-            }.timeInMillis
-            ModelSleepSession(
-                bedEntryEpochMs = bedMs,
-                lastActivityEpochMs = bedMs + 8 * 60_000L,
-                wakeEpochMs = wakeMs,
-                sleepOnsetEpochMs = null,
-                source = "demo_activity",
-                nightId = "demo_seed_$daysAgo"
-            )
-        }
-        _uiState.update { state ->
-            state.copy(
-                wake = state.wake.copy(loggedSessions = sessions),
-                toast = UiText.Resource(R.string.sleep_demo_loaded_toast),
-                toastMessage = null
-            )
-        }
-        repository?.let { repo ->
-            viewModelScope.launch { repo.saveWakeSleepSessions(sessions) }
-        }
-        recomputeWakeRecommendation()
-    }
-
     fun deleteSleepSession(nightId: String) {
         _uiState.update { state ->
             state.copy(
@@ -1322,26 +1302,48 @@ class DaylightClockViewModel(
     }
 
     fun applyWakeTimeToNewAlarm() {
-        val target = _uiState.value.wake.targetTime
+        val state = _uiState.value
+        val target = state.wake.targetTime
         val parts = target.split(":")
         val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 8
         val min = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-        val prefs = _uiState.value.preferences
-        val draft = AlarmDraft(
-            editingId = null,
-            hour24 = hour,
-            minute = min,
-            label = "Daylight Wake-up",
-            repeatDays = setOf(1, 2, 3, 4, 5),
-            enabled = true,
-            soundName = prefs.defaultAlarmSound,
-            volume = 72,
-            fadeIn = true,
-            vibration = prefs.defaultAlarmVibration,
-            snoozeMinutes = prefs.defaultSnoozeMinutes,
-            autoStopMinutes = prefs.defaultAutoStopMinutes,
-            smartWake = true
-        )
+        val prefs = state.preferences
+        val existing = state.alarms.firstOrNull {
+            it.smartWake || it.label.equals("Daylight Wake-up", ignoreCase = true)
+        }
+        val draft = if (existing != null) {
+            AlarmDraft(
+                editingId = existing.id,
+                hour24 = hour,
+                minute = min,
+                label = existing.label.ifBlank { "Daylight Wake-up" },
+                repeatDays = existing.repeatDays,
+                enabled = true,
+                soundName = existing.soundName,
+                volume = existing.volume,
+                fadeIn = existing.fadeIn,
+                vibration = existing.vibration,
+                snoozeMinutes = existing.snoozeMinutes,
+                autoStopMinutes = existing.autoStopMinutes,
+                smartWake = true
+            )
+        } else {
+            AlarmDraft(
+                editingId = null,
+                hour24 = hour,
+                minute = min,
+                label = "Daylight Wake-up",
+                repeatDays = setOf(1, 2, 3, 4, 5),
+                enabled = true,
+                soundName = prefs.defaultAlarmSound,
+                volume = 72,
+                fadeIn = true,
+                vibration = prefs.defaultAlarmVibration,
+                snoozeMinutes = prefs.defaultSnoozeMinutes,
+                autoStopMinutes = prefs.defaultAutoStopMinutes,
+                smartWake = true
+            )
+        }
         _uiState.update {
             it.copy(
                 alarmDraft = draft,
@@ -1418,7 +1420,7 @@ class DaylightClockViewModel(
         }
     }
 
-    fun clearDemoHistory() {
+    fun clearHistory() {
         _uiState.update {
             it.copy(
                 notifications = emptyList(),
@@ -1433,6 +1435,73 @@ class DaylightClockViewModel(
                 repo.clearTimerHistory()
             }
         }
+    }
+
+    /**
+     * Builds a sanitized JSON snapshot of local user data for sharing/backup.
+     * Deliberately excludes any stored credentials or Home Assistant access tokens.
+     */
+    fun buildExportJson(): String {
+        val state = _uiState.value
+        val prefs = state.preferences
+        val root = org.json.JSONObject()
+        root.put("app", "Daylight Clock")
+        root.put("exportedAtEpochMs", System.currentTimeMillis())
+
+        val prefsJson = org.json.JSONObject()
+            .put("paletteId", prefs.paletteId.name)
+            .put("themeMode", prefs.themeMode.name)
+            .put("clockFormat", prefs.clockFormat.name)
+            .put("globalClockStyle", prefs.globalClockStyle.name)
+            .put("homeScreenTab", prefs.homeScreenTab.name)
+            .put("worldClockDefaultMode", prefs.worldClockDefaultMode.name)
+            .put("screenCornerRadiusDp", prefs.screenCornerRadiusDp)
+            .put("offlineMode", prefs.appOfflineMode)
+        root.put("preferences", prefsJson)
+
+        root.put("homeCityId", state.homeCityId)
+        root.put("savedCityIds", org.json.JSONArray(state.savedCityIds))
+
+        val alarmsArr = org.json.JSONArray()
+        state.alarms.forEach { a ->
+            alarmsArr.put(
+                org.json.JSONObject()
+                    .put("id", a.id)
+                    .put("time", a.timeText24)
+                    .put("label", a.label)
+                    .put("enabled", a.enabled)
+                    .put("sound", a.soundName)
+                    .put("repeatDays", org.json.JSONArray(a.repeatDays.toList()))
+            )
+        }
+        root.put("alarms", alarmsArr)
+
+        val timersArr = org.json.JSONArray()
+        state.timers.forEach { t ->
+            timersArr.put(
+                org.json.JSONObject()
+                    .put("id", t.id)
+                    .put("name", t.name)
+                    .put("totalSeconds", t.totalSeconds)
+                    .put("remainingSeconds", t.remainingSeconds)
+                    .put("running", t.running)
+            )
+        }
+        root.put("timers", timersArr)
+
+        val sleepArr = org.json.JSONArray()
+        state.wake.loggedSessions.forEach { s ->
+            sleepArr.put(
+                org.json.JSONObject()
+                    .put("nightId", s.nightId)
+                    .put("bedEntryEpochMs", s.bedEntryEpochMs)
+                    .put("sleepOnsetEpochMs", s.sleepOnsetEpochMs ?: org.json.JSONObject.NULL)
+                    .put("wakeEpochMs", s.wakeEpochMs ?: org.json.JSONObject.NULL)
+                    .put("source", s.source)
+            )
+        }
+        root.put("sleepSessions", sleepArr)
+        return root.toString(2)
     }
 
     // ===== Widgets =====
@@ -1578,11 +1647,14 @@ class DaylightClockViewModel(
         val repo = homeAssistantRepository ?: return
         val saved = repo.saveToken(token)
         val prefs = _uiState.value.preferences
+        val prev = _uiState.value.integrations.homeAssistant
         val base = repo.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode)
         _uiState.update {
             it.copy(
                 integrations = it.integrations.copy(
                     homeAssistant = base.copy(
+                        entities = prev.entities,
+                        entityCount = prev.entityCount,
                         errorDetail = if (saved) null else "keystore_error"
                     )
                 ),
@@ -1629,6 +1701,49 @@ class DaylightClockViewModel(
                 nowEpochMs = wallClockProvider()
             )
             _uiState.update { it.copy(integrations = it.integrations.copy(homeAssistant = status)) }
+        }
+    }
+
+    fun bindHomeAssistantEntity(role: com.example.data.integrations.HaEntityRole, entityId: String?) {
+        val repo = homeAssistantRepository
+        _uiState.update { state ->
+            val nextBindings = state.integrations.homeAssistant.bindings.withRole(role, entityId)
+            repo?.saveBindings(nextBindings)
+            state.copy(
+                integrations = state.integrations.copy(
+                    homeAssistant = state.integrations.homeAssistant.copy(bindings = nextBindings)
+                )
+            )
+        }
+        popDownMenu()
+    }
+
+    fun triggerHomeAssistantEntity(role: com.example.data.integrations.HaEntityRole) {
+        val repo = homeAssistantRepository ?: return
+        val state = _uiState.value
+        val prefs = state.preferences
+        val entityId = state.integrations.homeAssistant.bindings.get(role) ?: return
+        val service = when (entityId.substringBefore('.')) {
+            "automation" -> "trigger"
+            "scene", "script" -> "turn_on"
+            else -> "toggle"
+        }
+        viewModelScope.launch {
+            val result = repo.callEntityService(
+                optIn = prefs.homeAssistantOptIn,
+                offlineMode = prefs.appOfflineMode,
+                rawUrl = prefs.homeAssistantUrl,
+                entityId = entityId,
+                service = service
+            )
+            _uiState.update { cur ->
+                val msg = if (result.isSuccess) {
+                    UiText.Resource(R.string.ha_service_sent_toast)
+                } else {
+                    UiText.Resource(R.string.ha_service_error_toast)
+                }
+                cur.copy(toast = msg, toastMessage = null)
+            }
         }
     }
 

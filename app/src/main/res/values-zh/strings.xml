@@ -1,7 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Daylight Clock</string>
-
-    <!-- Navigation -->
     <string name="nav_world">世界时钟</string>
     <string name="nav_world_short">世界</string>
     <string name="nav_alarms">闹钟</string>
@@ -15,8 +14,6 @@
     <string name="nav_widgets">小组件</string>
     <string name="nav_notifications">通知</string>
     <string name="nav_settings">设置</string>
-
-    <!-- Common Actions & Accessibility -->
     <string name="action_close">关闭</string>
     <string name="action_back">返回</string>
     <string name="action_save">保存</string>
@@ -41,8 +38,8 @@
     <string name="cd_drag_handle">拖动以调整高度或关闭</string>
     <string name="cd_decrease_label">减少 %1$s</string>
     <string name="cd_increase_label">增加 %1$s</string>
-
-    <!-- Alarms -->
+    <string name="cd_switch_to_keyboard_input">切换为文本输入</string>
+    <string name="cd_switch_to_clock_dial">切换为表盘选择</string>
     <string name="alarm_list_cd">闹钟列表</string>
     <string name="alarm_new_title">新建闹钟</string>
     <string name="alarm_edit_title">编辑闹钟</string>
@@ -65,14 +62,15 @@
     <string name="alarm_menu_cd">%1$s 的操作</string>
     <string name="alarm_switch_cd">切换闹钟 %1$s</string>
     <string name="alarm_add_cd">添加闹钟</string>
-    <string name="alarm_demo_ring_cd">预览响铃画面</string>
-    <string name="alarm_demo_ring_badge">响铃画面预览</string>
+    <string name="alarm_demo_ring_cd">测试响铃界面</string>
+    <string name="alarm_demo_ring_badge">闹钟测试</string>
     <string name="alarm_snooze_button">稍后提醒（%1$d 分钟）</string>
     <string name="alarm_saved_toast">闹钟已保存</string>
     <string name="alarm_duplicated_toast">闹钟已复制</string>
     <string name="alarm_deleted_toast">闹钟已删除</string>
     <string name="alarm_snoozed_toast">已推迟 %1$d 分钟</string>
     <string name="alarm_edit_hint">时间、日期、铃声与稍后提醒</string>
+    <string name="alarm_open_wake_hint">调整就寝时间、窗口和模型</string>
     <string name="alarm_delete_confirm_desc">此操作将从列表中删除闹钟 %1$s。</string>
     <string name="alarm_empty">暂无闹钟</string>
     <string name="alarm_time_invalid">请输入有效的时间 HH:MM</string>
@@ -82,8 +80,6 @@
     <string name="alarm_repeat_daily">每天</string>
     <string name="alarm_repeat_weekdays">工作日</string>
     <string name="alarm_repeat_weekends">周末</string>
-
-    <!-- World Clock & Globe -->
     <string name="world_mode_cd">世界时钟显示模式</string>
     <string name="world_mode_globe">仅地球仪</string>
     <string name="world_mode_combined">地球仪与列表</string>
@@ -110,14 +106,10 @@
     <string name="renderer_2d">2D</string>
     <string name="renderer_2d_label">2D 画布</string>
     <string name="renderer_3d">3D GL</string>
-
-    <!-- Clock Styles -->
     <string name="style_global">全局</string>
     <string name="style_digital">数字</string>
     <string name="style_analog">指针</string>
     <string name="style_hybrid">混合</string>
-
-    <!-- Timers -->
     <string name="timer_add">添加计时器</string>
     <string name="timer_new_title">新建计时器</string>
     <string name="timer_field_name">名称</string>
@@ -126,11 +118,9 @@
     <string name="timer_quick_start">快速开始</string>
     <string name="timer_delete_cd">删除计时器 %1$s</string>
     <string name="timer_reset_cd">重置计时器 %1$s</string>
-    <string name="timer_finished_badge">计时器结束 · 演示</string>
-    <string name="timer_history_title">历史记录（演示）</string>
+    <string name="timer_finished_badge">计时器结束</string>
+    <string name="timer_history_title">历史记录</string>
     <string name="timer_preset_label">%1$d 分钟</string>
-
-    <!-- Stopwatch -->
     <string name="sw_laps_title">计次 (%1$d)</string>
     <string name="sw_col_index">#</string>
     <string name="sw_col_split">分段</string>
@@ -142,14 +132,12 @@
     <string name="sw_avg">平均</string>
     <string name="sw_save">保存</string>
     <string name="sw_saved_toast">记录已保存在本地</string>
-
-    <!-- Daylight Wake-up & Sleep History -->
     <string name="wake_demo_badge">模型 0.3.1</string>
     <string name="wake_status_provisional">初步 · 未个性化</string>
     <string name="wake_status_partial">部分个性化</string>
     <string name="wake_status_high">高度个性化 · 请核实</string>
     <string name="wake_process_c_title">Process C（昼夜节律）</string>
-    <string name="wake_process_c_on">相位锚点已启用（演示标记）</string>
+    <string name="wake_process_c_on">相位锚点已启用</string>
     <string name="wake_process_c_off">已禁用（无生物相位锚点）</string>
     <string name="wake_process_s_title">Process S（睡眠压力）</string>
     <string name="wake_process_s_value">入睡 %1$.2f · 醒来 %2$.2f [%3$.2f–%4$.2f]</string>
@@ -218,8 +206,7 @@
     <string name="wake_flag_relative_ranking">评分仅反映窗口内的相对排序</string>
     <string name="wake_log_sleep_title">记录睡眠</string>
     <string name="wake_log_sleep_action">添加记录</string>
-    <string name="wake_load_demo_nights">加载 7 晚演示数据</string>
-    <string name="wake_sleep_empty">暂无保存的睡眠记录。请手动添加或加载 7 天演示模板以预热 Process S。</string>
+    <string name="wake_sleep_empty">尚无睡眠记录。点击“添加夜晚”记录您的睡眠历史。</string>
     <string name="wake_placeholder_note">本地 v0.3.1 计算（蒙特卡洛模型，非医疗设备）</string>
     <string name="sleep_demo_tag">历史 · %1$d 晚</string>
     <string name="sleep_avg_duration">平均时长</string>
@@ -227,9 +214,9 @@
     <string name="sleep_edi_coverage">Process S 覆盖率</string>
     <string name="sleep_coverage_days">%1$.1f / 7 天</string>
     <string name="sleep_duration_hm">%1$d 小时 %2$s 分</string>
-    <string name="sleep_demo_source">演示 · 估算</string>
+    <string name="sleep_demo_source">估算</string>
     <string name="sleep_source_manual">手动</string>
-    <string name="sleep_source_demo">演示</string>
+    <string name="sleep_source_demo">估算</string>
     <string name="sleep_source_estimate">估算</string>
     <string name="sleep_source_activity">基于活动</string>
     <string name="sleep_log_bed">入睡：%1$s</string>
@@ -238,10 +225,7 @@
     <string name="sleep_log_date_days_ago">%1$d 天前</string>
     <string name="sleep_log_source_title">数据来源</string>
     <string name="sleep_saved_toast">睡眠记录已保存</string>
-    <string name="sleep_demo_loaded_toast">已加载 7 晚演示数据</string>
     <string name="sleep_delete_cd">删除睡眠记录</string>
-
-    <!-- Settings -->
     <string name="settings_appearance">外观</string>
     <string name="settings_navigation">导航</string>
     <string name="settings_connectivity">集成</string>
@@ -254,7 +238,6 @@
     <string name="settings_widgets">小组件</string>
     <string name="settings_privacy">隐私与数据</string>
     <string name="settings_about">关于</string>
-
     <string name="setting_language">应用语言</string>
     <string name="setting_language_subtitle">独立于设备系统语言设置</string>
     <string name="language_system">跟随系统</string>
@@ -294,7 +277,7 @@
     <string name="setting_offline_mode">应用离线模式</string>
     <string name="setting_connectivity_note">仅控制应用数据源，不影响系统 Wi-Fi 或移动网络</string>
     <string name="setting_data_saver">省流量模式</string>
-    <string name="setting_source_weather">天气（演示）</string>
+    <string name="setting_source_weather">天气</string>
     <string name="setting_source_calendar">日历（未连接）</string>
     <string name="setting_source_ha">Home Assistant（未连接）</string>
     <string name="setting_alarm_default_sound">默认铃声</string>
@@ -306,17 +289,17 @@
     <string name="setting_alarm_show_days">显示重复日期</string>
     <string name="setting_timer_keep_screen">保持屏幕常亮</string>
     <string name="setting_timer_sound">计时结束提示音</string>
-    <string name="setting_location_auto">当前位置（可选开启）</string>
+    <string name="setting_location_auto">当前位置</string>
     <string name="setting_location_permission_note">尚未请求权限（阶段 01）</string>
-    <string name="setting_calendar_opt_in">日历访问（可选开启）</string>
+    <string name="setting_calendar_opt_in">日历访问</string>
     <string name="setting_calendar_note">Calendar Provider 集成计划于阶段 04</string>
-    <string name="setting_ha_opt_in">Home Assistant 集成（可选开启）</string>
+    <string name="setting_ha_opt_in">Home Assistant</string>
     <string name="setting_ha_url">服务器地址（本地）</string>
     <string name="setting_ha_note">代码中不存储令牌；安全存储将在阶段 04 提供</string>
-    <string name="setting_privacy_export">导出本地数据（演示）</string>
-    <string name="setting_privacy_delete">清除演示历史</string>
-    <string name="setting_privacy_toast_export">已安排导出（演示）</string>
-    <string name="setting_privacy_toast_clear">通知与睡眠历史已清除（演示）</string>
+    <string name="setting_privacy_export">导出本地数据</string>
+    <string name="setting_privacy_delete">清除历史</string>
+    <string name="setting_privacy_toast_export">导出已就绪</string>
+    <string name="setting_privacy_toast_clear">通知与睡眠历史已清除</string>
     <string name="history_cleared_toast">通知与睡眠历史已清除</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">阶段 03 · Wake-up 0.3.1 + Room</string>
@@ -327,10 +310,8 @@
     <string name="setting_first_weekday">每周第一天</string>
     <string name="weekday_mon">星期一</string>
     <string name="weekday_sun">星期日</string>
-
-    <!-- Widgets -->
     <string name="widget_preview_badge">预览</string>
-    <string name="widget_home_label">桌面小组件（演示）</string>
+    <string name="widget_home_label">桌面小组件</string>
     <string name="widget_stale_note">更新受系统节流限制，非每秒刷新</string>
     <string name="widget_configure">配置</string>
     <string name="widget_config_title">小组件设置</string>
@@ -339,8 +320,6 @@
     <string name="widget_size_large">大</string>
     <string name="widget_opacity_label">背景不透明度 (%1$d%%)</string>
     <string name="widget_show_secondary">显示辅助信息</string>
-
-    <!-- Notifications -->
     <string name="notif_filter_all">全部 (%1$d)</string>
     <string name="notif_filter_unread">未读</string>
     <string name="notif_filter_alarms">闹钟</string>
@@ -350,8 +329,6 @@
     <string name="notif_clear_all">清空</string>
     <string name="notif_empty">暂无通知</string>
     <string name="notif_demo_disclaimer">本地 Room 事件日志（系统通知送达取决于下方权限状态）</string>
-
-    <!-- Phase 02 Delivery & Channels -->
     <string name="notif_channel_alarms">闹钟</string>
     <string name="notif_channel_alarms_desc">包含“稍后提醒”和“关闭”按钮的精确闹钟提醒</string>
     <string name="notif_channel_timers">计时器</string>
@@ -377,8 +354,6 @@
     <string name="delivery_notif_note">没有权限时，系统通知将无法显示</string>
     <string name="alarm_scheduled_toast">已安排于 %1$s</string>
     <string name="alarm_scheduled_fallback_toast">已安排于 %1$s（非精确模式）</string>
-
-    <!-- Weekdays Short -->
     <string name="day_mon">一</string>
     <string name="day_tue">二</string>
     <string name="day_wed">三</string>
@@ -386,24 +361,16 @@
     <string name="day_fri">五</string>
     <string name="day_sat">六</string>
     <string name="day_sun">日</string>
-
-    <!-- Palettes -->
     <string name="palette_plum_coral">梅紫与珊瑚</string>
     <string name="palette_ocean">海洋</string>
     <string name="palette_lavender">薰衣草</string>
     <string name="palette_graphite">石墨</string>
-
-    <!-- Countdown -->
     <string name="countdown_less_than_min">不到 1 分钟</string>
     <string name="countdown_days_hours_mins">%1$d 天 %2$d 小时 %3$d 分钟后</string>
     <string name="countdown_hours_mins">%1$d 小时 %2$d 分钟后</string>
     <string name="countdown_mins">%1$d 分钟后</string>
-
-    <!-- World Clock Toasts -->
     <string name="world_city_added_toast">城市已添加</string>
     <string name="world_home_updated_toast">家乡城市已更新</string>
-
-    <!-- Localized Seed Defaults -->
     <string name="seed_alarm_unrushed">悠然醒来</string>
     <string name="seed_timer_tea">泡茶</string>
     <string name="seed_timer_break">休息</string>
@@ -413,11 +380,9 @@
     <string name="seed_notif_wake_title">Wake-up：初步</string>
     <string name="seed_notif_wake_msg" formatted="false">缺少 PSG 校准或 melanopic EDI (&lt; 80%)</string>
     <string name="seed_notif_alarm_title">闹钟已开启</string>
-    <string name="seed_notif_alarm_msg">%1$s · 10:30（演示）</string>
+    <string name="seed_notif_alarm_msg">%1$s · 10:30</string>
     <string name="seed_notif_weather_title">天气已更新</string>
-    <string name="seed_notif_weather_msg">演示数据 · 06:00</string>
-
-    <!-- Regions -->
+    <string name="seed_notif_weather_msg">已更新 · 06:00</string>
     <string name="region_africa">非洲</string>
     <string name="region_america">美洲</string>
     <string name="region_antarctica">南极洲</string>
@@ -431,8 +396,6 @@
     <string name="region_azores">亚速尔群岛</string>
     <string name="region_utc">协调世界时</string>
     <string name="region_system">系统</string>
-
-    <!-- Cities -->
     <string name="city_kaliningrad">加里宁格勒</string>
     <string name="city_moscow">莫斯科</string>
     <string name="city_st_petersburg">圣彼得堡</string>
@@ -564,7 +527,6 @@
     <string name="city_montevideo">蒙得维的亚</string>
     <string name="city_la_paz">拉巴斯</string>
     <string name="city_manaus">马瑙斯</string>
-
     <string name="widget_state_running">运行中</string>
     <string name="widget_state_paused">已暂停</string>
     <string name="integration_sync_now">立即同步</string>
@@ -587,4 +549,37 @@
     <string name="integration_status_connecting">正在连接…</string>
     <string name="integration_status_connected">已连接</string>
     <string name="integration_status_error">错误：%1$s</string>
+    <string name="ha_bindings_title">设备与传感器</string>
+    <string name="ha_role_light_sensor">光照传感器</string>
+    <string name="ha_role_sleep_sensor">睡眠 / 在床传感器</string>
+    <string name="ha_role_wake_light">唤醒灯</string>
+    <string name="ha_role_routine_switch">晨间例程开关</string>
+    <string name="ha_not_selected">未选择</string>
+    <string name="ha_trigger_test">测试</string>
+    <string name="ha_picker_search_hint">按名称或 entity_id 搜索</string>
+    <string name="ha_picker_result_count">%1$d / %2$d 实体</string>
+    <string name="ha_picker_clear">清除</string>
+    <string name="ha_picker_empty_hint">尚未加载实体。请测试连接以从服务器获取。</string>
+    <string name="ha_picker_no_matches">没有匹配的实体。</string>
+    <string name="ha_service_sent_toast">命令已发送到 Home Assistant</string>
+    <string name="ha_service_error_toast">无法向 Home Assistant 发送命令</string>
+    <string name="ha_wake_light_reading">HA 传感器（%1$s）：%2$s（明视觉照度，非校准 EDI）</string>
+    <string name="ha_wake_sleep_reading">HA 传感器（%1$s）：%2$s</string>
+    <string name="wake_filtered_start_note">%1$s 至 %2$s 之前的分钟因最低睡眠概率低于 90%% 而被过滤。</string>
+    <string name="wake_unpersonalized_edge_note">尚未配置个人生理标记（0/5），评分向窗口末尾单调上升。</string>
+    <string name="wake_process_c_anchor_time">手动锚点：%1$s</string>
+    <string name="wake_cfg_address_label">位置 / 房间名称</string>
+    <string name="wake_cfg_floor_label">楼层</string>
+    <string name="wake_cfg_room_width_label">房宽 (m)</string>
+    <string name="wake_cfg_room_depth_label">房深 (m)</string>
+    <string name="wake_cfg_room_height_label">层高 (m)</string>
+    <string name="wake_cfg_window_width_label">窗宽 (m)</string>
+    <string name="wake_cfg_window_height_label">窗高 (m)</string>
+    <string name="wake_cfg_window_sill_label">窗台 (m)</string>
+    <string name="wake_cfg_bed_dist_slider">床距窗户（最大 %1$.1f m）</string>
+    <string name="wake_cfg_target_sleep_label">目标睡眠 (h)</string>
+    <string name="wake_cfg_latency_mean_label">入睡均值 (m)</string>
+    <string name="wake_cfg_latency_sd_label">入睡 SD (m)</string>
+    <string name="wake_cfg_last_act_label">活动 +分</string>
+    <string name="wake_cfg_set_anchor">设置节律锚点</string>
 </resources>

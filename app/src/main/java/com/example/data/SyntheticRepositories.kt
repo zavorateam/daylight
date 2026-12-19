@@ -148,36 +148,10 @@ object SyntheticRepositories {
             unread = true,
             category = NotificationCategory.WAKE,
             targetRoute = AppRoute.WAKE
-        ),
-        NotificationItem(
-            id = 2L,
-            title = "Alarm enabled",
-            message = "Weekdays · 10:30 AM (demo)",
-            timeLabel = "Today · 07:35",
-            unread = true,
-            category = NotificationCategory.ALARM,
-            targetRoute = AppRoute.ALARMS
-        ),
-        NotificationItem(
-            id = 3L,
-            title = "Weather updated",
-            message = "Demo data · 06:00",
-            timeLabel = "Today · 06:01",
-            unread = false,
-            category = NotificationCategory.WEATHER,
-            targetRoute = AppRoute.SETTINGS
         )
     )
 
-    val demoSleepSessions: List<SleepSession> = listOf(
-        SleepSession("s7", "18 Dec", "23:12", "06:48", "7h 36m", 0.78f, "Sun", "Demo · Est."),
-        SleepSession("s6", "17 Dec", "22:55", "06:30", "7h 35m", 0.82f, "Sat", "Demo · Est."),
-        SleepSession("s5", "16 Dec", "23:40", "07:05", "7h 25m", 0.70f, "Fri", "Demo · Est."),
-        SleepSession("s4", "15 Dec", "23:05", "06:40", "7h 35m", 0.76f, "Thu", "Demo · Est."),
-        SleepSession("s3", "14 Dec", "23:22", "06:44", "7h 22m", 0.74f, "Wed", "Demo · Est."),
-        SleepSession("s2", "13 Dec", "23:10", "06:45", "7h 35m", 0.75f, "Tue", "Demo · Est."),
-        SleepSession("s1", "12 Dec", "22:58", "06:36", "7h 38m", 0.76f, "Mon", "Demo · Est.")
-    )
+    val demoSleepSessions: List<SleepSession> = emptyList()
 
     fun localizedSeedData(context: Context): LocalizedSeedData {
         val weekdaysLabel = context.getString(R.string.alarm_repeat_weekdays)
@@ -213,16 +187,6 @@ object SyntheticRepositories {
                     title = context.getString(R.string.seed_notif_wake_title),
                     message = context.getString(R.string.seed_notif_wake_msg),
                     timeLabel = context.getString(R.string.seed_today_time, "07:42")
-                ),
-                defaultNotifications[1].copy(
-                    title = context.getString(R.string.seed_notif_alarm_title),
-                    message = context.getString(R.string.seed_notif_alarm_msg, weekdaysLabel),
-                    timeLabel = context.getString(R.string.seed_today_time, "07:35")
-                ),
-                defaultNotifications[2].copy(
-                    title = context.getString(R.string.seed_notif_weather_title),
-                    message = context.getString(R.string.seed_notif_weather_msg),
-                    timeLabel = context.getString(R.string.seed_today_time, "06:01")
                 )
             )
         )

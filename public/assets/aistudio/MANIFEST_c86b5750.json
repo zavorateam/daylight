@@ -1,0 +1,65 @@
+{
+  "name": "Daylight Wake-up Optimizer",
+  "version": "0.3.1",
+  "scope": "Parametric bedroom daylight model plus probabilistic alarm-time ranking using sleep onset, Process S/Process C, variable NREM-REM cycle distributions, optional PSG stage profile, and pre-wake melanopic EDI. Adds explicit provisional/partial/personalization status and warns when top candidate sits on the alarm-window edge.",
+  "base_runtime": "Python 3.10+; standard library only",
+  "optional_terrain_dependencies": [
+    "rasterio",
+    "pyproj",
+    "numpy"
+  ],
+  "tested": {
+    "py_compile": "PASS; daylight_wakeup_model.py, wake_optimizer.py and both unittest modules",
+    "unittest": "PASS: 56 tests",
+    "cli_wake_optimizer_smoke": "PASS; synthetic timestamps plus synthetic melanopic EDI series; exit 0; no personal PSG/phase/room data; output is a smoke result, not a personal alarm recommendation",
+    "cli_template_generation": "PASS; config and all input CSV templates generated",
+    "cli_geotiff_skyline_smoke": "PASS previously; synthetic DTM GeoTIFF; does not validate local address terrain"
+  },
+  "default_model_parameters": {
+    "timezone": "Europe/Moscow",
+    "bed_distance_from_window_m": 7.0,
+    "bed_rotation_deg": 0.0,
+    "minimum_sleep_hours": 8.0,
+    "target_sleep_hours": 9.0,
+    "personal_sleep_onset_calibration": "requires >=5 paired PSG observations over >=3 nights",
+    "personal_cycle_distribution": "PSG empirical bootstrap, per cycle index when enough samples",
+    "personal_process_s_calibration": "PSG SWA grid fit; >=20 samples from >=5 nights",
+    "process_c": "disabled unless a biological phase anchor is supplied",
+    "light_score": "melanopic EDI integration; only used with >=80% window coverage; configured exposure heuristic",
+    "cycle_alignment": "disabled by default unless personal PSG cycle durations and first-N2 phase origin are available; adult population prior opt-in is false"
+  },
+  "not_provided": [
+    "Measured room dimensions, surface reflectances, window dimensions and glazing SPD/transmittance",
+    "Verified exact window coordinate and height on the facade",
+    "Verified local OSM building heights and roof geometry",
+    "Bare-earth local terrain DTM",
+    "Measured/forecast spectral sky irradiance and melanopic EDI time series",
+    "Personal sleep history and paired PSG sleep-onset observations",
+    "Personal PSG NREM-REM cycle durations and hypnograms",
+    "PSG SWA series for personal Process S calibration",
+    "A biological phase marker and fitted personal Process C phase reference",
+    "Independent held-out validation data for any personal parameter fit",
+    "PSG first-N2 phase-origin observations for personal cycle alignment"
+  ],
+  "files": [
+    "daylight_wakeup_model.py",
+    "daylight_config.json",
+    "wake_optimizer.py",
+    "wake_config.json",
+    "README.md",
+    "MODEL_FORMULAS.md",
+    "SOURCES.md",
+    "CHANGELOG.md",
+    "MANIFEST.json",
+    "weather_template.csv",
+    "skyline_template.csv",
+    "sleep_history_template.csv",
+    "cycle_observations_template.csv",
+    "sleep_stages_template.csv",
+    "swa_observations_template.csv",
+    "light_profile_template.csv",
+    "requirements-optional.txt",
+    "tests/test_daylight_wakeup_model.py",
+    "tests/test_wake_optimizer.py"
+  ]
+}

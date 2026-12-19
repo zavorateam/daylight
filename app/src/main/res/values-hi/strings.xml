@@ -1,7 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Daylight Clock</string>
-
-    <!-- Navigation -->
     <string name="nav_world">विश्व घड़ी</string>
     <string name="nav_world_short">विश्व</string>
     <string name="nav_alarms">अलार्म</string>
@@ -15,8 +14,6 @@
     <string name="nav_widgets">विजेट</string>
     <string name="nav_notifications">सूचनाएं</string>
     <string name="nav_settings">सेटिंग्स</string>
-
-    <!-- Common Actions & Accessibility -->
     <string name="action_close">बंद करें</string>
     <string name="action_back">वापस</string>
     <string name="action_save">सहेजें</string>
@@ -41,8 +38,8 @@
     <string name="cd_drag_handle">ऊंचाई बदलने या बंद करने के लिए खींचें</string>
     <string name="cd_decrease_label">%1$s कम करें</string>
     <string name="cd_increase_label">%1$s बढ़ाएं</string>
-
-    <!-- Alarms -->
+    <string name="cd_switch_to_keyboard_input">टेक्स्ट इनपुट पर जाएं</string>
+    <string name="cd_switch_to_clock_dial">क्लॉक डायल पर जाएं</string>
     <string name="alarm_list_cd">अलार्म सूची</string>
     <string name="alarm_new_title">नया अलार्म</string>
     <string name="alarm_edit_title">अलार्म संपादित करें</string>
@@ -65,14 +62,15 @@
     <string name="alarm_menu_cd">%1$s के लिए विकल्प</string>
     <string name="alarm_switch_cd">अलार्म %1$s बदलें</string>
     <string name="alarm_add_cd">अलार्म जोड़ें</string>
-    <string name="alarm_demo_ring_cd">रिंगिंग स्क्रीन पूर्वावलोकन</string>
-    <string name="alarm_demo_ring_badge">रिंगिंग स्क्रीन पूर्वावलोकन</string>
+    <string name="alarm_demo_ring_cd">अलार्म स्क्रीन जांचें</string>
+    <string name="alarm_demo_ring_badge">अलार्म परीक्षण</string>
     <string name="alarm_snooze_button">स्नूज़ (%1$d मि)</string>
     <string name="alarm_saved_toast">अलार्म सहेजा गया</string>
     <string name="alarm_duplicated_toast">अलार्म डुप्लिकेट किया गया</string>
     <string name="alarm_deleted_toast">अलार्म हटाया गया</string>
     <string name="alarm_snoozed_toast">%1$d मिनट के लिए स्नूज़ किया गया</string>
     <string name="alarm_edit_hint">समय, दिन, ध्वनि और स्नूज़</string>
+    <string name="alarm_open_wake_hint">सोने का समय, विंडो और मॉडल बदलें</string>
     <string name="alarm_delete_confirm_desc">यह क्रिया अलार्म %1$s को सूची से हटा देगी।</string>
     <string name="alarm_empty">कोई अलार्म नहीं</string>
     <string name="alarm_time_invalid">सही समय HH:MM दर्ज करें</string>
@@ -82,8 +80,6 @@
     <string name="alarm_repeat_daily">रोज़</string>
     <string name="alarm_repeat_weekdays">सप्ताह के दिन</string>
     <string name="alarm_repeat_weekends">सप्ताहांत</string>
-
-    <!-- World Clock & Globe -->
     <string name="world_mode_cd">विश्व घड़ी प्रदर्शन मोड</string>
     <string name="world_mode_globe">केवल ग्लोब</string>
     <string name="world_mode_combined">ग्लोब और सूची</string>
@@ -110,14 +106,10 @@
     <string name="renderer_2d">2D</string>
     <string name="renderer_2d_label">2D कैनवस</string>
     <string name="renderer_3d">3D GL</string>
-
-    <!-- Clock Styles -->
     <string name="style_global">ग्लोबल</string>
     <string name="style_digital">डिजिटल</string>
     <string name="style_analog">एनालॉग</string>
     <string name="style_hybrid">हाइब्रिड</string>
-
-    <!-- Timers -->
     <string name="timer_add">टाइमर जोड़ें</string>
     <string name="timer_new_title">नया टाइमर</string>
     <string name="timer_field_name">नाम</string>
@@ -126,11 +118,9 @@
     <string name="timer_quick_start">त्वरित शुरुआत</string>
     <string name="timer_delete_cd">टाइमर %1$s हटाएं</string>
     <string name="timer_reset_cd">टाइमर %1$s रीसेट करें</string>
-    <string name="timer_finished_badge">टाइमर समाप्त · डेमो</string>
-    <string name="timer_history_title">इतिहास (डेमो)</string>
+    <string name="timer_finished_badge">टाइमर समाप्त</string>
+    <string name="timer_history_title">इतिहास</string>
     <string name="timer_preset_label">%1$d मि</string>
-
-    <!-- Stopwatch -->
     <string name="sw_laps_title">लैप (%1$d)</string>
     <string name="sw_col_index">#</string>
     <string name="sw_col_split">अंतराल</string>
@@ -142,14 +132,12 @@
     <string name="sw_avg">औसत</string>
     <string name="sw_save">सहेजें</string>
     <string name="sw_saved_toast">सत्र स्थानीय रूप से सहेजा गया</string>
-
-    <!-- Daylight Wake-up & Sleep History -->
     <string name="wake_demo_badge">मॉडल 0.3.1</string>
     <string name="wake_status_provisional">प्रारंभिक · व्यक्तिगत नहीं</string>
     <string name="wake_status_partial">आंशिक रूप से व्यक्तिगत</string>
     <string name="wake_status_high">अत्यधिक व्यक्तिगत · जांचें</string>
     <string name="wake_process_c_title">Process C (सर्कैडियन लय)</string>
-    <string name="wake_process_c_on">फ़ेज़ एंकर सक्रिय (डेमो मार्कर)</string>
+    <string name="wake_process_c_on">फ़ेज़ एंकर सक्रिय</string>
     <string name="wake_process_c_off">अक्षम (कोई जैविक एंकर नहीं)</string>
     <string name="wake_process_s_title">Process S (नींद का दबाव)</string>
     <string name="wake_process_s_value">सोते समय %1$.2f · जागते समय %2$.2f [%3$.2f–%4$.2f]</string>
@@ -218,8 +206,7 @@
     <string name="wake_flag_relative_ranking">स्कोर विंडो के भीतर सापेक्ष रैंकिंग दर्शाता है</string>
     <string name="wake_log_sleep_title">रात दर्ज करें</string>
     <string name="wake_log_sleep_action">रात जोड़ें</string>
-    <string name="wake_load_demo_nights">7 डेमो रातें लोड करें</string>
-    <string name="wake_sleep_empty">अभी तक कोई नींद की रात सहेजी नहीं गई है। मैन्युअल रूप से जोड़ें या Process S शुरू करने के लिए 7-दिन का डेमो लोड करें।</string>
+    <string name="wake_sleep_empty">अभी कोई नींद दर्ज नहीं है। इतिहास बनाने के लिए रात जोड़ें पर टैप करें।</string>
     <string name="wake_placeholder_note">स्थानीय गणना v0.3.1 (Monte Carlo, चिकित्सा उपकरण नहीं)</string>
     <string name="sleep_demo_tag">इतिहास · %1$d रातें</string>
     <string name="sleep_avg_duration">औसत अवधि</string>
@@ -227,9 +214,9 @@
     <string name="sleep_edi_coverage">Process S कवरेज</string>
     <string name="sleep_coverage_days">%1$.1f / 7 दिन</string>
     <string name="sleep_duration_hm">%1$d घं %2$s मि</string>
-    <string name="sleep_demo_source">डेमो · अनुमान</string>
+    <string name="sleep_demo_source">अनुमान</string>
     <string name="sleep_source_manual">मैन्युअल</string>
-    <string name="sleep_source_demo">डेमो</string>
+    <string name="sleep_source_demo">अनुमान</string>
     <string name="sleep_source_estimate">अनुमान</string>
     <string name="sleep_source_activity">गतिविधि आधारित</string>
     <string name="sleep_log_bed">सोना: %1$s</string>
@@ -238,10 +225,7 @@
     <string name="sleep_log_date_days_ago">%1$d दिन पहले</string>
     <string name="sleep_log_source_title">डेटा स्रोत</string>
     <string name="sleep_saved_toast">नींद की रात सहेजी गई</string>
-    <string name="sleep_demo_loaded_toast">7 डेमो रातें लोड हुईं</string>
     <string name="sleep_delete_cd">नींद की प्रविष्टि हटाएं</string>
-
-    <!-- Settings -->
     <string name="settings_appearance">दिखावट</string>
     <string name="settings_navigation">नेविगेशन</string>
     <string name="settings_connectivity">एकीकरण</string>
@@ -254,7 +238,6 @@
     <string name="settings_widgets">विजेट</string>
     <string name="settings_privacy">गोपनीयता और डेटा</string>
     <string name="settings_about">ऐप के बारे में</string>
-
     <string name="setting_language">ऐप भाषा</string>
     <string name="setting_language_subtitle">फ़ोन की सिस्टम भाषा से स्वतंत्र</string>
     <string name="language_system">सिस्टम डिफ़ॉल्ट</string>
@@ -294,7 +277,7 @@
     <string name="setting_offline_mode">ऐप ऑफ़लाइन मोड</string>
     <string name="setting_connectivity_note">केवल ऐप स्रोतों को नियंत्रित करता है, सिस्टम Wi-Fi या डेटा को नहीं</string>
     <string name="setting_data_saver">डेटा सेवर</string>
-    <string name="setting_source_weather">मौसम (डेमो)</string>
+    <string name="setting_source_weather">मौसम</string>
     <string name="setting_source_calendar">कैलेंडर (कनेक्ट नहीं)</string>
     <string name="setting_source_ha">Home Assistant (कनेक्ट नहीं)</string>
     <string name="setting_alarm_default_sound">डिफ़ॉल्ट रिंगटोन</string>
@@ -306,17 +289,17 @@
     <string name="setting_alarm_show_days">दोहराने के दिन दिखाएं</string>
     <string name="setting_timer_keep_screen">स्क्रीन चालू रखें</string>
     <string name="setting_timer_sound">टाइमर समाप्ति ध्वनि</string>
-    <string name="setting_location_auto">वर्तमान स्थान (वैकल्पिक)</string>
+    <string name="setting_location_auto">वर्तमान स्थान</string>
     <string name="setting_location_permission_note">अनुमति नहीं मांगी गई है (चरण 01)</string>
-    <string name="setting_calendar_opt_in">कैलेंडर एक्सेस (वैकल्पिक)</string>
+    <string name="setting_calendar_opt_in">कैलेंडर एक्सेस</string>
     <string name="setting_calendar_note">Calendar Provider एकीकरण चरण 04 में</string>
-    <string name="setting_ha_opt_in">Home Assistant एकीकरण (वैकल्पिक)</string>
+    <string name="setting_ha_opt_in">Home Assistant</string>
     <string name="setting_ha_url">सर्वर URL (स्थानीय)</string>
     <string name="setting_ha_note">टोकन कोड में सहेजे नहीं जाते; सुरक्षित संग्रह चरण 04 में</string>
-    <string name="setting_privacy_export">स्थानीय डेटा निर्यात (डेमो)</string>
-    <string name="setting_privacy_delete">डेमो इतिहास साफ़ करें</string>
-    <string name="setting_privacy_toast_export">निर्यात निर्धारित किया गया (डेमो)</string>
-    <string name="setting_privacy_toast_clear">सूचना और नींद का इतिहास साफ़ किया गया (डेमो)</string>
+    <string name="setting_privacy_export">स्थानीय डेटा निर्यात</string>
+    <string name="setting_privacy_delete">इतिहास साफ़ करें</string>
+    <string name="setting_privacy_toast_export">निर्यात साझा करने के लिए तैयार</string>
+    <string name="setting_privacy_toast_clear">सूचना और नींद का इतिहास साफ़ किया गया</string>
     <string name="history_cleared_toast">सूचना और नींद का इतिहास साफ़ किया गया</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">चरण 03 · Wake-up 0.3.1 + Room</string>
@@ -327,10 +310,8 @@
     <string name="setting_first_weekday">सप्ताह का पहला दिन</string>
     <string name="weekday_mon">सोमवार</string>
     <string name="weekday_sun">रविवार</string>
-
-    <!-- Widgets -->
     <string name="widget_preview_badge">पूर्वावलोकन</string>
-    <string name="widget_home_label">होम स्क्रीन विजेट (डेमो)</string>
+    <string name="widget_home_label">होम स्क्रीन विजेट</string>
     <string name="widget_stale_note">अपडेट सिस्टम द्वारा सीमित है; हर सेकंड रिफ़्रेश नहीं होता</string>
     <string name="widget_configure">कॉन्फ़िगर करें</string>
     <string name="widget_config_title">विजेट सेटिंग्स</string>
@@ -339,8 +320,6 @@
     <string name="widget_size_large">बड़ा</string>
     <string name="widget_opacity_label">पृष्ठभूमि अपारदर्शिता (%1$d%%)</string>
     <string name="widget_show_secondary">अतिरिक्त फ़ील्ड दिखाएं</string>
-
-    <!-- Notifications -->
     <string name="notif_filter_all">सभी (%1$d)</string>
     <string name="notif_filter_unread">अपठित</string>
     <string name="notif_filter_alarms">अलार्म</string>
@@ -350,8 +329,6 @@
     <string name="notif_clear_all">साफ़ करें</string>
     <string name="notif_empty">कोई सूचना नहीं</string>
     <string name="notif_demo_disclaimer">स्थानीय Room इवेंट लॉग (सिस्टम सूचनाएं नीचे दी गई अनुमति पर निर्भर हैं)</string>
-
-    <!-- Phase 02 Delivery & Channels -->
     <string name="notif_channel_alarms">अलार्म</string>
     <string name="notif_channel_alarms_desc">स्नूज़ और बंद करने के बटन के साथ सटीक अलार्म</string>
     <string name="notif_channel_timers">टाइमर</string>
@@ -377,8 +354,6 @@
     <string name="delivery_notif_note">अनुमति के बिना सिस्टम सूचनाएं दिखाई नहीं देंगी</string>
     <string name="alarm_scheduled_toast">%1$s पर निर्धारित</string>
     <string name="alarm_scheduled_fallback_toast">%1$s पर निर्धारित (असटीक मोड)</string>
-
-    <!-- Weekdays Short -->
     <string name="day_mon">सोम</string>
     <string name="day_tue">मंगल</string>
     <string name="day_wed">बुध</string>
@@ -386,24 +361,16 @@
     <string name="day_fri">शुक्र</string>
     <string name="day_sat">शनि</string>
     <string name="day_sun">रवि</string>
-
-    <!-- Palettes -->
     <string name="palette_plum_coral">प्लम और कोरल</string>
     <string name="palette_ocean">महासागर</string>
     <string name="palette_lavender">लैवेंडर</string>
     <string name="palette_graphite">ग्रेफाइट</string>
-
-    <!-- Countdown -->
     <string name="countdown_less_than_min">एक मिनट से कम</string>
     <string name="countdown_days_hours_mins">%1$d दि %2$d घं %3$d मि में</string>
     <string name="countdown_hours_mins">%1$d घं %2$d मि में</string>
     <string name="countdown_mins">%1$d मि में</string>
-
-    <!-- World Clock Toasts -->
     <string name="world_city_added_toast">शहर जोड़ा गया</string>
     <string name="world_home_updated_toast">घरेलू शहर अपडेट हुआ</string>
-
-    <!-- Localized Seed Defaults -->
     <string name="seed_alarm_unrushed">आराम से</string>
     <string name="seed_timer_tea">चाय</string>
     <string name="seed_timer_break">ब्रेक</string>
@@ -413,11 +380,9 @@
     <string name="seed_notif_wake_title">Wake-up: प्रारंभिक</string>
     <string name="seed_notif_wake_msg" formatted="false">PSG कैलिब्रेशन या melanopic EDI उपलब्ध नहीं (&lt; 80%)</string>
     <string name="seed_notif_alarm_title">अलार्म चालू किया गया</string>
-    <string name="seed_notif_alarm_msg">%1$s · 10:30 (डेमो)</string>
+    <string name="seed_notif_alarm_msg">%1$s · 10:30</string>
     <string name="seed_notif_weather_title">मौसम अपडेट हुआ</string>
-    <string name="seed_notif_weather_msg">डेमो डेटा · 06:00</string>
-
-    <!-- Regions -->
+    <string name="seed_notif_weather_msg">अपडेट किया गया · 06:00</string>
     <string name="region_africa">अफ़्रीका</string>
     <string name="region_america">अमेरिका</string>
     <string name="region_antarctica">अंटार्कटिका</string>
@@ -431,8 +396,6 @@
     <string name="region_azores">अज़ोरेस</string>
     <string name="region_utc">समन्वित वैश्विक समय</string>
     <string name="region_system">सिस्टम</string>
-
-    <!-- Cities -->
     <string name="city_kaliningrad">कालिनिनग्राद</string>
     <string name="city_moscow">मॉस्को</string>
     <string name="city_st_petersburg">सेंट पीटर्सबर्ग</string>
@@ -564,7 +527,6 @@
     <string name="city_montevideo">मोंटेवीडियो</string>
     <string name="city_la_paz">ला पाज़</string>
     <string name="city_manaus">मनाउस</string>
-
     <string name="widget_state_running">चालू</string>
     <string name="widget_state_paused">रुका हुआ</string>
     <string name="integration_sync_now">अभी सिंक करें</string>
@@ -587,4 +549,37 @@
     <string name="integration_status_connecting">कनेक्ट हो रहा है…</string>
     <string name="integration_status_connected">कनेक्टेड</string>
     <string name="integration_status_error">त्रुटि: %1$s</string>
+    <string name="ha_bindings_title">डिवाइस और सेंसर</string>
+    <string name="ha_role_light_sensor">प्रकाश सेंसर</string>
+    <string name="ha_role_sleep_sensor">नींद / उपस्थिति सेंसर</string>
+    <string name="ha_role_wake_light">वेक-अप लाइट</string>
+    <string name="ha_role_routine_switch">सुबह का स्विच</string>
+    <string name="ha_not_selected">चयनित नहीं</string>
+    <string name="ha_trigger_test">परीक्षण</string>
+    <string name="ha_picker_search_hint">नाम या entity ID से खोजें</string>
+    <string name="ha_picker_result_count">%2$d में से %1$d</string>
+    <string name="ha_picker_clear">हटाएं</string>
+    <string name="ha_picker_empty_hint">अभी कोई एंटिटी लोड नहीं हुई। कनेक्शन जांचें पर टैप करें।</string>
+    <string name="ha_picker_no_matches">कोई मिलान नहीं मिला।</string>
+    <string name="ha_service_sent_toast">Home Assistant को कमांड भेजा गया</string>
+    <string name="ha_service_error_toast">कमांड भेजने में विफल</string>
+    <string name="ha_wake_light_reading">HA सेंसर (%1$s): %2$s (फोटॉपिक, कैलिब्रेटेड EDI नहीं)</string>
+    <string name="ha_wake_sleep_reading">HA सेंसर (%1$s): %2$s</string>
+    <string name="wake_filtered_start_note">%1$s से %2$s से पहले के मिनट 90%% न्यूनतम नींद संभावना से कम हैं।</string>
+    <string name="wake_unpersonalized_edge_note">अभी कोई व्यक्तिगत संकेत सेट नहीं (0/5), इसलिए स्कोर विंडो के अंत तक बढ़ता है।</string>
+    <string name="wake_process_c_anchor_time">मैनुअल एंकर: %1$s</string>
+    <string name="wake_cfg_address_label">स्थान / कमरे का नाम</string>
+    <string name="wake_cfg_floor_label">मंज़िल</string>
+    <string name="wake_cfg_room_width_label">कमरा चौ. (m)</string>
+    <string name="wake_cfg_room_depth_label">कमरा ग. (m)</string>
+    <string name="wake_cfg_room_height_label">छत ऊं. (m)</string>
+    <string name="wake_cfg_window_width_label">खिड़की चौ. (m)</string>
+    <string name="wake_cfg_window_height_label">खिड़की ऊं. (m)</string>
+    <string name="wake_cfg_window_sill_label">सिल ऊं. (m)</string>
+    <string name="wake_cfg_bed_dist_slider">बिस्तर दूरी (अधिकतम %1$.1f m)</string>
+    <string name="wake_cfg_target_sleep_label">लक्ष्य नींद (h)</string>
+    <string name="wake_cfg_latency_mean_label">विलंब माध्य (m)</string>
+    <string name="wake_cfg_latency_sd_label">विलंब SD (m)</string>
+    <string name="wake_cfg_last_act_label">गतिविधि +मि</string>
+    <string name="wake_cfg_set_anchor">एंकर सेट करें</string>
 </resources>

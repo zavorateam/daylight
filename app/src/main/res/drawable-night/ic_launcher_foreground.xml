@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist crescent moon enclosing clock hands (switches automatically in night theme) -->
+    <path
+        android:fillColor="#FFEADFFF"
+        android:pathData="M 49.57,32.45 A 22,22 0 1,0 75.55,58.43 A 18.5,18.5 0 0,1 49.57,32.45 Z" />
+    <!-- Subtle twilight clock dial ticks on upper-right -->
+    <path
+        android:fillColor="#99EADFFF"
+        android:pathData="M65.8,37.2A1.6,1.6 0,1 1,65.8 40.4A1.6,1.6 0,1 1,65.8 37.2Z M72.2,43.8A1.2,1.2 0,1 1,72.2 46.2A1.2,1.2 0,1 1,72.2 43.8Z" />
+    <!-- Minimalist clock hands (10:10) centered in dial -->
+    <path
+        android:pathData="M54,54L46.9,49.2 M54,54L61.8,46.6"
+        android:strokeColor="#FFFF8A80"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.2" />
+    <path
+        android:fillColor="#FFFF8A80"
+        android:pathData="M54,51.4A2.6,2.6 0,1 1,54 56.6A2.6,2.6 0,1 1,54 51.4Z" />
+</vector>

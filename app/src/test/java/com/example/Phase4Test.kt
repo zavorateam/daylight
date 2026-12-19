@@ -240,4 +240,143 @@ class Phase4Test {
         assertEquals(85, alarm.opacityPercent)
         assertTrue(alarm.showSecondaryField)
     }
+
+    @Test
+    fun alarmScheduledUiTextResolvesWithoutRecursion() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cases = listOf(
+            com.example.domain.UiText.AlarmScheduled(true, 0, 0, 0, true),
+            com.example.domain.UiText.AlarmScheduled(false, 0, 0, 15, true),
+            com.example.domain.UiText.AlarmScheduled(false, 0, 7, 30, false),
+            com.example.domain.UiText.AlarmScheduled(false, 2, 3, 10, true)
+        )
+        cases.forEach { text ->
+            val resolved = text.resolve(context)
+            assertTrue(resolved.isNotBlank())
+        }
+    }
+
+    @Test
+    fun homeAssistantAcceptsSelfHostedDuckDnsHttpUrl() {
+        assertEquals(
+            "http://ha.vltkhub.duckdns.org",
+            HomeAssistantIntegrationRepository.normalizeBaseUrl("http://ha.vltkhub.duckdns.org/")
+        )
+    }
+
+    @Test
+    fun applyWakeTimeReusesExistingDaylightWakeupAlarmWithoutDuplicating() {
+        val vm = com.example.ui.state.DaylightClockViewModel()
+        val beforeCount = vm.uiState.value.alarms.size
+        val existingWake = vm.uiState.value.alarms.first { it.smartWake }
+        assertFalse(existingWake.enabled)
+
+        vm.applyWakeTimeToNewAlarm()
+        val draft = vm.uiState.value.alarmDraft
+        assertEquals(existingWake.id, draft?.editingId)
+        assertTrue(draft?.smartWake == true)
+        assertTrue(draft?.enabled == true)
+
+        vm.saveAlarmDraft()
+        val afterAlarms = vm.uiState.value.alarms
+        assertEquals(beforeCount, afterAlarms.size)
+        val updated = afterAlarms.first { it.id == existingWake.id }
+        assertTrue(updated.enabled)
+        assertTrue(updated.smartWake)
+    }
+
+    @Test
+    fun homeAssistantParsesEntitiesJsonWithMissingAttributesAndSorts() {
+        val raw = """
+            [
+              {"entity_id": "sensor.bedroom_lux", "state": "124.5", "attributes": {"friendly_name": "Bedroom Lux", "unit_of_measurement": "lx", "device_class": "illuminance"}},
+              {"entity_id": "light.bedside_lamp", "state": "off", "attributes": {"friendly_name": "Bedside Lamp"}},
+              {"entity_id": "binary_sensor.bed_occupied", "state": "on"},
+              {"entity_id": "invalid_no_dot", "state": "1"}
+            ]
+        """.trimIndent()
+        val parsed = HomeAssistantIntegrationRepository.parseEntitiesJson(raw)
+        assertEquals(3, parsed.size)
+        assertEquals("Bedroom Lux", parsed[0].friendlyName)
+        assertEquals("Bedside Lamp", parsed[1].friendlyName)
+        assertEquals("light", parsed[1].domain)
+        val lux = parsed.first { it.entityId == "sensor.bedroom_lux" }
+        assertEquals("124.5 lx", lux.formattedState)
+        assertEquals(124.5, lux.numericStateOrNull!!, 0.001)
+        assertEquals("illuminance", lux.deviceClass)
+        val bed = parsed.first { it.entityId == "binary_sensor.bed_occupied" }
+        assertEquals("binary_sensor.bed_occupied", bed.friendlyName)
+        assertEquals("binary_sensor", bed.domain)
+    }
+
+    @Test
+    fun homeAssistantBindingsPersistAcrossRoleUpdates() {
+        val store = com.example.data.integrations.InMemoryHaBindingsStore()
+        val repo = HomeAssistantIntegrationRepository(FakeCredentialStorage(), store)
+        val updated = repo.loadBindings()
+            .withRole(com.example.data.integrations.HaEntityRole.LIGHT_SENSOR, "sensor.bedroom_lux")
+            .withRole(com.example.data.integrations.HaEntityRole.WAKE_LIGHT, "light.bedside_lamp")
+        repo.saveBindings(updated)
+        val reloaded = repo.currentStatus(optIn = true, offlineMode = false)
+        assertEquals("sensor.bedroom_lux", reloaded.bindings.lightSensorEntityId)
+        assertEquals("light.bedside_lamp", reloaded.bindings.wakeLightEntityId)
+        assertNull(reloaded.bindings.sleepSensorEntityId)
+    }
+
+    @Test
+    fun daylightGeometryModelRespondsToBedDistanceAndWindowHeight() {
+        val tz = java.util.TimeZone.getTimeZone("Europe/Moscow")
+        val cal = java.util.Calendar.getInstance(tz).apply {
+            clear(); set(2026, java.util.Calendar.JUNE, 21, 7, 0, 0)
+        }
+        val startMs = cal.timeInMillis
+        val endMs = startMs + 60 * 60_000L
+        val base = com.example.data.local.WakeConfigEntity.createDefault().copy(
+            windowAzimuthDeg = 90.0,
+            bedDistanceFromWindowM = 1.0,
+            windowHeightM = 1.8
+        )
+        val farBed = base.copy(bedDistanceFromWindowM = 5.0)
+        val shortWin = base.copy(windowHeightM = 0.8)
+
+        val baseMean = com.example.domain.wake.DaylightGeometryModel
+            .estimatePrewakeLightSeries(base.toDaylightRoomConfig(), startMs, endMs).map { it.eyeOpenLux ?: 0.0 }.average()
+        val farMean = com.example.domain.wake.DaylightGeometryModel
+            .estimatePrewakeLightSeries(farBed.toDaylightRoomConfig(), startMs, endMs).map { it.eyeOpenLux ?: 0.0 }.average()
+        val shortMean = com.example.domain.wake.DaylightGeometryModel
+            .estimatePrewakeLightSeries(shortWin.toDaylightRoomConfig(), startMs, endMs).map { it.eyeOpenLux ?: 0.0 }.average()
+
+        assertTrue("Closer bed must receive more daylight ($baseMean vs $farMean)", baseMean > farMean)
+        assertTrue("Taller window must admit more daylight ($baseMean vs $shortMean)", baseMean > shortMean)
+    }
+
+    @Test
+    fun wakeOptimizerMatchesReferenceFor0730To0745Window() {
+        val tz = java.util.TimeZone.getTimeZone("Europe/Moscow")
+        fun ts(day: Int, h: Int, m: Int): Long = java.util.Calendar.getInstance(tz).apply {
+            clear(); set(2026, java.util.Calendar.DECEMBER, day, h, m, 0)
+        }.timeInMillis
+        val cfg = com.example.domain.wake.WakeModelConfig()
+        val cur = com.example.domain.wake.ModelSleepSession(
+            bedEntryEpochMs = ts(19, 23, 0),
+            lastActivityEpochMs = ts(19, 23, 8),
+            sleepOnsetEpochMs = null,
+            wakeEpochMs = null,
+            source = "activity_inferred",
+            nightId = "cur"
+        )
+        val rec = com.example.domain.wake.WakeOptimizer.recommendAlarm(
+            currentSession = cur,
+            history = emptyList(),
+            config = cfg,
+            windowStartEpochMs = ts(20, 7, 30),
+            windowEndEpochMs = ts(20, 7, 45),
+            cycleDistribution = com.example.domain.wake.WakeOptimizer.fitCycleDistribution(cfg)
+        )
+        assertEquals("07:45", rec.best.localTimeText)
+        assertEquals(0.932, rec.best.scoreMean, 0.005)
+        assertEquals(0.069, rec.best.processSMean, 0.005)
+    }
 }
+
+

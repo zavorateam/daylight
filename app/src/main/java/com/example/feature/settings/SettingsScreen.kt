@@ -66,8 +66,10 @@ import com.example.design.SectionDivider
 import com.example.design.SegmentedControl
 import com.example.design.SegmentedOption
 import com.example.design.SettingRow
+import com.example.design.SheetOptionRow
 import com.example.design.StatusBadge
 import com.example.design.SwitchControl
+import com.example.data.integrations.HaEntityRole
 import com.example.domain.AnalogDial
 import com.example.domain.AppPreferences
 import com.example.domain.ClockFormat
@@ -118,11 +120,13 @@ fun SettingsScreen(
     onSaveHomeAssistantToken: (String) -> Unit = {},
     onClearHomeAssistantToken: () -> Unit = {},
     onTestHomeAssistant: () -> Unit = {},
+    onOpenHaEntityPicker: (HaEntityRole) -> Unit = {},
+    onTriggerHaEntity: (HaEntityRole) -> Unit = {},
     onSelectSection: (SettingsSection) -> Unit,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onToggleTabVisibility: (PrimaryTab) -> Unit,
-    onExportDemo: () -> Unit,
-    onClearDemoHistory: () -> Unit,
+    onExportData: () -> Unit,
+    onClearHistory: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -168,10 +172,12 @@ fun SettingsScreen(
                     onSaveHomeAssistantToken = onSaveHomeAssistantToken,
                     onClearHomeAssistantToken = onClearHomeAssistantToken,
                     onTestHomeAssistant = onTestHomeAssistant,
+                    onOpenHaEntityPicker = onOpenHaEntityPicker,
+                    onTriggerHaEntity = onTriggerHaEntity,
                     onUpdatePreferences = onUpdatePreferences,
                     onToggleTabVisibility = onToggleTabVisibility,
-                    onExportDemo = onExportDemo,
-                    onClearDemoHistory = onClearDemoHistory,
+                    onExportData = onExportData,
+                    onClearHistory = onClearHistory,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -204,10 +210,12 @@ fun SettingsScreen(
                     onSaveHomeAssistantToken = onSaveHomeAssistantToken,
                     onClearHomeAssistantToken = onClearHomeAssistantToken,
                     onTestHomeAssistant = onTestHomeAssistant,
+                    onOpenHaEntityPicker = onOpenHaEntityPicker,
+                    onTriggerHaEntity = onTriggerHaEntity,
                     onUpdatePreferences = onUpdatePreferences,
                     onToggleTabVisibility = onToggleTabVisibility,
-                    onExportDemo = onExportDemo,
-                    onClearDemoHistory = onClearDemoHistory
+                    onExportData = onExportData,
+                    onClearHistory = onClearHistory
                 )
             }
         }
@@ -296,10 +304,12 @@ fun SettingsDetail(
     onSaveHomeAssistantToken: (String) -> Unit = {},
     onClearHomeAssistantToken: () -> Unit = {},
     onTestHomeAssistant: () -> Unit = {},
+    onOpenHaEntityPicker: (HaEntityRole) -> Unit = {},
+    onTriggerHaEntity: (HaEntityRole) -> Unit = {},
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onToggleTabVisibility: (PrimaryTab) -> Unit,
-    onExportDemo: () -> Unit,
-    onClearDemoHistory: () -> Unit,
+    onExportData: () -> Unit,
+    onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
@@ -624,14 +634,26 @@ fun SettingsDetail(
                 }
 
                 SettingsSection.CONNECTIVITY -> {
-                    val haTokenInput = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+                    val tokenMask = "••••••••••••"
+                    val hasStoredToken = integrations.homeAssistant.hasStoredToken
+                    val haTokenInput = androidx.compose.runtime.remember(hasStoredToken) {
+                        androidx.compose.runtime.mutableStateOf(if (hasStoredToken) tokenMask else "")
+                    }
+                    val tokenEdited = androidx.compose.runtime.remember(hasStoredToken) {
+                        androidx.compose.runtime.mutableStateOf(false)
+                    }
                     val manualLatInput = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
                     val manualLonInput = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
 
-                    // Weather (Open-Meteo HTTPS, zero API key)
+                    // Weather (Open-Meteo HTTPS)
+                    val weatherStatus = integrationStatusLabel(integrations.weather.state, integrations.weather.errorDetail)
+                    val weatherSubtitle = integrations.weather.temperatureC?.let { temp ->
+                        "$weatherStatus · " + String.format(java.util.Locale.ROOT, "%.1f°C", temp)
+                    } ?: weatherStatus
                     SettingRow(
                         title = stringResource(R.string.setting_source_weather),
-                        subtitle = integrationStatusLabel(integrations.weather.state, integrations.weather.errorDetail)
+                        subtitle = weatherSubtitle,
+                        showDivider = !preferences.weatherSourceEnabled
                     ) {
                         SwitchControl(
                             checked = preferences.weatherSourceEnabled,
@@ -640,31 +662,36 @@ fun SettingsDetail(
                         )
                     }
                     if (preferences.weatherSourceEnabled) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            integrations.weather.temperatureC?.let { temp ->
-                                StatusBadge(
-                                    text = String.format(java.util.Locale.ROOT, "%.1f°C", temp),
-                                    tone = BadgeTone.ACCENT
-                                )
-                            }
                             ActionButton(
                                 text = stringResource(R.string.integration_sync_now),
                                 variant = ActionVariant.SECONDARY,
                                 onClick = onRefreshWeather,
+                                modifier = Modifier.fillMaxWidth(),
                                 testTag = "integration_weather_sync"
                             )
                         }
                         SectionDivider()
                     }
 
-                    // Location (opt-in Android LocationManager + manual fallback)
+                    // Location (Android LocationManager + manual fallback)
+                    val locationStatus = integrationStatusLabel(integrations.location.state, integrations.location.errorDetail)
+                    val locLat = integrations.location.latitude
+                    val locLon = integrations.location.longitude
+                    val locationSubtitle = if (locLat != null && locLon != null) {
+                        "$locationStatus · " + String.format(java.util.Locale.ROOT, "%.3f, %.3f", locLat, locLon)
+                    } else {
+                        locationStatus
+                    }
                     SettingRow(
                         title = stringResource(R.string.setting_location_auto),
-                        subtitle = integrationStatusLabel(integrations.location.state, integrations.location.errorDetail)
+                        subtitle = locationSubtitle,
+                        showDivider = !preferences.locationOptIn
                     ) {
                         SwitchControl(
                             checked = preferences.locationOptIn,
@@ -677,17 +704,11 @@ fun SettingsDetail(
                     }
                     if (preferences.locationOptIn) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val lat = integrations.location.latitude
-                            val lon = integrations.location.longitude
-                            if (lat != null && lon != null) {
-                                StatusBadge(
-                                    text = String.format(java.util.Locale.ROOT, "%.3f, %.3f", lat, lon),
-                                    tone = BadgeTone.NEUTRAL
-                                )
-                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -707,11 +728,15 @@ fun SettingsDetail(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 ActionButton(
                                     text = stringResource(R.string.integration_grant_permission),
                                     variant = ActionVariant.GHOST,
-                                    onClick = onRequestLocationPermission
+                                    onClick = onRequestLocationPermission,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 ActionButton(
                                     text = stringResource(R.string.integration_apply_coords),
@@ -724,17 +749,31 @@ fun SettingsDetail(
                                         } else {
                                             onRefreshLocation()
                                         }
-                                    }
+                                    },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                            SectionDivider()
                         }
+                        SectionDivider()
                     }
 
-                    // Calendar (opt-in CalendarContract)
+                    // Calendar (Android CalendarContract)
+                    val calendarStatus = integrationStatusLabel(integrations.calendar.state, integrations.calendar.errorDetail)
+                    val calendarSubtitle = if (preferences.calendarOptIn &&
+                        (integrations.calendar.calendars.isNotEmpty() || integrations.calendar.upcomingEvents.isNotEmpty())
+                    ) {
+                        "$calendarStatus · " + stringResource(
+                            R.string.integration_calendar_count,
+                            integrations.calendar.calendars.size,
+                            integrations.calendar.upcomingEvents.size
+                        )
+                    } else {
+                        calendarStatus
+                    }
                     SettingRow(
                         title = stringResource(R.string.setting_calendar_opt_in),
-                        subtitle = integrationStatusLabel(integrations.calendar.state, integrations.calendar.errorDetail)
+                        subtitle = calendarSubtitle,
+                        showDivider = !preferences.calendarOptIn
                     ) {
                         SwitchControl(
                             checked = preferences.calendarOptIn,
@@ -746,35 +785,34 @@ fun SettingsDetail(
                         )
                     }
                     if (preferences.calendarOptIn) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            StatusBadge(
-                                text = stringResource(
-                                    R.string.integration_calendar_count,
-                                    integrations.calendar.calendars.size,
-                                    integrations.calendar.upcomingEvents.size
-                                ),
-                                tone = BadgeTone.NEUTRAL
-                            )
                             ActionButton(
                                 text = stringResource(R.string.integration_sync_now),
                                 variant = ActionVariant.SECONDARY,
-                                onClick = onRefreshCalendar
+                                onClick = onRefreshCalendar,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                         SectionDivider()
                     }
 
-                    // Home Assistant (opt-in + Keystore-encrypted token)
+                    // Home Assistant (Keystore-encrypted token)
+                    val haStatus = integrationStatusLabel(
+                        integrations.homeAssistant.state,
+                        integrations.homeAssistant.errorDetail
+                    )
+                    val haSubtitle = integrations.homeAssistant.entityCount?.let { count ->
+                        "$haStatus · " + stringResource(R.string.ha_entities_count, count)
+                    } ?: haStatus
                     SettingRow(
                         title = stringResource(R.string.setting_ha_opt_in),
-                        subtitle = integrationStatusLabel(
-                            integrations.homeAssistant.state,
-                            integrations.homeAssistant.errorDetail
-                        )
+                        subtitle = haSubtitle,
+                        showDivider = !preferences.homeAssistantOptIn
                     ) {
                         SwitchControl(
                             checked = preferences.homeAssistantOptIn,
@@ -785,8 +823,10 @@ fun SettingsDetail(
                     }
                     if (preferences.homeAssistantOptIn) {
                         Column(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             DaylightTextField(
                                 value = preferences.homeAssistantUrl,
@@ -796,56 +836,104 @@ fun SettingsDetail(
                             )
                             DaylightTextField(
                                 value = haTokenInput.value,
-                                onValueChange = { haTokenInput.value = it },
+                                onValueChange = { next ->
+                                    if (!tokenEdited.value && hasStoredToken && next.startsWith(tokenMask)) {
+                                        haTokenInput.value = next.removePrefix(tokenMask)
+                                    } else {
+                                        haTokenInput.value = next
+                                    }
+                                    tokenEdited.value = true
+                                },
                                 label = stringResource(R.string.ha_token_label),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 visualTransformation = PasswordVisualTransformation()
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                StatusBadge(
-                                    text = stringResource(
-                                        if (integrations.homeAssistant.hasStoredToken) R.string.ha_token_stored
-                                        else R.string.ha_token_missing
-                                    ),
-                                    tone = if (integrations.homeAssistant.hasStoredToken) BadgeTone.ACCENT else BadgeTone.NEUTRAL
-                                )
-                                integrations.homeAssistant.entityCount?.let { count ->
-                                    StatusBadge(
-                                        text = stringResource(R.string.ha_entities_count, count),
-                                        tone = BadgeTone.NEUTRAL
-                                    )
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ActionButton(
                                     text = stringResource(R.string.action_save),
                                     variant = ActionVariant.PRIMARY,
                                     onClick = {
-                                        onSaveHomeAssistantToken(haTokenInput.value)
-                                        haTokenInput.value = ""
+                                        if (tokenEdited.value) {
+                                            val candidate = haTokenInput.value.trim()
+                                            if (candidate.isEmpty()) {
+                                                onClearHomeAssistantToken()
+                                            } else {
+                                                onSaveHomeAssistantToken(candidate)
+                                                haTokenInput.value = tokenMask
+                                            }
+                                            tokenEdited.value = false
+                                        }
                                     },
+                                    modifier = Modifier.weight(1f),
                                     testTag = "ha_save_token_button"
                                 )
                                 ActionButton(
                                     text = stringResource(R.string.integration_test_connection),
                                     variant = ActionVariant.SECONDARY,
                                     onClick = onTestHomeAssistant,
+                                    modifier = Modifier.weight(1f),
                                     testTag = "ha_test_button"
                                 )
-                                if (integrations.homeAssistant.hasStoredToken) {
-                                    ActionButton(
-                                        text = stringResource(R.string.action_delete),
-                                        variant = ActionVariant.GHOST,
-                                        onClick = onClearHomeAssistantToken
-                                    )
-                                }
                             }
-                            SectionDivider()
+                            if (hasStoredToken) {
+                                ActionButton(
+                                    text = stringResource(R.string.action_delete),
+                                    variant = ActionVariant.GHOST,
+                                    onClick = {
+                                        onClearHomeAssistantToken()
+                                        haTokenInput.value = ""
+                                        tokenEdited.value = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            val haStatusObj = integrations.homeAssistant
+                            val roleItems = listOf(
+                                HaEntityRole.LIGHT_SENSOR to R.string.ha_role_light_sensor,
+                                HaEntityRole.SLEEP_SENSOR to R.string.ha_role_sleep_sensor,
+                                HaEntityRole.WAKE_LIGHT to R.string.ha_role_wake_light,
+                                HaEntityRole.ROUTINE_SWITCH to R.string.ha_role_routine_switch
+                            )
+                            Text(
+                                text = stringResource(R.string.ha_bindings_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DaylightTheme.colors.text,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                            roleItems.forEach { (role, titleRes) ->
+                                val boundId = haStatusObj.bindings.get(role)
+                                val boundSummary = haStatusObj.boundEntity(role)
+                                val subText = when {
+                                    boundSummary != null -> "${boundSummary.friendlyName} · ${boundSummary.formattedState}"
+                                    boundId != null -> boundId
+                                    else -> stringResource(R.string.ha_not_selected)
+                                }
+                                val isControllable = boundId != null &&
+                                    (role == HaEntityRole.WAKE_LIGHT || role == HaEntityRole.ROUTINE_SWITCH)
+                                SheetOptionRow(
+                                    title = stringResource(titleRes),
+                                    subtitle = subText,
+                                    selected = boundId != null,
+                                    onClick = { onOpenHaEntityPicker(role) },
+                                    testTag = "ha_bind_row_${role.name.lowercase()}",
+                                    trailing = {
+                                        if (isControllable) {
+                                            ActionButton(
+                                                text = stringResource(R.string.ha_trigger_test),
+                                                variant = ActionVariant.GHOST,
+                                                onClick = { onTriggerHaEntity(role) },
+                                                testTag = "ha_trigger_${role.name.lowercase()}"
+                                            )
+                                        }
+                                    }
+                                )
+                            }
                         }
+                        SectionDivider()
                     }
 
                     SettingRow(
@@ -878,7 +966,7 @@ fun SettingsDetail(
                         ActionButton(
                             text = stringResource(R.string.setting_privacy_export),
                             variant = ActionVariant.SECONDARY,
-                            onClick = onExportDemo,
+                            onClick = onExportData,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -886,7 +974,7 @@ fun SettingsDetail(
                     ActionButton(
                         text = stringResource(R.string.setting_privacy_delete),
                         variant = ActionVariant.DANGER,
-                        onClick = onClearDemoHistory,
+                        onClick = onClearHistory,
                         testTag = "privacy_clear_history_button"
                     )
                 }

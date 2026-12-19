@@ -1,7 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Daylight Clock</string>
-
-    <!-- Navigation -->
     <string name="nav_world">Reloj mundial</string>
     <string name="nav_world_short">Mundo</string>
     <string name="nav_alarms">Alarmas</string>
@@ -15,8 +14,6 @@
     <string name="nav_widgets">Widgets</string>
     <string name="nav_notifications">Notificaciones</string>
     <string name="nav_settings">Ajustes</string>
-
-    <!-- Common Actions & Accessibility -->
     <string name="action_close">Cerrar</string>
     <string name="action_back">Atrás</string>
     <string name="action_save">Guardar</string>
@@ -41,8 +38,8 @@
     <string name="cd_drag_handle">Arrastra para cambiar el tamaño o cerrar</string>
     <string name="cd_decrease_label">Reducir %1$s</string>
     <string name="cd_increase_label">Aumentar %1$s</string>
-
-    <!-- Alarms -->
+    <string name="cd_switch_to_keyboard_input">Cambiar a entrada de texto</string>
+    <string name="cd_switch_to_clock_dial">Cambiar al selector de reloj</string>
     <string name="alarm_list_cd">Lista de alarmas</string>
     <string name="alarm_new_title">Nueva alarma</string>
     <string name="alarm_edit_title">Editar alarma</string>
@@ -65,14 +62,15 @@
     <string name="alarm_menu_cd">Acciones para %1$s</string>
     <string name="alarm_switch_cd">Alternar alarma %1$s</string>
     <string name="alarm_add_cd">Añadir alarma</string>
-    <string name="alarm_demo_ring_cd">Vista previa de alarma</string>
-    <string name="alarm_demo_ring_badge">VISTA PREVIA DE ALARMA</string>
+    <string name="alarm_demo_ring_cd">Probar pantalla de alarma</string>
+    <string name="alarm_demo_ring_badge">PRUEBA DE ALARMA</string>
     <string name="alarm_snooze_button">Posponer (%1$d min)</string>
     <string name="alarm_saved_toast">Alarma guardada</string>
     <string name="alarm_duplicated_toast">Alarma duplicada</string>
     <string name="alarm_deleted_toast">Alarma eliminada</string>
     <string name="alarm_snoozed_toast">Pospuesta %1$d min</string>
     <string name="alarm_edit_hint">Hora, días, tono y posponer</string>
+    <string name="alarm_open_wake_hint">Ajustar hora de dormir, ventana y modelo</string>
     <string name="alarm_delete_confirm_desc">Esta acción eliminará la alarma %1$s de tu lista.</string>
     <string name="alarm_empty">No hay alarmas</string>
     <string name="alarm_time_invalid">Introduce una hora válida HH:MM</string>
@@ -82,8 +80,6 @@
     <string name="alarm_repeat_daily">Diario</string>
     <string name="alarm_repeat_weekdays">Días laborables</string>
     <string name="alarm_repeat_weekends">Fines de semana</string>
-
-    <!-- World Clock & Globe -->
     <string name="world_mode_cd">Modo de vista del reloj mundial</string>
     <string name="world_mode_globe">Solo globo</string>
     <string name="world_mode_combined">Globo y lista</string>
@@ -110,14 +106,10 @@
     <string name="renderer_2d">2D</string>
     <string name="renderer_2d_label">Lienzo 2D</string>
     <string name="renderer_3d">3D GL</string>
-
-    <!-- Clock Styles -->
     <string name="style_global">Global</string>
     <string name="style_digital">Digital</string>
     <string name="style_analog">Analógico</string>
     <string name="style_hybrid">Híbrido</string>
-
-    <!-- Timers -->
     <string name="timer_add">Añadir temporizador</string>
     <string name="timer_new_title">Nuevo temporizador</string>
     <string name="timer_field_name">Nombre</string>
@@ -126,11 +118,9 @@
     <string name="timer_quick_start">Inicio rápido</string>
     <string name="timer_delete_cd">Eliminar temporizador %1$s</string>
     <string name="timer_reset_cd">Reiniciar temporizador %1$s</string>
-    <string name="timer_finished_badge">TEMPORIZADOR FINALIZADO · DEMO</string>
-    <string name="timer_history_title">Historial (demo)</string>
+    <string name="timer_finished_badge">TEMPORIZADOR FINALIZADO</string>
+    <string name="timer_history_title">Historial</string>
     <string name="timer_preset_label">%1$d min</string>
-
-    <!-- Stopwatch -->
     <string name="sw_laps_title">Vueltas (%1$d)</string>
     <string name="sw_col_index">#</string>
     <string name="sw_col_split">Parcial</string>
@@ -142,14 +132,12 @@
     <string name="sw_avg">Media</string>
     <string name="sw_save">Guardar</string>
     <string name="sw_saved_toast">Sesión guardada localmente</string>
-
-    <!-- Daylight Wake-up & Sleep History -->
     <string name="wake_demo_badge">Modelo 0.3.1</string>
     <string name="wake_status_provisional">Provisional · sin personalizar</string>
     <string name="wake_status_partial">Parcialmente personalizado</string>
     <string name="wake_status_high">Alta personalización · verificar</string>
     <string name="wake_process_c_title">Process C (ritmo circadiano)</string>
-    <string name="wake_process_c_on">Ancla de fase activa (marcador demo)</string>
+    <string name="wake_process_c_on">Ancla de fase activa</string>
     <string name="wake_process_c_off">Desactivado (sin ancla biológica)</string>
     <string name="wake_process_s_title">Process S (presión de sueño)</string>
     <string name="wake_process_s_value">Al acostarse %1$.2f · al despertar %2$.2f [%3$.2f–%4$.2f]</string>
@@ -218,8 +206,7 @@
     <string name="wake_flag_relative_ranking">La puntuación refleja un orden relativo en la ventana</string>
     <string name="wake_log_sleep_title">Registrar noche</string>
     <string name="wake_log_sleep_action">Añadir noche</string>
-    <string name="wake_load_demo_nights">Cargar 7 noches demo</string>
-    <string name="wake_sleep_empty">Aún no hay noches guardadas. Añade una manualmente o carga la plantilla de 7 días para iniciar Process S.</string>
+    <string name="wake_sleep_empty">Aún no hay noches registradas. Toca Añadir noche para guardar tu historial.</string>
     <string name="wake_placeholder_note">Cálculo local v0.3.1 (Monte Carlo, no es un dispositivo médico)</string>
     <string name="sleep_demo_tag">HISTORIAL · %1$d NOCHES</string>
     <string name="sleep_avg_duration">Duración media</string>
@@ -227,9 +214,9 @@
     <string name="sleep_edi_coverage">Cobertura Process S</string>
     <string name="sleep_coverage_days">%1$.1f / 7 días</string>
     <string name="sleep_duration_hm">%1$d h %2$s min</string>
-    <string name="sleep_demo_source">Demo · Estimación</string>
+    <string name="sleep_demo_source">Estimación</string>
     <string name="sleep_source_manual">Manual</string>
-    <string name="sleep_source_demo">Demo</string>
+    <string name="sleep_source_demo">Estimación</string>
     <string name="sleep_source_estimate">Estimación</string>
     <string name="sleep_source_activity">Por actividad</string>
     <string name="sleep_log_bed">Acostarse: %1$s</string>
@@ -238,10 +225,7 @@
     <string name="sleep_log_date_days_ago">Hace %1$d días</string>
     <string name="sleep_log_source_title">Origen de datos</string>
     <string name="sleep_saved_toast">Noche guardada</string>
-    <string name="sleep_demo_loaded_toast">Se cargaron 7 noches demo</string>
     <string name="sleep_delete_cd">Eliminar registro de sueño</string>
-
-    <!-- Settings -->
     <string name="settings_appearance">Apariencia</string>
     <string name="settings_navigation">Navegación</string>
     <string name="settings_connectivity">Integraciones</string>
@@ -254,7 +238,6 @@
     <string name="settings_widgets">Widgets</string>
     <string name="settings_privacy">Privacidad y datos</string>
     <string name="settings_about">Acerca de</string>
-
     <string name="setting_language">Idioma de la app</string>
     <string name="setting_language_subtitle">Independiente del idioma del sistema</string>
     <string name="language_system">Sistema</string>
@@ -294,7 +277,7 @@
     <string name="setting_offline_mode">Modo sin conexión</string>
     <string name="setting_connectivity_note">Solo controla fuentes de la app, no el Wi-Fi ni los datos móviles</string>
     <string name="setting_data_saver">Ahorro de datos</string>
-    <string name="setting_source_weather">Clima (demo)</string>
+    <string name="setting_source_weather">Clima</string>
     <string name="setting_source_calendar">Calendario (no conectado)</string>
     <string name="setting_source_ha">Home Assistant (no conectado)</string>
     <string name="setting_alarm_default_sound">Tono predeterminado</string>
@@ -306,17 +289,17 @@
     <string name="setting_alarm_show_days">Mostrar días de repetición</string>
     <string name="setting_timer_keep_screen">Mantener pantalla encendida</string>
     <string name="setting_timer_sound">Sonido al finalizar temporizador</string>
-    <string name="setting_location_auto">Ubicación actual (opcional)</string>
+    <string name="setting_location_auto">Ubicación actual</string>
     <string name="setting_location_permission_note">Permiso no solicitado (Fase 01)</string>
-    <string name="setting_calendar_opt_in">Acceso al calendario (opcional)</string>
+    <string name="setting_calendar_opt_in">Calendario</string>
     <string name="setting_calendar_note">Integración con Calendar Provider en Fase 04</string>
-    <string name="setting_ha_opt_in">Integración Home Assistant (opcional)</string>
+    <string name="setting_ha_opt_in">Home Assistant</string>
     <string name="setting_ha_url">URL del servidor (local)</string>
     <string name="setting_ha_note">Los tokens no se guardan en código; almacenamiento seguro en Fase 04</string>
-    <string name="setting_privacy_export">Exportar datos locales (demo)</string>
-    <string name="setting_privacy_delete">Borrar historial demo</string>
-    <string name="setting_privacy_toast_export">Exportación programada (demo)</string>
-    <string name="setting_privacy_toast_clear">Historial de notificaciones y sueño borrado (demo)</string>
+    <string name="setting_privacy_export">Exportar datos locales</string>
+    <string name="setting_privacy_delete">Borrar historial</string>
+    <string name="setting_privacy_toast_export">Exportación lista para compartir</string>
+    <string name="setting_privacy_toast_clear">Historial de notificaciones y sueño borrado</string>
     <string name="history_cleared_toast">Historial de notificaciones y sueño borrado</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">Fase 03 · Wake-up 0.3.1 + Room</string>
@@ -327,10 +310,8 @@
     <string name="setting_first_weekday">Primer día de la semana</string>
     <string name="weekday_mon">Lunes</string>
     <string name="weekday_sun">Domingo</string>
-
-    <!-- Widgets -->
     <string name="widget_preview_badge">Vista previa</string>
-    <string name="widget_home_label">Widget de inicio (demo)</string>
+    <string name="widget_home_label">Widget de inicio</string>
     <string name="widget_stale_note">Actualización limitada por el SO; no es por segundo</string>
     <string name="widget_configure">Configurar</string>
     <string name="widget_config_title">Ajustes del widget</string>
@@ -339,8 +320,6 @@
     <string name="widget_size_large">GRANDE</string>
     <string name="widget_opacity_label">Opacidad del fondo (%1$d%%)</string>
     <string name="widget_show_secondary">Mostrar campo adicional</string>
-
-    <!-- Notifications -->
     <string name="notif_filter_all">Todas (%1$d)</string>
     <string name="notif_filter_unread">No leídas</string>
     <string name="notif_filter_alarms">Alarmas</string>
@@ -350,8 +329,6 @@
     <string name="notif_clear_all">Limpiar</string>
     <string name="notif_empty">No hay notificaciones</string>
     <string name="notif_demo_disclaimer">Registro local en Room (la entrega del sistema depende de los permisos abajo)</string>
-
-    <!-- Phase 02 Delivery & Channels -->
     <string name="notif_channel_alarms">Alarmas</string>
     <string name="notif_channel_alarms_desc">Alertas exactas de alarma con botones Posponer y Descartar</string>
     <string name="notif_channel_timers">Temporizadores</string>
@@ -377,8 +354,6 @@
     <string name="delivery_notif_note">Sin permiso, no se mostrarán las notificaciones del sistema</string>
     <string name="alarm_scheduled_toast">Programada %1$s</string>
     <string name="alarm_scheduled_fallback_toast">Programada %1$s (modo inexacto)</string>
-
-    <!-- Weekdays Short -->
     <string name="day_mon">Lun</string>
     <string name="day_tue">Mar</string>
     <string name="day_wed">Mié</string>
@@ -386,24 +361,16 @@
     <string name="day_fri">Vie</string>
     <string name="day_sat">Sáb</string>
     <string name="day_sun">Dom</string>
-
-    <!-- Palettes -->
     <string name="palette_plum_coral">Ciruela y coral</string>
     <string name="palette_ocean">Océano</string>
     <string name="palette_lavender">Lavanda</string>
     <string name="palette_graphite">Grafito</string>
-
-    <!-- Countdown -->
     <string name="countdown_less_than_min">menos de un minuto</string>
     <string name="countdown_days_hours_mins">en %1$d d %2$d h %3$d min</string>
     <string name="countdown_hours_mins">en %1$d h %2$d min</string>
     <string name="countdown_mins">en %1$d min</string>
-
-    <!-- World Clock Toasts -->
     <string name="world_city_added_toast">Ciudad añadida</string>
     <string name="world_home_updated_toast">Ciudad local actualizada</string>
-
-    <!-- Localized Seed Defaults -->
     <string name="seed_alarm_unrushed">Sin prisas</string>
     <string name="seed_timer_tea">Té</string>
     <string name="seed_timer_break">Descanso</string>
@@ -413,11 +380,9 @@
     <string name="seed_notif_wake_title">Wake-up: provisional</string>
     <string name="seed_notif_wake_msg" formatted="false">Sin calibración PSG ni melanopic EDI (&lt; 80%)</string>
     <string name="seed_notif_alarm_title">Alarma activada</string>
-    <string name="seed_notif_alarm_msg">%1$s · 10:30 (demo)</string>
+    <string name="seed_notif_alarm_msg">%1$s · 10:30</string>
     <string name="seed_notif_weather_title">Clima actualizado</string>
-    <string name="seed_notif_weather_msg">Datos demo · 06:00</string>
-
-    <!-- Regions -->
+    <string name="seed_notif_weather_msg">Actualizado · 06:00</string>
     <string name="region_africa">África</string>
     <string name="region_america">América</string>
     <string name="region_antarctica">Antártida</string>
@@ -431,8 +396,6 @@
     <string name="region_azores">Azores</string>
     <string name="region_utc">Tiempo Universal Coordinado</string>
     <string name="region_system">Sistema</string>
-
-    <!-- Cities -->
     <string name="city_kaliningrad">Kaliningrado</string>
     <string name="city_moscow">Moscú</string>
     <string name="city_st_petersburg">San Petersburgo</string>
@@ -564,7 +527,6 @@
     <string name="city_montevideo">Montevideo</string>
     <string name="city_la_paz">La Paz</string>
     <string name="city_manaus">Manaos</string>
-
     <string name="widget_state_running">En curso</string>
     <string name="widget_state_paused">En pausa</string>
     <string name="integration_sync_now">Sincronizar</string>
@@ -587,4 +549,37 @@
     <string name="integration_status_connecting">Conectando…</string>
     <string name="integration_status_connected">Conectado</string>
     <string name="integration_status_error">Error: %1$s</string>
+    <string name="ha_bindings_title">Dispositivos y sensores</string>
+    <string name="ha_role_light_sensor">Sensor de iluminación</string>
+    <string name="ha_role_sleep_sensor">Sensor de sueño / presencia</string>
+    <string name="ha_role_wake_light">Luz de despertar</string>
+    <string name="ha_role_routine_switch">Interruptor de rutina</string>
+    <string name="ha_not_selected">Sin seleccionar</string>
+    <string name="ha_trigger_test">Probar</string>
+    <string name="ha_picker_search_hint">Buscar por nombre o entity ID</string>
+    <string name="ha_picker_result_count">%1$d de %2$d entidades</string>
+    <string name="ha_picker_clear">Limpiar</string>
+    <string name="ha_picker_empty_hint">Sin entidades cargadas. Prueba la conexión para obtenerlas.</string>
+    <string name="ha_picker_no_matches">No hay coincidencias.</string>
+    <string name="ha_service_sent_toast">Comando enviado a Home Assistant</string>
+    <string name="ha_service_error_toast">Error al enviar comando a Home Assistant</string>
+    <string name="ha_wake_light_reading">Sensor HA (%1$s): %2$s (fotópico, no EDI calibrado)</string>
+    <string name="ha_wake_sleep_reading">Sensor HA (%1$s): %2$s</string>
+    <string name="wake_filtered_start_note">Los minutos desde %1$s hasta %2$s no alcanzan el 90%% de probabilidad mínima de sueño.</string>
+    <string name="wake_unpersonalized_edge_note">Sin marcadores personales aún (0/5); la puntuación crece hacia el final de la ventana.</string>
+    <string name="wake_process_c_anchor_time">Anclaje manual: %1$s</string>
+    <string name="wake_cfg_address_label">Ubicación / habitación</string>
+    <string name="wake_cfg_floor_label">Planta</string>
+    <string name="wake_cfg_room_width_label">Ancho (m)</string>
+    <string name="wake_cfg_room_depth_label">Fondo (m)</string>
+    <string name="wake_cfg_room_height_label">Alto (m)</string>
+    <string name="wake_cfg_window_width_label">Vent. A (m)</string>
+    <string name="wake_cfg_window_height_label">Vent. H (m)</string>
+    <string name="wake_cfg_window_sill_label">Antepecho (m)</string>
+    <string name="wake_cfg_bed_dist_slider">Distancia cama (máx. %1$.1f m)</string>
+    <string name="wake_cfg_target_sleep_label">Meta sueño (h)</string>
+    <string name="wake_cfg_latency_mean_label">Latencia med. (m)</string>
+    <string name="wake_cfg_latency_sd_label">DE latencia (m)</string>
+    <string name="wake_cfg_last_act_label">Actividad +min</string>
+    <string name="wake_cfg_set_anchor">Fijar anclaje</string>
 </resources>

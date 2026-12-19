@@ -1,7 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Daylight Clock</string>
-
-    <!-- Navigation -->
     <string name="nav_world">الساعة العالمية</string>
     <string name="nav_world_short">العالم</string>
     <string name="nav_alarms">المنبهات</string>
@@ -15,8 +14,6 @@
     <string name="nav_widgets">الأدوات</string>
     <string name="nav_notifications">الإشعارات</string>
     <string name="nav_settings">الإعدادات</string>
-
-    <!-- Common Actions & Accessibility -->
     <string name="action_close">إغلاق</string>
     <string name="action_back">رجوع</string>
     <string name="action_save">حفظ</string>
@@ -41,8 +38,8 @@
     <string name="cd_drag_handle">اسحب لتغيير الارتفاع أو الإغلاق</string>
     <string name="cd_decrease_label">تقليل %1$s</string>
     <string name="cd_increase_label">زيادة %1$s</string>
-
-    <!-- Alarms -->
+    <string name="cd_switch_to_keyboard_input">التبديل إلى الإدخال النصي</string>
+    <string name="cd_switch_to_clock_dial">التبديل إلى قرص الساعة</string>
     <string name="alarm_list_cd">قائمة المنبهات</string>
     <string name="alarm_new_title">منبه جديد</string>
     <string name="alarm_edit_title">تعديل المنبه</string>
@@ -65,14 +62,15 @@
     <string name="alarm_menu_cd">إجراءات %1$s</string>
     <string name="alarm_switch_cd">تبديل المنبه %1$s</string>
     <string name="alarm_add_cd">إضافة منبه</string>
-    <string name="alarm_demo_ring_cd">معاينة شاشة الرنين</string>
-    <string name="alarm_demo_ring_badge">معاينة شاشة الرنين</string>
+    <string name="alarm_demo_ring_cd">اختبار شاشة المنبه</string>
+    <string name="alarm_demo_ring_badge">اختبار المنبه</string>
     <string name="alarm_snooze_button">غفوة (%1$d د)</string>
     <string name="alarm_saved_toast">تم حفظ المنبه</string>
     <string name="alarm_duplicated_toast">تم نسخ المنبه</string>
     <string name="alarm_deleted_toast">تم حذف المنبه</string>
     <string name="alarm_snoozed_toast">تمت الغفوة لمدة %1$d د</string>
     <string name="alarm_edit_hint">الوقت والأيام والصوت والغفوة</string>
+    <string name="alarm_open_wake_hint">ضبط وقت النوم والنافذة والنموذج</string>
     <string name="alarm_delete_confirm_desc">سيؤدي هذا إلى حذف المنبه %1$s من قائمتك.</string>
     <string name="alarm_empty">لا توجد منبهات</string>
     <string name="alarm_time_invalid">أدخل وقتاً صحيحاً HH:MM</string>
@@ -82,8 +80,6 @@
     <string name="alarm_repeat_daily">يومياً</string>
     <string name="alarm_repeat_weekdays">أيام العمل</string>
     <string name="alarm_repeat_weekends">عطلة نهاية الأسبوع</string>
-
-    <!-- World Clock & Globe -->
     <string name="world_mode_cd">وضع عرض الساعة العالمية</string>
     <string name="world_mode_globe">الكرة الأرضية فقط</string>
     <string name="world_mode_combined">الكرة والقائمة</string>
@@ -110,14 +106,10 @@
     <string name="renderer_2d">2D</string>
     <string name="renderer_2d_label">لوحة 2D</string>
     <string name="renderer_3d">3D GL</string>
-
-    <!-- Clock Styles -->
     <string name="style_global">عام</string>
     <string name="style_digital">رقمي</string>
     <string name="style_analog">عقارب</string>
     <string name="style_hybrid">هجين</string>
-
-    <!-- Timers -->
     <string name="timer_add">إضافة مؤقت</string>
     <string name="timer_new_title">مؤقت جديد</string>
     <string name="timer_field_name">الاسم</string>
@@ -126,11 +118,9 @@
     <string name="timer_quick_start">بدء سريع</string>
     <string name="timer_delete_cd">حذف المؤقت %1$s</string>
     <string name="timer_reset_cd">إعادة ضبط المؤقت %1$s</string>
-    <string name="timer_finished_badge">انتهى المؤقت · تجريبي</string>
-    <string name="timer_history_title">السجل (تجريبي)</string>
+    <string name="timer_finished_badge">انتهى المؤقت</string>
+    <string name="timer_history_title">السجل</string>
     <string name="timer_preset_label">%1$d د</string>
-
-    <!-- Stopwatch -->
     <string name="sw_laps_title">الدورات (%1$d)</string>
     <string name="sw_col_index">#</string>
     <string name="sw_col_split">الفاصل</string>
@@ -142,14 +132,12 @@
     <string name="sw_avg">المتوسط</string>
     <string name="sw_save">حفظ</string>
     <string name="sw_saved_toast">تم حفظ الجلسة محلياً</string>
-
-    <!-- Daylight Wake-up & Sleep History -->
     <string name="wake_demo_badge">نموذج 0.3.1</string>
     <string name="wake_status_provisional">أولي · غير مخصّص</string>
     <string name="wake_status_partial">مخصّص جزئياً</string>
     <string name="wake_status_high">تخصيص عالٍ · تحقق</string>
     <string name="wake_process_c_title">Process C (الإيقاع اليومي)</string>
-    <string name="wake_process_c_on">مرساة الطور نشطة (علامة تجريبية)</string>
+    <string name="wake_process_c_on">مرساة الطور نشطة</string>
     <string name="wake_process_c_off">معطّل (لا توجد مرساة حيوية)</string>
     <string name="wake_process_s_title">Process S (ضغط النوم)</string>
     <string name="wake_process_s_value">عند النوم %1$.2f · عند الاستيقاظ %2$.2f [%3$.2f–%4$.2f]</string>
@@ -218,8 +206,7 @@
     <string name="wake_flag_relative_ranking">تعكس النتيجة ترتيباً نسبياً داخل النافذة</string>
     <string name="wake_log_sleep_title">تسجيل ليلة</string>
     <string name="wake_log_sleep_action">إضافة ليلة</string>
-    <string name="wake_load_demo_nights">تحميل 7 ليالٍ تجريبية</string>
-    <string name="wake_sleep_empty">لا توجد ليالٍ محفوظة بعد. أضف ليلة يدوياً أو حمّل قالباً تجريبياً من 7 أيام لتهيئة Process S.</string>
+    <string name="wake_sleep_empty">لا توجد ليالي نوم مسجلة بعد. اضغط إضافة ليلة لتسجيل سجل نومك.</string>
     <string name="wake_placeholder_note">حساب محلي v0.3.1 (Monte Carlo، ليس جهازاً طبياً)</string>
     <string name="sleep_demo_tag">السجل · %1$d ليالٍ</string>
     <string name="sleep_avg_duration">متوسط المدة</string>
@@ -227,9 +214,9 @@
     <string name="sleep_edi_coverage">تغطية Process S</string>
     <string name="sleep_coverage_days">%1$.1f / 7 أيام</string>
     <string name="sleep_duration_hm">%1$d س %2$s د</string>
-    <string name="sleep_demo_source">تجريبي · تقدير</string>
+    <string name="sleep_demo_source">تقدير</string>
     <string name="sleep_source_manual">يدوي</string>
-    <string name="sleep_source_demo">تجريبي</string>
+    <string name="sleep_source_demo">تقدير</string>
     <string name="sleep_source_estimate">تقدير</string>
     <string name="sleep_source_activity">حسب النشاط</string>
     <string name="sleep_log_bed">النوم: %1$s</string>
@@ -238,10 +225,7 @@
     <string name="sleep_log_date_days_ago">قبل %1$d أيام</string>
     <string name="sleep_log_source_title">مصدر البيانات</string>
     <string name="sleep_saved_toast">تم حفظ ليلة النوم</string>
-    <string name="sleep_demo_loaded_toast">تم تحميل 7 ليالٍ تجريبية</string>
     <string name="sleep_delete_cd">حذف سجل النوم</string>
-
-    <!-- Settings -->
     <string name="settings_appearance">المظهر</string>
     <string name="settings_navigation">التنقل</string>
     <string name="settings_connectivity">التكاملات</string>
@@ -254,7 +238,6 @@
     <string name="settings_widgets">الأدوات</string>
     <string name="settings_privacy">الخصوصية والبيانات</string>
     <string name="settings_about">حول التطبيق</string>
-
     <string name="setting_language">لغة التطبيق</string>
     <string name="setting_language_subtitle">مستقلة عن لغة نظام الجهاز</string>
     <string name="language_system">لغة النظام</string>
@@ -294,7 +277,7 @@
     <string name="setting_offline_mode">الوضع دون اتصال</string>
     <string name="setting_connectivity_note">يتحكم فقط بمصادر التطبيق وليس بشبكة النظام</string>
     <string name="setting_data_saver">توفير البيانات</string>
-    <string name="setting_source_weather">الطقس (تجريبي)</string>
+    <string name="setting_source_weather">الطقس</string>
     <string name="setting_source_calendar">التقويم (غير متصل)</string>
     <string name="setting_source_ha">Home Assistant (غير متصل)</string>
     <string name="setting_alarm_default_sound">النغمة الافتراضية</string>
@@ -306,17 +289,17 @@
     <string name="setting_alarm_show_days">إظهار أيام التكرار</string>
     <string name="setting_timer_keep_screen">إبقاء الشاشة مضاءة</string>
     <string name="setting_timer_sound">صوت انتهاء المؤقت</string>
-    <string name="setting_location_auto">الموقع الحالي (اختياري)</string>
+    <string name="setting_location_auto">الموقع الحالي</string>
     <string name="setting_location_permission_note">لم يُطلب الإذن بعد (المرحلة 01)</string>
-    <string name="setting_calendar_opt_in">الوصول للتقويم (اختياري)</string>
+    <string name="setting_calendar_opt_in">التقويم</string>
     <string name="setting_calendar_note">تكامل Calendar Provider في المرحلة 04</string>
-    <string name="setting_ha_opt_in">تكامل Home Assistant (اختياري)</string>
+    <string name="setting_ha_opt_in">Home Assistant</string>
     <string name="setting_ha_url">عنوان الخادم (محلي)</string>
     <string name="setting_ha_note">لا تُخزن الرموز في الشفرة؛ التخزين الآمن في المرحلة 04</string>
-    <string name="setting_privacy_export">تصدير البيانات المحلية (تجريبي)</string>
-    <string name="setting_privacy_delete">مسح السجل التجريبي</string>
-    <string name="setting_privacy_toast_export">تمت جدولة التصدير (تجريبي)</string>
-    <string name="setting_privacy_toast_clear">تم مسح سجل الإشعارات والنوم (تجريبي)</string>
+    <string name="setting_privacy_export">تصدير البيانات المحلية</string>
+    <string name="setting_privacy_delete">مسح السجل</string>
+    <string name="setting_privacy_toast_export">التصدير جاهز للمشاركة</string>
+    <string name="setting_privacy_toast_clear">تم مسح سجل الإشعارات والنوم</string>
     <string name="history_cleared_toast">تم مسح سجل الإشعارات والنوم</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">المرحلة 03 · Wake-up 0.3.1 + Room</string>
@@ -327,10 +310,8 @@
     <string name="setting_first_weekday">بداية الأسبوع</string>
     <string name="weekday_mon">الإثنين</string>
     <string name="weekday_sun">الأحد</string>
-
-    <!-- Widgets -->
     <string name="widget_preview_badge">معاينة</string>
-    <string name="widget_home_label">أداة الشاشة الرئيسية (تجريبي)</string>
+    <string name="widget_home_label">أداة الشاشة الرئيسية</string>
     <string name="widget_stale_note">التحديث محدود بواسطة النظام وليس كل ثانية</string>
     <string name="widget_configure">إعداد</string>
     <string name="widget_config_title">إعدادات الأداة</string>
@@ -339,8 +320,6 @@
     <string name="widget_size_large">كبير</string>
     <string name="widget_opacity_label">شفافية الخلفية (%1$d%%)</string>
     <string name="widget_show_secondary">إظهار الحقل الإضافي</string>
-
-    <!-- Notifications -->
     <string name="notif_filter_all">الكل (%1$d)</string>
     <string name="notif_filter_unread">غير مقروء</string>
     <string name="notif_filter_alarms">المنبهات</string>
@@ -350,8 +329,6 @@
     <string name="notif_clear_all">مسح</string>
     <string name="notif_empty">لا توجد إشعارات</string>
     <string name="notif_demo_disclaimer">سجل أحداث Room المحلي (إشعارات النظام تعتمد على الأذونات أدناه)</string>
-
-    <!-- Phase 02 Delivery & Channels -->
     <string name="notif_channel_alarms">المنبهات</string>
     <string name="notif_channel_alarms_desc">تنبيهات دقيقة للمنبه مع أزرار الغفوة والإيقاف</string>
     <string name="notif_channel_timers">المؤقتات</string>
@@ -377,8 +354,6 @@
     <string name="delivery_notif_note">بدون الإذن، لن تظهر إشعارات النظام</string>
     <string name="alarm_scheduled_toast">تمت الجدولة %1$s</string>
     <string name="alarm_scheduled_fallback_toast">تمت الجدولة %1$s (وضع غير دقيق)</string>
-
-    <!-- Weekdays Short -->
     <string name="day_mon">إث</string>
     <string name="day_tue">ثل</string>
     <string name="day_wed">أر</string>
@@ -386,24 +361,16 @@
     <string name="day_fri">جم</string>
     <string name="day_sat">سب</string>
     <string name="day_sun">أح</string>
-
-    <!-- Palettes -->
     <string name="palette_plum_coral">خوخي ومرجاني</string>
     <string name="palette_ocean">المحيط</string>
     <string name="palette_lavender">الخزامى</string>
     <string name="palette_graphite">غرافيت</string>
-
-    <!-- Countdown -->
     <string name="countdown_less_than_min">أقل من دقيقة</string>
     <string name="countdown_days_hours_mins">بعد %1$d ي %2$d س %3$d د</string>
     <string name="countdown_hours_mins">بعد %1$d س %2$d د</string>
     <string name="countdown_mins">بعد %1$d د</string>
-
-    <!-- World Clock Toasts -->
     <string name="world_city_added_toast">تمت إضافة المدينة</string>
     <string name="world_home_updated_toast">تم تحديث المدينة المحلية</string>
-
-    <!-- Localized Seed Defaults -->
     <string name="seed_alarm_unrushed">بلا عجلة</string>
     <string name="seed_timer_tea">شاي</string>
     <string name="seed_timer_break">استراحة</string>
@@ -413,11 +380,9 @@
     <string name="seed_notif_wake_title">Wake-up: أولي</string>
     <string name="seed_notif_wake_msg" formatted="false">لا توجد معايرة PSG أو melanopic EDI (&lt; 80%)</string>
     <string name="seed_notif_alarm_title">تم تفعيل المنبه</string>
-    <string name="seed_notif_alarm_msg">%1$s · 10:30 (تجريبي)</string>
+    <string name="seed_notif_alarm_msg">%1$s · 10:30</string>
     <string name="seed_notif_weather_title">تم تحديث الطقس</string>
-    <string name="seed_notif_weather_msg">بيانات تجريبية · 06:00</string>
-
-    <!-- Regions -->
+    <string name="seed_notif_weather_msg">تم التحديث · 06:00</string>
     <string name="region_africa">أفريقيا</string>
     <string name="region_america">الأمريكتان</string>
     <string name="region_antarctica">القارة القطبية الجنوبية</string>
@@ -431,8 +396,6 @@
     <string name="region_azores">جزر الأزور</string>
     <string name="region_utc">التوقيت العالمي المنسق</string>
     <string name="region_system">النظام</string>
-
-    <!-- Cities -->
     <string name="city_kaliningrad">كالينينغراد</string>
     <string name="city_moscow">موسكو</string>
     <string name="city_st_petersburg">سانت بطرسبرغ</string>
@@ -564,7 +527,6 @@
     <string name="city_montevideo">مونتيفيديو</string>
     <string name="city_la_paz">لاباز</string>
     <string name="city_manaus">ماناوس</string>
-
     <string name="widget_state_running">قيد التشغيل</string>
     <string name="widget_state_paused">متوقف مؤقتًا</string>
     <string name="integration_sync_now">مزامنة الآن</string>
@@ -587,4 +549,37 @@
     <string name="integration_status_connecting">جارٍ الاتصال…</string>
     <string name="integration_status_connected">متصل</string>
     <string name="integration_status_error">خطأ: %1$s</string>
+    <string name="ha_bindings_title">الأجهزة والمستشعرات</string>
+    <string name="ha_role_light_sensor">مستشعر الإضاءة</string>
+    <string name="ha_role_sleep_sensor">مستشعر النوم / التواجد</string>
+    <string name="ha_role_wake_light">ضوء الاستيقاظ</string>
+    <string name="ha_role_routine_switch">مفتاح روتين الصباح</string>
+    <string name="ha_not_selected">غير محدد</string>
+    <string name="ha_trigger_test">اختبار</string>
+    <string name="ha_picker_search_hint">ابحث بالاسم أو المعرّف</string>
+    <string name="ha_picker_result_count">%1$d من %2$d عنصر</string>
+    <string name="ha_picker_clear">مسح</string>
+    <string name="ha_picker_empty_hint">لم يتم تحميل العناصر بعد. اختبر الاتصال لجلبها.</string>
+    <string name="ha_picker_no_matches">لا توجد نتائج مطابقة.</string>
+    <string name="ha_service_sent_toast">تم إرسال الأمر إلى Home Assistant</string>
+    <string name="ha_service_error_toast">فشل إرسال الأمر إلى Home Assistant</string>
+    <string name="ha_wake_light_reading">مستشعر HA (%1$s): %2$s (ضوئي غير معاير EDI)</string>
+    <string name="ha_wake_sleep_reading">مستشعر HA (%1$s): %2$s</string>
+    <string name="wake_filtered_start_note">الدقائق من %1$s إلى %2$s أقل من احتمالية النوم الأدنى (90%%).</string>
+    <string name="wake_unpersonalized_edge_note">لا توجد مؤشرات حيوية شخصية بعد (0/5)، لذا يزداد التقييم نحو نهاية النافذة.</string>
+    <string name="wake_process_c_anchor_time">مرساة يدوية: %1$s</string>
+    <string name="wake_cfg_address_label">الموقع / الغرفة</string>
+    <string name="wake_cfg_floor_label">الطابق</string>
+    <string name="wake_cfg_room_width_label">عرض (م)</string>
+    <string name="wake_cfg_room_depth_label">عمق (م)</string>
+    <string name="wake_cfg_room_height_label">ارتفاع (م)</string>
+    <string name="wake_cfg_window_width_label">عرض نافذة (م)</string>
+    <string name="wake_cfg_window_height_label">ارتفاع نافذة (م)</string>
+    <string name="wake_cfg_window_sill_label">عتبة (م)</string>
+    <string name="wake_cfg_bed_dist_slider">بُعد السرير (حد %1$.1f م)</string>
+    <string name="wake_cfg_target_sleep_label">هدف النوم (س)</string>
+    <string name="wake_cfg_latency_mean_label">متوسط الكمون (د)</string>
+    <string name="wake_cfg_latency_sd_label">انحراف SD (د)</string>
+    <string name="wake_cfg_last_act_label">نشاط +د</string>
+    <string name="wake_cfg_set_anchor">تعيين المرساة</string>
 </resources>

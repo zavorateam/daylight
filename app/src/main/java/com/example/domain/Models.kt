@@ -177,6 +177,7 @@ data class WakeUiState(
     val windowStart: String = "07:30",
     val windowEnd: String = "08:30",
     val hasPhaseAnchor: Boolean = false,
+    val phaseOriginAtEpochMs: Long? = null,
     val ediCoveragePercent: Int = 0,
     val psgConnected: Boolean = false,
     val bedMinutesOfDay: Int = 23 * 60,
@@ -194,6 +195,8 @@ data class WakeUiState(
     val useModelledRoomLight: Boolean = false,
     val timezone: String = "Europe/Moscow",
     val addressLabel: String = com.example.domain.wake.DaylightLocationConfig.DEFAULT_ADDRESS,
+    val latitudeDeg: Double = 55.7558,
+    val longitudeDeg: Double = 37.6173,
     val floorIndex: Int = 7,
     val roomWidthM: Double = 4.5,
     val roomDepthM: Double = 8.2,
@@ -342,5 +345,9 @@ sealed interface DownMenuRoute {
 
     data object LogSleepSession : DownMenuRoute {
         override val detent: DownMenuDetent = DownMenuDetent.MEDIUM
+    }
+
+    data class HaEntityPicker(val role: com.example.data.integrations.HaEntityRole) : DownMenuRoute {
+        override val detent: DownMenuDetent = DownMenuDetent.EXPANDED
     }
 }

@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         val scheduler = AndroidAlarmScheduler(applicationContext)
         val locCtx = AppLocaleManager.localizedContext(applicationContext)
         val credStore = SecureCredentialStore(applicationContext)
+        val haBindingsStore = com.example.data.integrations.HomeAssistantBindingsStore(applicationContext)
         val widgetStore = WidgetStateStore(applicationContext)
         DaylightClockViewModel.Factory(
             repository = repo,
@@ -61,7 +62,7 @@ class MainActivity : ComponentActivity() {
             calendarRepository = CalendarIntegrationRepository(applicationContext),
             locationRepository = LocationIntegrationRepository(applicationContext),
             weatherRepository = WeatherIntegrationRepository(),
-            homeAssistantRepository = HomeAssistantIntegrationRepository(credStore),
+            homeAssistantRepository = HomeAssistantIntegrationRepository(credStore, haBindingsStore),
             widgetStateStore = widgetStore,
             onRefreshWidgets = { WidgetUpdateCoordinator.refreshAll(applicationContext) }
         )

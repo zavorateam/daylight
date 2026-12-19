@@ -50,7 +50,7 @@ data class DaylightClockUiState(
     val stopwatchDisplayMs: Long = 0L,
     val stopwatchSessions: List<StopwatchSessionRecord> = emptyList(),
     val wake: WakeUiState = WakeUiState(),
-    val sleepSessions: List<SleepSession> = SyntheticRepositories.demoSleepSessions,
+    val sleepSessions: List<SleepSession> = emptyList(),
     val settingsSection: SettingsSection = SettingsSection.APPEARANCE,
     val widgets: List<WidgetInstanceConfig> = SyntheticRepositories.defaultWidgets,
     val notifications: List<NotificationItem> = SyntheticRepositories.defaultNotifications,

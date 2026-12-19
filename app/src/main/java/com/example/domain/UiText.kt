@@ -36,7 +36,7 @@ sealed interface UiText {
         } else {
             context.getString(resId, *args.toTypedArray())
         }
-        is AlarmScheduled -> resolve(context)
+        is AlarmScheduled -> formatAlarmScheduled(context)
     }
 
     @Composable
@@ -49,11 +49,11 @@ sealed interface UiText {
         }
         is AlarmScheduled -> {
             val ctx = androidx.compose.ui.platform.LocalContext.current
-            resolve(ctx)
+            formatAlarmScheduled(ctx)
         }
     }
 
-    private fun AlarmScheduled.resolve(context: Context): String {
+    private fun AlarmScheduled.formatAlarmScheduled(context: Context): String {
         val rel = when {
             lessThanMinute -> context.getString(com.example.R.string.countdown_less_than_min)
             days > 0L -> context.getString(com.example.R.string.countdown_days_hours_mins, days, hours, minutes)

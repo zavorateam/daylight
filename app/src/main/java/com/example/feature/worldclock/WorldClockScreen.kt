@@ -70,6 +70,7 @@ import com.example.design.ActionVariant
 import com.example.design.DaylightTextField
 import com.example.design.DaylightTheme
 import com.example.design.HybridClock
+import com.example.design.OptionChipGroup
 import com.example.design.SegmentedControl
 import com.example.design.SegmentedOption
 import com.example.design.SheetOptionRow
@@ -236,6 +237,7 @@ fun WorldClockScreen(
                             showAddAction = false,
                             onCityClick = onSelectCity,
                             onAddCity = onAddCity,
+                            showContainerFrame = true,
                             modifier = Modifier.weight(0.9f).fillMaxHeight()
                         )
                     }
@@ -391,9 +393,10 @@ fun CityStrip(
             val timeFontSp = (20f + 18f * expandFactor).sp
             val titleFontSp = if (isHome) (15f + 9f * expandFactor).sp else 13.sp
 
+            val cardRadius = DaylightTheme.shapes.cardRadius
             Surface(
                 onClick = { onCityClick(city.id) },
-                shape = RoundedCornerShape(lerp(18.dp, 24.dp, expandFactor)),
+                shape = RoundedCornerShape(cardRadius),
                 color = when {
                     isHome -> c.accent.copy(alpha = 0.14f)
                     isSelected -> c.secondary.copy(alpha = 0.16f)
@@ -568,6 +571,7 @@ fun AdaptiveCityList(
     showAddAction: Boolean,
     onCityClick: (String) -> Unit,
     onAddCity: () -> Unit,
+    showContainerFrame: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
@@ -606,12 +610,7 @@ fun AdaptiveCityList(
     val homeCity = cities.firstOrNull { it.id == homeCityId }
     val otherCities = remember(cities, homeCityId) { cities.filterNot { it.id == homeCityId } }
 
-    Surface(
-        shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
-        color = c.surface,
-        border = BorderStroke(1.dp, c.border),
-        modifier = modifier
-    ) {
+    val listContent: @Composable () -> Unit = {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val cols = when {
                 maxWidth >= 900.dp -> 3
@@ -623,7 +622,11 @@ fun AdaptiveCityList(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(10.dp),
+                contentPadding = if (showContainerFrame) {
+                    PaddingValues(10.dp)
+                } else {
+                    PaddingValues(vertical = 4.dp)
+                },
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (showAddAction) {
@@ -712,6 +715,21 @@ fun AdaptiveCityList(
             }
         }
     }
+
+    if (showContainerFrame) {
+        Surface(
+            shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
+            color = c.surface,
+            border = BorderStroke(1.dp, c.border),
+            modifier = modifier
+        ) {
+            listContent()
+        }
+    } else {
+        Box(modifier = modifier) {
+            listContent()
+        }
+    }
 }
 
 @Composable
@@ -745,14 +763,15 @@ fun CityRow(
     val clockFontSp = (26f + 22f * heroExpandFactor).sp
     val analogSize = lerp(50.dp, 88.dp, heroExpandFactor)
 
+    val cardShape = RoundedCornerShape(DaylightTheme.shapes.cardRadius)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(lerp(17.dp, 24.dp, heroExpandFactor)))
+            .clip(cardShape)
             .background(
                 when {
                     isHome -> c.accent.copy(alpha = 0.14f)
                     isSelected -> c.secondary.copy(alpha = 0.14f)
-                    else -> c.surface2
+                    else -> c.surface
                 }
             )
             .border(
@@ -760,9 +779,9 @@ fun CityRow(
                 color = when {
                     isHome -> c.accent.copy(alpha = 0.6f)
                     isSelected -> c.secondary.copy(alpha = 0.5f)
-                    else -> Color.Transparent
+                    else -> c.border
                 },
-                shape = RoundedCornerShape(lerp(17.dp, 24.dp, heroExpandFactor))
+                shape = cardShape
             )
             .clickable(role = Role.Button, onClick = onClick)
             .testTag("city_row_${city.id}")
@@ -907,7 +926,7 @@ fun CityDetailSheet(
                 style = MaterialTheme.typography.labelMedium,
                 color = c.muted
             )
-            SegmentedControl(
+            OptionChipGroup(
                 options = listOf(
                     "GLOBAL" to stringResource(R.string.style_global),
                     ClockStyle.DIGITAL.name to stringResource(R.string.style_digital),

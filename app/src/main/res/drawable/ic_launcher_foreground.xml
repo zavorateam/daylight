@@ -1,8 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_daylight_clock_fg_1797625234719"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist sun rays strictly inside 66dp safe zone -->
+    <path
+        android:pathData="M54,31.5V27.2 M54,76.5V80.8 M31.5,54H27.2 M76.5,54H80.8 M69.9,38.1L72.9,35.1 M69.9,69.9L72.9,72.9 M38.1,69.9L35.1,72.9 M38.1,38.1L35.1,35.1"
+        android:strokeColor="#FFF26A63"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.8" />
+    <!-- Sun outer clock dial ring -->
+    <path
+        android:fillColor="#FFFFFAF4"
+        android:pathData="M54,38.5A15.5,15.5 0,1 1,54 69.5A15.5,15.5 0,1 1,54 38.5Z"
+        android:strokeColor="#FFF26A63"
+        android:strokeWidth="3.8" />
+    <!-- Minimalist clock hands (10:10) -->
+    <path
+        android:pathData="M54,54L46.9,49.2 M54,54L61.8,46.6"
+        android:strokeColor="#FF2D162E"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.2" />
+    <path
+        android:fillColor="#FFF26A63"
+        android:pathData="M54,51.4A2.6,2.6 0,1 1,54 56.6A2.6,2.6 0,1 1,54 51.4Z" />
+</vector>

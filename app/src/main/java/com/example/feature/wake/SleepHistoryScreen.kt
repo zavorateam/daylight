@@ -59,7 +59,6 @@ fun SleepHistoryScreen(
     timezone: String,
     historyCoverageDays: Double,
     onAddSession: () -> Unit,
-    onSeedDemo: () -> Unit,
     onDeleteSession: (String) -> Unit,
     onBackToWake: () -> Unit,
     modifier: Modifier = Modifier
@@ -142,14 +141,6 @@ fun SleepHistoryScreen(
                 onClick = onAddSession,
                 testTag = "sleep_add_session_button"
             )
-            if (completed.isEmpty()) {
-                ActionButton(
-                    text = stringResource(R.string.wake_load_demo_nights),
-                    variant = ActionVariant.SECONDARY,
-                    onClick = onSeedDemo,
-                    testTag = "sleep_seed_demo_button"
-                )
-            }
         }
 
         if (completed.isEmpty()) {
@@ -306,7 +297,6 @@ private fun SleepSessionRow(
     val sourceLabel = when (session.source) {
         "PSG" -> "PSG"
         "manual_sleep_onset" -> stringResource(R.string.sleep_source_manual)
-        "demo_activity" -> stringResource(R.string.sleep_source_demo)
         else -> stringResource(R.string.sleep_source_estimate)
     }
 

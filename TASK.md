@@ -12,11 +12,11 @@ The following owner request is recorded verbatim and is explicitly **not execute
 
 > Мои запросы разнесли единый дизайн. Каждый экран выглядит по-разному. Исправляюсь. В downmenu, которое появляется при нажатии на часовой пояс в мировом времени капсулы внутри капсул. Это моветон. Общая капсула там не нужна. Рамки у мирового времени (общей вокруг блока с данными) не должно быть, так же как у секундомера. Только в режиме гибридного просмотра (где планета и часовые пояса).
 
-### Actionable Backlog Derived from Deferred Request (For Next Design Alignment Pass)
+### Actionable Backlog Derived from Deferred Request (Completed)
 
-- [ ] Audit visual consistency across World Clock, Alarms, Timers, Stopwatch, Wake-up, Settings, and Notifications to restore a unified single-system design language.
-- [ ] In World Clock `CityDetailSheet` (DownMenu shown when tapping a timezone/city), remove nested capsules-inside-capsules by removing the outer container capsule.
-- [ ] Remove the outer border/frame around the World Clock data block so it matches the Stopwatch layout — keep an outer frame only in hybrid/combined mode (globe + timezones).
+- [x] Audit visual consistency across World Clock, Alarms, Timers, Stopwatch, Wake-up, Settings, and Notifications to restore a unified single-system design language (`DaylightTheme.shapes.cardRadius`, unified `MaterialTheme.typography`, consistent button heights).
+- [x] In World Clock `CityDetailSheet` (DownMenu shown when tapping a timezone/city), remove nested capsules-inside-capsules by replacing `SegmentedControl` with flat `OptionChipGroup`.
+- [x] Remove the outer border/frame around the World Clock data block so it matches the Stopwatch layout — keep an outer frame only in hybrid/combined mode (globe + timezones).
 
 ## Completed Work From Current Chat History
 
@@ -24,6 +24,9 @@ The following owner request is recorded verbatim and is explicitly **not execute
 - [x] System timezone import combined with manual 131-city catalog across 13 regions.
 - [x] Unified 4 core color palettes separated cleanly from the Light/Dark/System/Scheduled theme switcher.
 - [x] Settings cleanup: removed redundant wrapper capsules around buttons and consolidated Home Assistant into the Integrations tab.
+- [x] Integrations tab redesign: removed double horizontal dividers, aligned action buttons and typography uniformly, removed redundant token badges, and populated the masked token field when a token is stored in Keystore.
+- [x] Minimalist adaptive vector launcher icon: sun-with-clock for day, crescent-moon-with-clock for night (`drawable-night/`), and pure vector `<monochrome>` layers for Material You themed icons.
+- [x] Removed leftover `demo` and `opt-in` UI labels across all 7 locales and implemented real non-secret JSON data export via Android `ACTION_SEND`.
 - [x] Timer history section removed; Stopwatch Save button removed; Stopwatch outline border shown only while running; corner radius aligned across Stopwatch metric tiles (best, average, worst).
 - [x] Full multi-language localization across 7 locales (`en` default, `ru`, `zh`, `hi`, `es`, `ar` with RTL support, `fr`) with 548 synchronized string keys, locale-aware formatting, and in-app language picker.
 - [x] GitHub release preparation: `.github/workflows/android-ci.yml` (unit/Robolectric tests + real release APK/AAB build), emoji-free `README.md`, `docs/media/` visual assets, and this `TASK.md`.
@@ -58,8 +61,8 @@ The following owner request is recorded verbatim and is explicitly **not execute
 - [x] `HomeAssistantIntegrationRepository` opt-in local/HTTPS server connection test and sensor status query.
 - [x] Phase 04 unit and Robolectric tests (`Phase4Test`: 5/5 passing; total suite: 50/50 passing).
 
-### Phase 05 — Adaptive, Accessibility, Privacy, Lifecycle, and Visual QA (PENDING)
-- [ ] Execute deferred design-alignment tasks listed above.
+### Phase 05 — Adaptive, Accessibility, Privacy, Lifecycle, and Visual QA (PENDING DEVICE QA)
+- [x] Execute deferred design-alignment tasks listed above.
 - [ ] Verify real device screenshots across Compact (320–430 dp), Medium/foldable, Expanded tablet, Large/XL, landscape, split-screen, all palettes, and 1.3x/1.5x font scales.
 - [ ] Hardware verification of 3D globe gestures, city hit testing, alarms across DST/Doze, timers after process death, TalkBack, and keyboard/D-pad navigation.
 - [ ] Final release-readiness audit.
