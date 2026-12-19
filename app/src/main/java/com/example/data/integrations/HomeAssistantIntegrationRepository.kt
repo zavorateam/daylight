@@ -125,18 +125,33 @@ class HomeAssistantIntegrationRepository(
                 client.newCall(statesReq).execute().use { resp ->
                     if (resp.isSuccessful) {
                         parseEntitiesJson(resp.body?.string().orEmpty())
-                    } else null
+                    } else {
+                        throw IllegalStateException("HTTP ${resp.code}")
+                    }
                 }
-            }.getOrNull()
+            }.getOrElse {
+                return@withContext HomeAssistantIntegrationStatus(
+                    state = IntegrationState.ERROR,
+                    hasStoredToken = true,
+                    keystoreAvailable = ksAvailable,
+                    bindings = bindings,
+                    errorDetail = "entity_inventory_unavailable"
+                )
+            }
+
+            // Upgrade the legacy single sleep binding only after the corresponding entity's
+            // actual state metadata is available. The legacy value remains intact if unresolved.
+            val migratedBindings = bindings.migrateLegacySleepBinding(parsedEntities.orEmpty())
+            if (migratedBindings != bindings) bindingsStore.save(migratedBindings)
 
             HomeAssistantIntegrationStatus(
                 state = IntegrationState.CONNECTED,
                 hasStoredToken = true,
                 keystoreAvailable = ksAvailable,
                 serverMessage = message,
-                entityCount = parsedEntities?.size,
-                entities = parsedEntities.orEmpty(),
-                bindings = bindings,
+                entityCount = parsedEntities.size,
+                entities = parsedEntities,
+                bindings = migratedBindings,
                 lastSyncEpochMs = nowEpochMs
             )
         }.getOrElse { err ->
@@ -201,24 +216,40 @@ class HomeAssistantIntegrationRepository(
         private val ALLOWED_SERVICES = setOf("turn_on", "turn_off", "toggle", "trigger")
 
         /**
-         * Parses a `/api/states` JSON array into a sorted list of [HomeAssistantEntitySummary].
-         * Tolerates missing attributes and non-standard state entries.
+         * Parses a valid `/api/states` JSON array into a sorted list of [HomeAssistantEntitySummary].
+         * A real empty array is valid; blank/malformed payloads and malformed entries are errors.
+         * Missing optional attributes remain tolerated.
          */
         fun parseEntitiesJson(rawJson: String): List<HomeAssistantEntitySummary> {
             val trimmed = rawJson.trim()
-            if (trimmed.isEmpty()) return emptyList()
-            val array = runCatching { JSONArray(trimmed) }.getOrNull() ?: return emptyList()
+            require(trimmed.isNotEmpty()) { "empty_entity_inventory_payload" }
+            val array = JSONArray(trimmed)
             val out = ArrayList<HomeAssistantEntitySummary>(array.length())
             for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i) ?: continue
+                val obj = array.optJSONObject(i)
+                    ?: throw IllegalArgumentException("invalid_entity_inventory_entry_$i")
                 val entityId = obj.optString("entity_id", "").trim()
-                if (entityId.isEmpty() || '.' !in entityId) continue
+                require(ENTITY_ID_REGEX.matches(entityId)) { "invalid_entity_id_at_$i" }
                 val domain = entityId.substringBefore('.')
-                val state = obj.optString("state", "")
+                val stateValue = obj.opt("state")
+                require(stateValue is String && stateValue.isNotBlank()) { "invalid_entity_state_at_$i" }
+                val state = stateValue
                 val attrs = obj.optJSONObject("attributes")
                 val friendlyName = attrs?.optString("friendly_name", "")?.takeIf { it.isNotBlank() } ?: entityId
                 val unit = attrs?.optString("unit_of_measurement", "")?.takeIf { it.isNotBlank() }
                 val deviceClass = attrs?.optString("device_class", "")?.takeIf { it.isNotBlank() }
+                val stateClass = attrs?.optString("state_class", "")?.takeIf { it.isNotBlank() }
+                fun scalarString(key: String): String? {
+                    val value = attrs?.opt(key) ?: return null
+                    return when (value) {
+                        is String -> value.takeIf { it.isNotBlank() && it.length <= 128 }
+                        is Number -> value.toString().takeIf { it.length <= 64 }
+                        is Boolean -> value.toString()
+                        else -> null
+                    }
+                }
+                fun finiteNumber(key: String): Double? = scalarString(key)
+                    ?.toDoubleOrNull()?.takeIf { it.isFinite() }
                 out.add(
                     HomeAssistantEntitySummary(
                         entityId = entityId,
@@ -226,7 +257,13 @@ class HomeAssistantIntegrationRepository(
                         domain = domain,
                         state = state,
                         unit = unit,
-                        deviceClass = deviceClass
+                        deviceClass = deviceClass,
+                        stateClass = stateClass,
+                        confidenceValue = finiteNumber("confidence"),
+                        confidenceScale = scalarString("confidence_scale") ?: scalarString("confidence_unit"),
+                        stageValue = scalarString("sleep_stage") ?: scalarString("stage"),
+                        segmentValue = scalarString("sleep_segment") ?: scalarString("segment"),
+                        lastChanged = obj.optString("last_changed", "").takeIf { it.isNotBlank() && it.length <= 64 }
                     )
                 )
             }

@@ -34,10 +34,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -248,12 +246,13 @@ fun DownMenuHost(
                             }
                         }
 
-                        // Scrollable content area
+                        // Give sheet content a finite viewport. Individual sheets own their
+                        // scrolling so LazyColumn and verticalScroll children are measured
+                        // with bounded height constraints.
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState())
                                 .padding(bottom = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             content = content

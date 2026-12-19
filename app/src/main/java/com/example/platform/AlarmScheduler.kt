@@ -16,6 +16,8 @@ interface AlarmTimerScheduler {
     fun scheduleAlarm(alarm: AlarmItem, nowEpochMs: Long = System.currentTimeMillis()): Long?
     fun cancelAlarm(alarmId: Long)
     fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long)
+    fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long) = Unit
+    fun cancelAlarmAutoStop(alarmId: Long) = Unit
     fun scheduleTimer(timer: TimerItem)
     fun cancelTimer(timerId: Long)
 }
@@ -26,6 +28,8 @@ object NoOpAlarmTimerScheduler : AlarmTimerScheduler {
 
     override fun cancelAlarm(alarmId: Long) = Unit
     override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = Unit
+    override fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long) = Unit
+    override fun cancelAlarmAutoStop(alarmId: Long) = Unit
     override fun scheduleTimer(timer: TimerItem) = Unit
     override fun cancelTimer(timerId: Long) = Unit
 }
@@ -38,6 +42,7 @@ class AndroidAlarmScheduler(
         get() = context.getSystemService(AlarmManager::class.java)
 
     override fun scheduleAlarm(alarm: AlarmItem, nowEpochMs: Long): Long? {
+        cancelAlarmAutoStop(alarm.id)
         if (!alarm.enabled) {
             cancelAlarm(alarm.id)
             return null
@@ -64,6 +69,45 @@ class AndroidAlarmScheduler(
             isSnooze = true,
             label = alarm.label
         )
+    }
+
+    override fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long) {
+        val am = alarmManager ?: return
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DISMISS_ALARM
+            putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            autoStopRequestCode(alarmId),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+        if (canExact) {
+            runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+            }.onFailure {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+            }
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+        }
+    }
+
+    override fun cancelAlarmAutoStop(alarmId: Long) {
+        val am = alarmManager ?: return
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DISMISS_ALARM
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            autoStopRequestCode(alarmId),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        am.cancel(pendingIntent)
+        pendingIntent.cancel()
     }
 
     private fun scheduleAlarmAt(
@@ -120,6 +164,7 @@ class AndroidAlarmScheduler(
 
     override fun cancelAlarm(alarmId: Long) {
         val am = alarmManager ?: return
+        cancelAlarmAutoStop(alarmId)
         listOf(alarmRequestCode(alarmId), snoozeRequestCode(alarmId)).forEach { code ->
             val intent = Intent(context, AlarmReceiver::class.java).apply {
                 action = AlarmReceiver.ACTION_FIRE_ALARM
@@ -192,5 +237,6 @@ class AndroidAlarmScheduler(
         private fun alarmRequestCode(id: Long): Int = 10_000 + (id % 9_000L).toInt()
         private fun snoozeRequestCode(id: Long): Int = 20_000 + (id % 9_000L).toInt()
         private fun timerRequestCode(id: Long): Int = 30_000 + (id % 9_000L).toInt()
+        private fun autoStopRequestCode(id: Long): Int = 40_000 + (id % 9_000L).toInt()
     }
 }

@@ -257,13 +257,9 @@ fun WidgetPreview(
 ) {
     val c = DaylightTheme.colors
     val alpha = (config.opacityPercent / 100f).coerceIn(0.45f, 1f)
-    val previewText = when (config.family) {
-        WidgetFamily.WORLD -> "10:30"
-        WidgetFamily.ALARM -> "10:30 AM"
-        WidgetFamily.TIMER -> "03:04"
-        WidgetFamily.STOPWATCH -> "00:00"
-        WidgetFamily.WAKE -> "08:00"
-    }
+    // This is a style preview, not a live widget instance. Never fabricate a clock,
+    // alarm, timer, stopwatch or wake recommendation value in the preview.
+    val previewText = "—"
     val textColor = when (config.family) {
         WidgetFamily.ALARM -> c.accentText
         WidgetFamily.WORLD -> Color(0xFFEAF7FF)
@@ -306,19 +302,13 @@ fun WidgetPreview(
                 color = textColor.copy(alpha = 0.78f)
             )
             when (config.style) {
-                ClockStyle.ANALOG -> AnalogClockFace(
-                    hour = 10,
-                    minute = 30,
-                    second = 0,
-                    size = 56.dp,
-                    showSeconds = false
-                )
+                ClockStyle.ANALOG -> TimeDisplay(text = previewText, fontSize = 38.sp, color = textColor)
                 ClockStyle.HYBRID -> Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    AnalogClockFace(hour = 8, minute = 0, second = 0, size = 44.dp, showSeconds = false)
-                    TimeDisplay(text = previewText, fontSize = 34.sp, color = textColor)
+                    TimeDisplay(text = previewText, fontSize = 28.sp, color = textColor)
+                    Text(text = "—", fontSize = 18.sp, color = textColor.copy(alpha = 0.7f))
                 }
                 ClockStyle.DIGITAL -> TimeDisplay(
                     text = previewText,
@@ -345,7 +335,10 @@ fun WidgetConfiguratorSheet(
     onUpdate: ((WidgetInstanceConfig) -> WidgetInstanceConfig) -> Unit
 ) {
     val c = DaylightTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         WidgetPreview(config = config)
         SettingRow(
             title = stringResource(R.string.setting_global_clock_style),

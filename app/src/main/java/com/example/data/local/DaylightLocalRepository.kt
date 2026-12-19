@@ -1,20 +1,21 @@
 package com.example.data.local
 
-import com.example.data.SyntheticRepositories
+import androidx.room.withTransaction
+import com.example.data.integrations.HealthSleepSession
 import com.example.domain.AlarmItem
-import com.example.domain.AlarmScheduleCalculator
 import com.example.domain.AppPreferences
 import com.example.domain.AppRoute
 import com.example.domain.ClockStyle
 import com.example.domain.NotificationCategory
 import com.example.domain.NotificationItem
+import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
 import com.example.domain.StopwatchSessionRecord
 import com.example.domain.TimerHistoryItem
 import com.example.domain.TimerItem
+import com.example.domain.wake.DaylightLocationConfig
 import com.example.domain.wake.ModelSleepSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.util.TimeZone
 
 /**
  * Local persistence repository backed by Room (Phase 02).
@@ -30,6 +31,7 @@ class DaylightLocalRepository(
     private val notificationDao = db.notificationDao()
     private val preferenceDao = db.preferenceDao()
     private val wakeDao = db.wakeDao()
+    private val healthConnectDao = db.healthConnectDao()
 
     fun observeAlarms(): Flow<List<AlarmItem>> =
         alarmDao.observeAll().map { list -> list.map { it.toDomain() } }
@@ -55,68 +57,104 @@ class DaylightLocalRepository(
         wakeDao.observeConfig().map { it ?: WakeConfigEntity.createDefault() }
 
     fun observeWakeSleepSessions(): Flow<List<ModelSleepSession>> =
-        wakeDao.observeSessions().map { list -> list.map { it.toDomain() } }
+        wakeDao.observeSessions().map { list ->
+            list.asSequence()
+                .filterNot { it.source == "health_connect" }
+                .map { it.toDomain() }
+                .toList()
+        }
 
-    suspend fun ensureSeeded(
-        nowEpochMs: Long,
-        seedData: SyntheticRepositories.LocalizedSeedData? = null
-    ) {
-        if (preferenceDao.get() == null) {
+    suspend fun ensureConfigurationInitialized() {
+        val existingPreferences = preferenceDao.get()
+        if (existingPreferences == null) {
             preferenceDao.upsert(PreferenceEntity.fromDomain(AppPreferences()))
+        } else {
+            val legacySoundNames = setOf("Aurora", "Soft rise", "Morning glass", "Sunrise", "Nocturne Bell")
+            val normalized = existingPreferences.copy(
+                defaultAlarmSound = existingPreferences.defaultAlarmSound.takeUnless { it in legacySoundNames }
+                    ?: SYSTEM_DEFAULT_ALARM_SOUND,
+                timerSoundName = existingPreferences.timerSoundName.takeUnless { it in legacySoundNames }
+                    ?: SYSTEM_DEFAULT_ALARM_SOUND
+            )
+            if (normalized != existingPreferences) preferenceDao.upsert(normalized)
         }
-        if (wakeDao.getConfig() == null) {
+        val existingWakeConfig = wakeDao.getConfig()
+        if (existingWakeConfig == null) {
             wakeDao.upsertConfig(WakeConfigEntity.createDefault())
+        } else if (!existingWakeConfig.observerLocationConfirmed &&
+            existingWakeConfig.addressLabel == DaylightLocationConfig.DEFAULT_ADDRESS
+        ) {
+            wakeDao.upsertConfig(existingWakeConfig.copy(addressLabel = ""))
         }
-        if (alarmDao.count() == 0) {
-            val tz = TimeZone.getDefault()
-            val alarmsToSeed = seedData?.alarms ?: SyntheticRepositories.defaultAlarms
-            alarmDao.upsertAll(
-                alarmsToSeed.map { alarm ->
-                    val next = AlarmScheduleCalculator.computeNextTrigger(alarm, nowEpochMs, tz)?.triggerEpochMs
-                    AlarmEntity.fromDomain(alarm, next)
-                }
-            )
+        // Alarms, timers, history, saved cities, widgets and notifications are user-owned
+        // records. Fresh installs start empty; only exact fingerprints of known legacy demo
+        // seeds are removed from older databases. Any edited or unmatched row is retained.
+        removeKnownLegacyDemoRecords()
+    }
+
+    private suspend fun removeKnownLegacyDemoRecords() = db.withTransaction {
+        val weekdayLabels = setOf("Weekdays", "Будни", "Días laborables", "Jours de semaine", "أيام الأسبوع", "सप्ताह के दिन", "工作日")
+        val weekendLabels = setOf("Weekend", "Выходные", "Fin de semana", "Week-end", "عطلة نهاية الأسبوع", "सप्ताहांत", "周末")
+        val unrushedLabels = setOf("Unrushed", "Без спешки", "Sin prisas", "En douceur", "بلا عجلة", "आराम से", "悠然醒来")
+        val teaNames = setOf("Tea", "Чай", "Té", "Thé", "شاي", "चाय", "茶")
+        val breakNames = setOf("Break", "Перерыв", "Descanso", "Pause", "استراحة", "ब्रेक", "休息")
+        val pomodoroNames = setOf("Pomodoro", "Помодоро", "بومодورو", "पोमोडोरो", "番茄钟")
+
+        data class AlarmSeed(
+            val hour: Int, val minute: Int, val repeatDays: String, val enabled: Boolean,
+            val volume: Int, val fadeIn: Boolean, val vibration: Boolean,
+            val snoozeMinutes: Int, val autoStopMinutes: Int, val smartWake: Boolean, val soundName: String
+        )
+        val alarmSeeds = listOf(
+            Triple(1L, weekdayLabels, AlarmSeed(10, 30, "1,2,3,4,5", true, 72, true, true, 8, 15, false, "Aurora")),
+            Triple(2L, weekendLabels, AlarmSeed(7, 20, "6,7", false, 62, true, true, 10, 15, false, "Soft rise")),
+            Triple(3L, unrushedLabels, AlarmSeed(8, 30, "", false, 58, false, false, 10, 10, false, "Morning glass")),
+            Triple(4L, setOf("Daylight Wake-up"), AlarmSeed(7, 0, "1,3,5", false, 68, true, true, 5, 15, true, "Sunrise"))
+        )
+        alarmSeeds.forEach { (id, labels, seed) ->
+            val row = alarmDao.getById(id) ?: return@forEach
+            if (row.label in labels && row.hour24 == seed.hour && row.minute == seed.minute &&
+                row.repeatDaysCsv == seed.repeatDays && row.enabled == seed.enabled &&
+                row.soundName == seed.soundName && row.volume == seed.volume &&
+                row.fadeIn == seed.fadeIn && row.vibration == seed.vibration &&
+                row.snoozeMinutes == seed.snoozeMinutes && row.autoStopMinutes == seed.autoStopMinutes &&
+                row.smartWake == seed.smartWake
+            ) alarmDao.deleteById(id)
         }
-        if (timerDao.count() == 0) {
-            val timersToSeed = seedData?.timers ?: SyntheticRepositories.defaultTimers
-            val historyToSeed = seedData?.timerHistory ?: SyntheticRepositories.defaultTimerHistory
-            timerDao.upsertAll(
-                timersToSeed.map { TimerEntity.fromDomain(it) }
-            )
-            timerDao.insertHistoryAll(
-                historyToSeed.mapIndexed { idx, h ->
-                    TimerHistoryEntity(
-                        id = h.id,
-                        name = h.name,
-                        totalSeconds = h.totalSeconds,
-                        completedLabel = h.completedLabel,
-                        completedAtEpochMs = nowEpochMs - (idx + 1) * 3_600_000L
-                    )
-                }
-            )
+
+        data class TimerSeed(val names: Set<String>, val totalSeconds: Int, val remainingSeconds: Int)
+        val timerSeeds = mapOf(
+            1L to TimerSeed(teaNames, 300, 184),
+            2L to TimerSeed(breakNames, 900, 624)
+        )
+        timerSeeds.forEach { (id, seed) ->
+            val row = timerDao.getById(id) ?: return@forEach
+            if (row.name in seed.names && row.totalSeconds == seed.totalSeconds &&
+                row.remainingSeconds == seed.remainingSeconds && !row.running &&
+                row.deadlineEpochMs == null && row.firedDeadlineEpochMs == null
+            ) timerDao.deleteById(id)
         }
-        if (cityDao.count() == 0) {
-            val catalogById = SyntheticRepositories.cityCatalog.associateBy { it.id }
-            cityDao.upsertAll(
-                SyntheticRepositories.defaultSavedCityIds.mapIndexed { index, cityId ->
-                    SavedCityEntity(
-                        cityId = cityId,
-                        sortOrder = index,
-                        isHome = cityId == "moscow",
-                        isFavorite = catalogById[cityId]?.isFavorite ?: false,
-                        styleOverride = null
-                    )
-                }
-            )
+
+        val historySeeds = mapOf(101L to (pomodoroNames to 1500), 102L to (teaNames to 300))
+        historySeeds.forEach { (id, seed) ->
+            val row = timerDao.getHistoryById(id) ?: return@forEach
+            if (row.name in seed.first && row.totalSeconds == seed.second) timerDao.deleteHistoryById(id)
         }
-        if (notificationDao.count() == 0) {
-            val notifToSeed = seedData?.notifications ?: SyntheticRepositories.defaultNotifications
-            notificationDao.upsertAll(
-                notifToSeed.mapIndexed { idx, item ->
-                    NotificationEntity.fromDomain(item, nowEpochMs - idx * 60_000L)
-                }
-            )
-        }
+
+        val legacyNotification = notificationDao.getById(1L)
+        if (legacyNotification?.categoryName == "WAKE" && legacyNotification.targetRouteName == "WAKE" &&
+            legacyNotification.title.contains("Wake-up", ignoreCase = true) &&
+            legacyNotification.message.contains("PSG") && legacyNotification.message.contains("melanopic EDI")
+        ) notificationDao.deleteById(1L)
+
+        val exactSeedCities = listOf(
+            SavedCityEntity("moscow", 0, true, true),
+            SavedCityEntity("london", 1, false, false),
+            SavedCityEntity("new-york", 2, false, false),
+            SavedCityEntity("tokyo", 3, false, false),
+            SavedCityEntity("sydney", 4, false, false)
+        )
+        if (cityDao.getAll() == exactSeedCities) cityDao.clearAll()
     }
 
     // ===== Alarms =====
@@ -248,5 +286,29 @@ class DaylightLocalRepository(
 
     suspend fun clearWakeSleepSessions() {
         wakeDao.clearSessions()
+    }
+
+    /** Replace the last-read Health Connect provider window, including upstream deletions. */
+    suspend fun replaceHealthConnectSessions(sessions: List<HealthSleepSession>) {
+        val sessionEntities = sessions.map(HealthConnectSessionEntity::from)
+        val stages = sessions.flatMap { session ->
+            session.stages.mapIndexed { index, stage ->
+                HealthConnectStageEntity.from(session, stage, index)
+            }
+        }
+        val samples = sessions.flatMap { session ->
+            buildList {
+                session.heartRate.forEach { sample ->
+                    add(HealthConnectMetricSampleEntity.from(session, "heart_rate", sample))
+                }
+                session.oxygenSaturation.forEach { sample ->
+                    add(HealthConnectMetricSampleEntity.from(session, "oxygen_saturation", sample))
+                }
+                session.respiratoryRate.forEach { sample ->
+                    add(HealthConnectMetricSampleEntity.from(session, "respiratory_rate", sample))
+                }
+            }
+        }
+        healthConnectDao.replaceAllSessionData(sessionEntities, stages, samples)
     }
 }

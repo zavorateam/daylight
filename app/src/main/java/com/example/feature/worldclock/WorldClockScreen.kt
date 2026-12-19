@@ -143,7 +143,7 @@ fun WorldClockScreen(
 ) {
     val simInstantMs = nowEpochMs + globeTimeOffsetMin * 60_000L
     val homeZone = remember(cities, homeCityId) {
-        cities.firstOrNull { it.id == homeCityId }?.zoneId ?: "Europe/Moscow"
+        cities.firstOrNull { it.id == homeCityId }?.zoneId ?: java.util.TimeZone.getDefault().id
     }
     // Always place the home city first so the hero card smoothly collapses as the user scrolls past it
     val orderedCities = remember(cities, homeCityId) {
@@ -168,6 +168,43 @@ fun WorldClockScreen(
             )
 
             when {
+                cities.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = DaylightTheme.colors.muted,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = stringResource(R.string.world_empty_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DaylightTheme.colors.text
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.world_empty_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DaylightTheme.colors.muted
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                        ActionButton(
+                            text = stringResource(R.string.world_add_city),
+                            onClick = onAddCity,
+                            icon = Icons.Rounded.Add,
+                            testTag = "world_empty_add_city_button"
+                        )
+                    }
+                }
+
                 mode == WorldMode.GLOBE -> {
                     val sphereMax = min(availW - 24.dp, availH - 196.dp).coerceAtLeast(220.dp)
                     Box(
@@ -428,7 +465,7 @@ fun CityStrip(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = city.city,
+                                text = city.displayName,
                                 fontFamily = UiBodyFontFamily,
                                 fontSize = titleFontSp,
                                 lineHeight = (18f + 10f * expandFactor).sp,
@@ -505,7 +542,7 @@ fun CityStrip(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = city.city,
+                                    text = city.displayName,
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontSize = if (isHome) 15.sp else MaterialTheme.typography.titleSmall.fontSize,
                                         fontWeight = if (isHome) FontWeight.Bold else MaterialTheme.typography.titleSmall.fontWeight
@@ -798,7 +835,7 @@ fun CityRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = city.city,
+                    text = city.displayName,
                     fontFamily = UiBodyFontFamily,
                     fontSize = if (isHome) (15f + 11f * heroExpandFactor).sp else 14.sp,
                     lineHeight = if (isHome) (18f + 12f * heroExpandFactor).sp else 18.sp,
@@ -889,7 +926,10 @@ fun CityDetailSheet(
         hoursMinutesFormat = stringResource(R.string.offset_hours_mins_fmt)
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1031,8 +1071,12 @@ fun AddCitySheet(
                             if (a % 60 == 0) "UTC$sign${a / 60}" else String.format(java.util.Locale.US, "UTC%s%d:%02d", sign, a / 60, a % 60)
                         }
                         SheetOptionRow(
-                            title = city.city,
-                            subtitle = "${city.country} · ${city.zoneId} · $offsetLabel",
+                            title = city.displayName,
+                            subtitle = if (city.hasVerifiedCoordinates) {
+                                "${city.country} · ${city.zoneId} · $offsetLabel"
+                            } else {
+                                "${city.zoneId} · $offsetLabel"
+                            },
                             onClick = { onAddCity(city.id) },
                             trailing = {
                                 Icon(

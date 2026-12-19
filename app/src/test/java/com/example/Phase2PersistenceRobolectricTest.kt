@@ -6,6 +6,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
+import com.example.data.local.AlarmEntity
+import com.example.data.local.NotificationEntity
+import com.example.data.local.SavedCityEntity
+import com.example.data.local.TimerEntity
+import com.example.data.local.TimerHistoryEntity
+import com.example.domain.AlarmItem
 import com.example.domain.AppPreferences
 import com.example.domain.PrimaryTab
 import com.example.domain.ThemePaletteId
@@ -18,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,11 +54,13 @@ class Phase2PersistenceRobolectricTest {
     }
 
     @Test
-    fun seedsAndPersistsPreferencesAndAlarms() = runBlocking {
-        val now = 1_780_000_000_000L
-        repo.ensureSeeded(now)
-        val alarms = repo.getAllAlarms()
-        assertEquals(4, alarms.size)
+    fun initializesConfigurationWithoutSeedingUserOwnedRecords() = runBlocking {
+        repo.ensureConfigurationInitialized()
+        assertEquals(0, repo.getAllAlarms().size)
+        assertEquals(0, repo.getAllTimers().size)
+        assertEquals(0, repo.observeTimerHistory().first().size)
+        assertEquals(0, repo.observeSavedCities().first().size)
+        assertEquals(0, repo.observeNotifications().first().size)
 
         val defaultPrefs = repo.observePreferences().first()
         assertEquals(true, defaultPrefs.showAlarmLabel)
@@ -78,6 +87,109 @@ class Phase2PersistenceRobolectricTest {
         assertEquals(false, loaded.showNavLabels)
         assertEquals(PrimaryTab.WORLD, loaded.homeScreenTab)
         assertEquals(WorldMode.GLOBE, loaded.worldClockDefaultMode)
+    }
+
+    @Test
+    fun configurationInitializationPreservesUserSelectedSoundPreferences() = runBlocking {
+        val preferences = AppPreferences(
+            defaultAlarmSound = "content://user/alarm-tone",
+            timerSoundName = "content://user/timer-tone"
+        )
+        repo.savePreferences(preferences)
+
+        repo.ensureConfigurationInitialized()
+
+        val loaded = repo.observePreferences().first()
+        assertEquals("content://user/alarm-tone", loaded.defaultAlarmSound)
+        assertEquals("content://user/timer-tone", loaded.timerSoundName)
+    }
+
+    @Test
+    fun removesExactLegacySeedFingerprintsAndKeepsModifiedAlarm() = runBlocking {
+        db.alarmDao().upsert(
+            AlarmEntity.fromDomain(
+                AlarmItem(
+                    id = 1L, hour24 = 7, minute = 30, label = "Будни", repeatDays = setOf(1, 2, 3, 4, 5),
+                    enabled = true, soundName = "Aurora", volume = 68, fadeIn = true,
+                    vibration = true, snoozeMinutes = 10, autoStopMinutes = 15, smartWake = false
+                )
+            )
+        )
+        db.alarmDao().upsert(
+            AlarmEntity.fromDomain(
+                AlarmItem(
+                    id = 2L, hour24 = 7, minute = 20, label = "Weekend", repeatDays = setOf(6, 7),
+                    enabled = false, soundName = "Soft rise", volume = 62, fadeIn = true,
+                    vibration = true, snoozeMinutes = 10, autoStopMinutes = 15, smartWake = false
+                )
+            )
+        )
+        db.timerDao().upsert(TimerEntity.fromDomain(TimerItem(1L, "Tea", 300, 184, false)))
+        db.timerDao().upsert(TimerEntity.fromDomain(TimerItem(2L, "Break", 900, 624, false)))
+        db.timerDao().insertHistoryAll(
+            listOf(
+                TimerHistoryEntity(101L, "Pomodoro", 1500, "Yesterday · 16:40", 1_700_000_000_000L),
+                TimerHistoryEntity(102L, "Tea", 300, "Yesterday · 09:12", 1_700_000_100_000L)
+            )
+        )
+        db.notificationDao().upsert(
+            NotificationEntity(
+                id = 1L,
+                title = "Wake-up: provisional",
+                message = "No PSG calibration or melanopic EDI (< 80%)",
+                timeLabel = "Today · 07:42",
+                unread = true,
+                categoryName = "WAKE",
+                targetRouteName = "WAKE",
+                createdAtEpochMs = 1_700_000_200_000L
+            )
+        )
+        db.cityDao().upsertAll(
+            listOf(
+                SavedCityEntity("moscow", 0, true, true),
+                SavedCityEntity("london", 1, false, false),
+                SavedCityEntity("new-york", 2, false, false),
+                SavedCityEntity("tokyo", 3, false, false),
+                SavedCityEntity("sydney", 4, false, false)
+            )
+        )
+
+        repo.ensureConfigurationInitialized()
+
+        assertNotNull(db.alarmDao().getById(1L))
+        assertNull(db.alarmDao().getById(2L))
+        assertEquals(0, db.timerDao().getAll().size)
+        assertNull(db.timerDao().getHistoryById(101L))
+        assertNull(db.timerDao().getHistoryById(102L))
+        assertNull(db.notificationDao().getById(1L))
+        assertEquals(emptyList<SavedCityEntity>(), db.cityDao().getAll())
+    }
+
+    @Test
+    fun preservesLegacyRowsThatDifferFromSeedFingerprints() = runBlocking {
+        db.alarmDao().upsert(
+            AlarmEntity.fromDomain(
+                AlarmItem(
+                    id = 2L, hour24 = 7, minute = 20, label = "My weekend alarm", repeatDays = setOf(6, 7),
+                    enabled = false, soundName = "Soft rise", volume = 62, fadeIn = true,
+                    vibration = true, snoozeMinutes = 10, autoStopMinutes = 15, smartWake = false
+                )
+            )
+        )
+        db.timerDao().upsert(TimerEntity.fromDomain(TimerItem(1L, "Tea", 300, 300, false)))
+        db.timerDao().insertHistory(TimerHistoryEntity(101L, "My Pomodoro", 1500, "Yesterday", 1_700_000_000_000L))
+        db.notificationDao().upsert(
+            NotificationEntity(1L, "Wake-up", "User-authored notification", "Today", true, "WAKE", "WAKE", 1_700_000_000_000L)
+        )
+        db.cityDao().upsert(SavedCityEntity("london", 0, true, false))
+
+        repo.ensureConfigurationInitialized()
+
+        assertNotNull(db.alarmDao().getById(2L))
+        assertNotNull(db.timerDao().getById(1L))
+        assertNotNull(db.timerDao().getHistoryById(101L))
+        assertNotNull(db.notificationDao().getById(1L))
+        assertEquals(listOf(SavedCityEntity("london", 0, true, false)), db.cityDao().getAll())
     }
 
     @Test
@@ -113,7 +225,23 @@ class Phase2PersistenceRobolectricTest {
         assertNotNull(nm?.getNotificationChannel(NotificationChannels.CHANNEL_EVENTS))
 
         val scheduler = AndroidAlarmScheduler(context)
-        repo.ensureSeeded(System.currentTimeMillis())
+        repo.ensureConfigurationInitialized()
+        val testAlarm = AlarmItem(
+            id = 901L,
+            hour24 = 8,
+            minute = 0,
+            label = "Test alarm",
+            repeatDays = emptySet(),
+            enabled = true,
+            soundName = "system_default",
+            volume = 50,
+            fadeIn = false,
+            vibration = false,
+            snoozeMinutes = 5,
+            autoStopMinutes = 10,
+            smartWake = false
+        )
+        repo.upsertAlarm(testAlarm, null)
         val firstAlarm = repo.getAllAlarms().first()
         val trigger = scheduler.scheduleAlarm(firstAlarm)
         assertNotNull(trigger)

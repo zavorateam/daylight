@@ -2,13 +2,10 @@ package com.example.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -29,8 +25,6 @@ import com.example.design.ActionButton
 import com.example.design.ActionVariant
 import com.example.design.DaylightTextField
 import com.example.design.DaylightTheme
-import com.example.design.PillChip
-import com.example.design.SelectionCheckIcon
 import com.example.design.SheetOptionRow
 
 @Composable
@@ -44,35 +38,23 @@ fun HaEntityPickerSheet(
 ) {
     val c = DaylightTheme.colors
     var query by remember { mutableStateOf("") }
-    val availableDomains = remember(entities) {
-        entities.map { it.domain }.distinct().sorted()
+    val eligibleEntities = remember(entities, role) {
+        entities.filter(role::accepts)
     }
-    var selectedDomain by remember(role, availableDomains) {
-        val preferred = role.preferredDomains.firstOrNull { it in availableDomains }
-        mutableStateOf(preferred ?: "all")
-    }
-    val filterDomains = remember(role, availableDomains) {
-        val ordered = mutableListOf("all")
-        role.preferredDomains.filter { it in availableDomains }.forEach { ordered.add(it) }
-        availableDomains.filter { it !in ordered }.forEach { ordered.add(it) }
-        ordered
-    }
+    val selectedEntityIsEligible = selectedEntityId != null &&
+        eligibleEntities.any { it.entityId == selectedEntityId }
 
-    val filtered = remember(entities, query, selectedDomain, role) {
+    val filtered = remember(eligibleEntities, query) {
         val q = query.trim().lowercase()
-        entities.asSequence()
+        eligibleEntities.asSequence()
             .filter { e ->
-                (selectedDomain == "all" || e.domain == selectedDomain) &&
-                    (q.isEmpty() ||
-                        e.friendlyName.lowercase().contains(q) ||
-                        e.entityId.lowercase().contains(q) ||
-                        e.deviceClass?.lowercase()?.contains(q) == true)
+                q.isEmpty() ||
+                    e.friendlyName.lowercase().contains(q) ||
+                    e.entityId.lowercase().contains(q) ||
+                    e.deviceClass?.lowercase()?.contains(q) == true
             }
             .sortedWith(
                 compareByDescending<HomeAssistantEntitySummary> { it.entityId == selectedEntityId }
-                    .thenByDescending {
-                        role == HaEntityRole.LIGHT_SENSOR && it.deviceClass.equals("illuminance", ignoreCase = true)
-                    }
                     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.friendlyName }
             )
             .toList()
@@ -89,51 +71,21 @@ fun HaEntityPickerSheet(
             modifier = Modifier.testTag("ha_entity_search_input")
         )
 
-        if (filterDomains.size > 1) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp)
-            ) {
-                items(filterDomains, key = { it }) { domain ->
-                    PillChip(
-                        label = if (domain == "all") stringResource(R.string.notif_filter_all) else domain,
-                        selected = selectedDomain == domain,
-                        onClick = { selectedDomain = domain },
-                        testTag = "ha_domain_chip_$domain"
-                    )
-                }
-            }
+        if (selectedEntityId != null && !selectedEntityIsEligible) {
+            Text(
+                text = stringResource(R.string.ha_picker_stale_entity, selectedEntityId),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.muted,
+                modifier = Modifier.testTag("ha_entity_stale_binding_hint")
+            )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.ha_picker_result_count, filtered.size, entities.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = c.muted
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (selectedEntityId != null) {
-                    ActionButton(
-                        text = stringResource(R.string.ha_picker_clear),
-                        variant = ActionVariant.GHOST,
-                        onClick = { onSelect(null) },
-                        testTag = "ha_entity_clear_button"
-                    )
-                }
-                if (entities.isEmpty()) {
-                    ActionButton(
-                        text = stringResource(R.string.integration_test_connection),
-                        variant = ActionVariant.SECONDARY,
-                        onClick = onRefresh,
-                        testTag = "ha_entity_refresh_button"
-                    )
-                }
-            }
-        }
+        SheetOptionRow(
+            title = stringResource(R.string.ha_not_selected),
+            selected = selectedEntityId == null,
+            onClick = { onSelect(null) },
+            testTag = "ha_entity_none_option"
+        )
 
         if (entities.isEmpty()) {
             Text(
@@ -141,6 +93,22 @@ fun HaEntityPickerSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.muted,
                 modifier = Modifier.padding(vertical = 18.dp)
+            )
+            ActionButton(
+                text = stringResource(R.string.integration_test_connection),
+                variant = ActionVariant.SECONDARY,
+                onClick = onRefresh,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "ha_entity_refresh_button"
+            )
+        } else if (eligibleEntities.isEmpty()) {
+            Text(
+                text = stringResource(R.string.ha_picker_no_compatible_entities),
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.muted,
+                modifier = Modifier
+                    .padding(vertical = 18.dp)
+                    .testTag("ha_picker_no_compatible_entities_hint")
             )
         } else if (filtered.isEmpty()) {
             Text(
@@ -153,7 +121,7 @@ fun HaEntityPickerSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 180.dp, max = 420.dp),
+                    .heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filtered, key = { it.entityId }) { entity ->
@@ -170,7 +138,6 @@ fun HaEntityPickerSheet(
                         subtitle = meta,
                         selected = isSelected,
                         onClick = { onSelect(entity.entityId) },
-                        trailing = { SelectionCheckIcon(selected = isSelected) },
                         testTag = "ha_entity_row_${entity.entityId}"
                     )
                 }

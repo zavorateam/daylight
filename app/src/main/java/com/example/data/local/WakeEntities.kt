@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.domain.wake.DaylightBedConfig
@@ -9,6 +10,7 @@ import com.example.domain.wake.DaylightRoomDimensions
 import com.example.domain.wake.DaylightWindowConfig
 import com.example.domain.wake.ModelSleepSession
 import com.example.domain.wake.WakeModelConfig
+import java.util.TimeZone
 
 @Entity(tableName = "wake_sleep_sessions")
 data class WakeSleepSessionEntity(
@@ -72,7 +74,27 @@ data class WakeConfigEntity(
     val windowHeightM: Double,
     val windowSillHeightM: Double,
     val windowTransmittance: Double,
-    val bedDistanceFromWindowM: Double
+    val bedDistanceFromWindowM: Double,
+    @ColumnInfo(defaultValue = "0.0") val observerGroundElevationM: Double = 0.0,
+    @ColumnInfo(defaultValue = "2.65") val floorToFloorM: Double = 2.65,
+    @ColumnInfo(defaultValue = "17.5") val windowHeightAboveGroundM: Double = 17.5,
+    @ColumnInfo(defaultValue = "0.0") val windowOffsetEastM: Double = 0.0,
+    @ColumnInfo(defaultValue = "0.0") val windowOffsetNorthM: Double = 0.0,
+    @ColumnInfo(defaultValue = "0.6") val reflectanceWalls: Double = 0.6,
+    @ColumnInfo(defaultValue = "0.25") val reflectanceFloor: Double = 0.25,
+    @ColumnInfo(defaultValue = "0.8") val reflectanceCeiling: Double = 0.8,
+    @ColumnInfo(defaultValue = "0.6") val reflectanceWindowWall: Double = 0.6,
+    @ColumnInfo(defaultValue = "1.0") val windowOpenAreaFraction: Double = 1.0,
+    @ColumnInfo(defaultValue = "0.0") val bedLateralOffsetM: Double = 0.0,
+    @ColumnInfo(defaultValue = "0.0") val bedRotationDeg: Double = 0.0,
+    @ColumnInfo(defaultValue = "0.65") val headOffsetFromCenterM: Double = 0.65,
+    @ColumnInfo(defaultValue = "1.0") val headEndSign: Double = 1.0,
+    @ColumnInfo(defaultValue = "0.75") val eyeHeightAboveFloorM: Double = 0.75,
+    val eyePlaneAzimuthDeg: Double? = null,
+    @ColumnInfo(defaultValue = "90.0") val eyePlaneElevationDeg: Double = 90.0,
+    @ColumnInfo(defaultValue = "16") val cieSkyType: Int = 16,
+    @ColumnInfo(defaultValue = "0") val useLastActivityObservation: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val observerLocationConfirmed: Boolean = false
 ) {
     fun toWakeModelConfig(base: WakeModelConfig = WakeModelConfig()): WakeModelConfig = base.copy(
         timezone = timezone,
@@ -107,23 +129,41 @@ data class WakeConfigEntity(
             latitudeDeg = latitudeDeg,
             longitudeDeg = longitudeDeg,
             timezone = timezone,
-            floorIndex = floorIndex
+            floorIndex = floorIndex,
+            observerGroundElevationM = observerGroundElevationM,
+            floorToFloorM = floorToFloorM,
+            windowHeightAboveGroundM = windowHeightAboveGroundM,
+            windowOffsetEastM = windowOffsetEastM,
+            windowOffsetNorthM = windowOffsetNorthM
         ),
         room = DaylightRoomDimensions(
             widthM = roomWidthM,
             depthM = roomDepthM,
-            heightM = roomHeightM
+            heightM = roomHeightM,
+            reflectanceWalls = reflectanceWalls,
+            reflectanceFloor = reflectanceFloor,
+            reflectanceCeiling = reflectanceCeiling,
+            reflectanceWindowWall = reflectanceWindowWall
         ),
         window = DaylightWindowConfig(
             azimuthDeg = windowAzimuthDeg,
             widthM = windowWidthM,
             heightM = windowHeightM,
             sillHeightM = windowSillHeightM,
-            visibleTransmittance = windowTransmittance
+            visibleTransmittance = windowTransmittance,
+            openAreaFraction = windowOpenAreaFraction
         ),
         bed = DaylightBedConfig(
-            distanceFromWindowM = bedDistanceFromWindowM
-        )
+            distanceFromWindowM = bedDistanceFromWindowM,
+            lateralOffsetM = bedLateralOffsetM,
+            rotationDeg = bedRotationDeg,
+            headOffsetFromCenterM = headOffsetFromCenterM,
+            headEndSign = headEndSign,
+            eyeHeightAboveFloorM = eyeHeightAboveFloorM,
+            eyePlaneAzimuthDeg = eyePlaneAzimuthDeg,
+            eyePlaneElevationDeg = eyePlaneElevationDeg
+        ),
+        cieSkyType = cieSkyType
     )
 
     companion object {
@@ -132,7 +172,7 @@ data class WakeConfigEntity(
             val r = DaylightRoomConfig()
             return WakeConfigEntity(
                 id = 1,
-                timezone = w.timezone,
+                timezone = TimeZone.getDefault().id,
                 bedMinutesOfDay = 23 * 60,
                 lastActivityOffsetMin = 8,
                 windowStartMinutesOfDay = 7 * 60 + 30,
@@ -149,7 +189,7 @@ data class WakeConfigEntity(
                 phaseOriginAtEpochMs = w.processC.phaseOriginAtEpochMs,
                 phaseOriginSource = w.processC.phaseOriginSource,
                 useModelledRoomLight = false,
-                addressLabel = r.location.address,
+                addressLabel = "",
                 latitudeDeg = r.location.latitudeDeg,
                 longitudeDeg = r.location.longitudeDeg,
                 floorIndex = r.location.floorIndex,
@@ -161,7 +201,26 @@ data class WakeConfigEntity(
                 windowHeightM = r.window.heightM,
                 windowSillHeightM = r.window.sillHeightM,
                 windowTransmittance = r.window.visibleTransmittance,
-                bedDistanceFromWindowM = r.bed.distanceFromWindowM
+                bedDistanceFromWindowM = r.bed.distanceFromWindowM,
+                observerGroundElevationM = r.location.observerGroundElevationM,
+                floorToFloorM = r.location.floorToFloorM,
+                windowHeightAboveGroundM = r.location.windowHeightAboveGroundM,
+                windowOffsetEastM = r.location.windowOffsetEastM,
+                windowOffsetNorthM = r.location.windowOffsetNorthM,
+                reflectanceWalls = r.room.reflectanceWalls,
+                reflectanceFloor = r.room.reflectanceFloor,
+                reflectanceCeiling = r.room.reflectanceCeiling,
+                reflectanceWindowWall = r.room.reflectanceWindowWall,
+                windowOpenAreaFraction = r.window.openAreaFraction,
+                bedLateralOffsetM = r.bed.lateralOffsetM,
+                bedRotationDeg = r.bed.rotationDeg,
+                headOffsetFromCenterM = r.bed.headOffsetFromCenterM,
+                headEndSign = r.bed.headEndSign,
+                eyeHeightAboveFloorM = r.bed.eyeHeightAboveFloorM,
+                eyePlaneAzimuthDeg = r.bed.eyePlaneAzimuthDeg,
+                eyePlaneElevationDeg = r.bed.eyePlaneElevationDeg,
+                cieSkyType = r.cieSkyType,
+                useLastActivityObservation = false
             )
         }
     }

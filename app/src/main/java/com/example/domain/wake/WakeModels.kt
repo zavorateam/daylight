@@ -151,10 +151,12 @@ data class DaylightLocationConfig(
     val floorIndex: Int = 7,
     val floorToFloorM: Double = 2.65,
     val windowHeightAboveGroundM: Double = 17.5,
+    val windowOffsetEastM: Double = 0.0,
+    val windowOffsetNorthM: Double = 0.0,
     val geometryStatus: String = "provisional; verify with floor plan or measurement"
 ) {
     companion object {
-        const val DEFAULT_ADDRESS = "Sudostroitelnaya St, 27k3, Moscow, Russia"
+        const val DEFAULT_ADDRESS = "Судостроительная улица, 27к3, Москва, Россия"
     }
 }
 

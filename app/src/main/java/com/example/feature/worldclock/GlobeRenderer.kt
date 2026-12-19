@@ -239,6 +239,7 @@ fun GlobeRenderer(
     val densityF = density.density
     val diameterPx = with(density) { diameter.toPx() }
     val hitRadiusPx = with(density) { 28.dp.toPx() }
+    val globeCities = remember(cities) { cities.filter { it.hasVerifiedCoordinates } }
 
     val geoData = remember(context) { WorldGeoData.load(context) }
     var textureData by remember { mutableStateOf<GlobeTextureData?>(null) }
@@ -261,7 +262,7 @@ fun GlobeRenderer(
 
     var glViewRef by remember { mutableStateOf<GlobeGlTextureView?>(null) }
 
-    val currentCities by rememberUpdatedState(cities)
+    val currentCities by rememberUpdatedState(globeCities)
     val currentOnCityClick by rememberUpdatedState(onCityClick)
     val currentOnTransform by rememberUpdatedState(onTransform)
     val currentDiameterPx by rememberUpdatedState(diameterPx)
@@ -296,8 +297,8 @@ fun GlobeRenderer(
     LaunchedEffect(glViewRef, sunVec, isDark, accentArgb, selectedArgb) {
         glViewRef?.setLighting(sunVec, isDark, accentArgb, selectedArgb)
     }
-    LaunchedEffect(glViewRef, cities, homeCityId, selectedCityId, densityF) {
-        glViewRef?.setCities(cities, homeCityId, selectedCityId, densityF)
+    LaunchedEffect(glViewRef, globeCities, homeCityId, selectedCityId, densityF) {
+        glViewRef?.setCities(globeCities, homeCityId, selectedCityId, densityF)
     }
 
     val globeCd = stringResource(R.string.world_globe_cd)
@@ -367,7 +368,7 @@ fun GlobeRenderer(
                     ).apply {
                         setStaticAssets(textureData, geoData.borderLines)
                         setLighting(sunVec, isDark, accentArgb, selectedArgb)
-                        setCities(cities, homeCityId, selectedCityId, densityF)
+                        setCities(globeCities, homeCityId, selectedCityId, densityF)
                         setTransform(rotXState.floatValue, rotYState.floatValue, zoomState.floatValue)
                         glViewRef = this
                     }

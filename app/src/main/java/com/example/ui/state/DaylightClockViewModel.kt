@@ -6,13 +6,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.R
-import com.example.data.SyntheticRepositories
 import com.example.data.WorldCityCatalog
+import com.example.data.integrations.LocationIntegrationRepository
 import com.example.data.local.DaylightLocalRepository
 import com.example.data.local.SavedCityEntity
 import com.example.data.local.WakeConfigEntity
+import com.example.data.local.withPythonCompatibleGeometry
 import com.example.domain.AlarmDraft
 import com.example.domain.AlarmItem
+import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
 import com.example.domain.AlarmScheduleCalculator
 import com.example.domain.AppPreferences
 import com.example.domain.AppRoute
@@ -33,7 +35,6 @@ import com.example.domain.UiText
 import com.example.domain.WidgetInstanceConfig
 import com.example.domain.WidgetSize
 import com.example.domain.WorldMode
-import com.example.domain.wake.DaylightGeometryModel
 import com.example.domain.wake.ModelSleepSession
 import com.example.domain.wake.WakeErrorCode
 import com.example.domain.wake.WakeModelInputError
@@ -43,6 +44,7 @@ import com.example.platform.NoOpAlarmTimerScheduler
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,7 +62,6 @@ class DaylightClockViewModel(
     private val repository: DaylightLocalRepository? = null,
     private val scheduler: AlarmTimerScheduler = NoOpAlarmTimerScheduler,
     private val onStopRingAudio: () -> Unit = {},
-    private val initialSeedData: SyntheticRepositories.LocalizedSeedData? = null,
     private val defaultAlarmLabel: String = "Alarm",
     private val defaultTimerLabel: String = "Timer",
     private val timerCompletedFormat: (String) -> String = { "Completed at $it" },
@@ -68,6 +69,7 @@ class DaylightClockViewModel(
     private val locationRepository: com.example.data.integrations.LocationIntegrationRepository? = null,
     private val weatherRepository: com.example.data.integrations.WeatherIntegrationRepository? = null,
     private val homeAssistantRepository: com.example.data.integrations.HomeAssistantIntegrationRepository? = null,
+    private val healthConnectRepository: com.example.data.integrations.HealthConnectSleepRepository? = null,
     private val widgetStateStore: com.example.platform.widgets.WidgetStateStore? = null,
     private val onRefreshWidgets: () -> Unit = {}
 ) : ViewModel() {
@@ -81,7 +83,17 @@ class DaylightClockViewModel(
     private var cachedCityEntities: Map<String, SavedCityEntity> = emptyMap()
     private var cachedWakeConfig: WakeConfigEntity = WakeConfigEntity.createDefault()
     private var wakeComputeJob: Job? = null
+    private var healthConnectImportJob: Job? = null
     private var initialLaunchRouteApplied: Boolean = false
+    private val navigationRevision = AtomicLong(0L)
+    private val weatherRequestRevision = AtomicLong(0L)
+    private val homeAssistantRequestRevision = AtomicLong(0L)
+    private val calendarRequestRevision = AtomicLong(0L)
+    private val locationRequestRevision = AtomicLong(0L)
+    private val automaticRefreshEpochMs = mutableMapOf<String, Long>()
+    private var homeAssistantConnectionJob: Job? = null
+    private var calendarRefreshJob: Job? = null
+    private var locationRefreshJob: Job? = null
 
     init {
         if (repository != null) {
@@ -109,7 +121,7 @@ class DaylightClockViewModel(
 
     private fun bootstrapPersistence(repo: DaylightLocalRepository) {
         viewModelScope.launch {
-            repo.ensureSeeded(wallClockProvider(), initialSeedData)
+            repo.ensureConfigurationInitialized()
             val alarms = repo.getAllAlarms()
             val timers = repo.getAllTimers()
             val now = wallClockProvider()
@@ -172,10 +184,9 @@ class DaylightClockViewModel(
         }
         viewModelScope.launch {
             repo.observeSavedCities().collect { entities ->
-                if (entities.isEmpty()) return@collect
                 cachedCityEntities = entities.associateBy { it.cityId }
                 val ids = entities.map { it.cityId }
-                val homeId = entities.firstOrNull { it.isHome }?.cityId ?: ids.first()
+                val homeId = entities.firstOrNull { it.isHome }?.cityId ?: ids.firstOrNull().orEmpty()
                 val overrides = entities.mapNotNull { e ->
                     e.styleOverride?.let { raw ->
                         runCatching { ClockStyle.valueOf(raw) }.getOrNull()?.let { e.cityId to it }
@@ -204,14 +215,23 @@ class DaylightClockViewModel(
         }
         viewModelScope.launch {
             repo.observePreferences().collect { prefs ->
+                val previous = _uiState.value.preferences
                 _uiState.update { state -> applyPreferences(state, prefs, applyInitialRoute = true) }
+                if (prefs != previous) refreshAutomaticIntegrations()
             }
         }
         viewModelScope.launch {
             repo.observeWakeConfig().collect { cfg ->
-                cachedWakeConfig = cfg
-                syncWakeUiFromConfig(cfg)
-                recomputeWakeRecommendation()
+                val validated = runCatching { cfg.withPythonCompatibleGeometry() }
+                validated.onSuccess { safeCfg ->
+                    cachedWakeConfig = safeCfg
+                    syncWakeUiFromConfig(safeCfg)
+                    recomputeWakeRecommendation()
+                }.onFailure { error ->
+                    cachedWakeConfig = cfg
+                    syncWakeUiFromConfig(cfg)
+                    reportWakeGeometryError(error)
+                }
             }
         }
         viewModelScope.launch {
@@ -337,58 +357,106 @@ class DaylightClockViewModel(
     }
 
     fun openAlarmFromIntent(alarmId: Long) {
+        val requestRevision = navigationRevision.incrementAndGet()
         val existing = _uiState.value.alarms.firstOrNull { it.id == alarmId }
         if (existing != null) {
             _uiState.update {
-                it.copy(route = AppRoute.ALARMS, ringingAlarm = existing, isDemoRinging = false)
+                it.copy(
+                    previousRoute = if (it.route == AppRoute.ALARMS) it.previousRoute else it.route,
+                    route = AppRoute.ALARMS,
+                    downMenuStack = emptyList(),
+                    alarmDraft = null,
+                    ringingAlarm = existing
+                )
             }
         } else if (repository != null) {
+            _uiState.update { it.copy(downMenuStack = emptyList(), alarmDraft = null) }
             viewModelScope.launch {
                 val loaded = repository.getAlarm(alarmId) ?: return@launch
                 _uiState.update {
-                    it.copy(route = AppRoute.ALARMS, ringingAlarm = loaded, isDemoRinging = false)
+                    if (navigationRevision.get() == requestRevision &&
+                        it.downMenuStack.isEmpty() && it.alarmDraft == null
+                    ) {
+                        it.copy(
+                            previousRoute = if (it.route == AppRoute.ALARMS) it.previousRoute else it.route,
+                            route = AppRoute.ALARMS,
+                            ringingAlarm = loaded
+                        )
+                    } else {
+                        it.copy(ringingAlarm = loaded)
+                    }
                 }
             }
         }
     }
 
     fun openTimerFromIntent(timerId: Long) {
+        val requestRevision = navigationRevision.incrementAndGet()
         val existing = _uiState.value.timers.firstOrNull { it.id == timerId }
         if (existing != null) {
-            _uiState.update { it.copy(route = AppRoute.TIMERS, finishedTimer = existing) }
+            _uiState.update {
+                it.copy(
+                    previousRoute = if (it.route == AppRoute.TIMERS) it.previousRoute else it.route,
+                    route = AppRoute.TIMERS,
+                    downMenuStack = emptyList(),
+                    alarmDraft = null,
+                    finishedTimer = existing
+                )
+            }
         } else if (repository != null) {
+            _uiState.update { it.copy(downMenuStack = emptyList(), alarmDraft = null) }
             viewModelScope.launch {
                 val loaded = repository.getTimer(timerId) ?: return@launch
-                _uiState.update { it.copy(route = AppRoute.TIMERS, finishedTimer = loaded) }
+                _uiState.update {
+                    if (navigationRevision.get() == requestRevision &&
+                        it.downMenuStack.isEmpty() && it.alarmDraft == null
+                    ) {
+                        it.copy(
+                            previousRoute = if (it.route == AppRoute.TIMERS) it.previousRoute else it.route,
+                            route = AppRoute.TIMERS,
+                            finishedTimer = loaded
+                        )
+                    } else {
+                        it.copy(finishedTimer = loaded)
+                    }
+                }
             }
         }
     }
 
     // ===== Navigation =====
     fun navigate(route: AppRoute) {
+        navigationRevision.incrementAndGet()
         _uiState.update { state ->
-            if (state.route == route) state
-            else state.copy(previousRoute = state.route, route = route)
+            state.copy(
+                previousRoute = if (state.route == route) state.previousRoute else state.route,
+                route = route,
+                downMenuStack = emptyList(),
+                alarmDraft = null
+            )
         }
     }
 
     fun navigateBackFromSecondary() {
+        navigationRevision.incrementAndGet()
         _uiState.update { state ->
             val target = when (state.route) {
                 AppRoute.SLEEP -> AppRoute.WAKE
                 AppRoute.WIDGETS -> if (state.previousRoute == AppRoute.SETTINGS) AppRoute.SETTINGS else AppRoute.ALARMS
                 else -> if (PrimaryTab.entries.any { it.route == state.previousRoute }) state.previousRoute else AppRoute.ALARMS
             }
-            state.copy(route = target)
+            state.copy(route = target, downMenuStack = emptyList(), alarmDraft = null)
         }
     }
 
     // ===== DownMenu stack =====
     fun pushDownMenu(route: DownMenuRoute) {
+        navigationRevision.incrementAndGet()
         _uiState.update { it.copy(downMenuStack = it.downMenuStack + route) }
     }
 
     fun popDownMenu() {
+        navigationRevision.incrementAndGet()
         _uiState.update { state ->
             if (state.downMenuStack.isEmpty()) state
             else {
@@ -403,6 +471,7 @@ class DaylightClockViewModel(
     }
 
     fun closeAllDownMenus() {
+        navigationRevision.incrementAndGet()
         _uiState.update { it.copy(downMenuStack = emptyList(), alarmDraft = null) }
     }
 
@@ -464,7 +533,7 @@ class DaylightClockViewModel(
             label = defaultAlarmLabel,
             repeatDays = setOf(1, 2, 3, 4, 5),
             enabled = true,
-            soundName = prefs.defaultAlarmSound,
+            soundName = SYSTEM_DEFAULT_ALARM_SOUND,
             volume = 70,
             fadeIn = prefs.defaultAlarmFade,
             vibration = prefs.defaultAlarmVibration,
@@ -486,7 +555,7 @@ class DaylightClockViewModel(
             label = alarm.label,
             repeatDays = alarm.repeatDays,
             enabled = alarm.enabled,
-            soundName = alarm.soundName,
+            soundName = SYSTEM_DEFAULT_ALARM_SOUND,
             volume = alarm.volume,
             fadeIn = alarm.fadeIn,
             vibration = alarm.vibration,
@@ -522,7 +591,7 @@ class DaylightClockViewModel(
                             label = cleanLabel,
                             repeatDays = d.repeatDays,
                             enabled = d.enabled,
-                            soundName = d.soundName,
+                            soundName = SYSTEM_DEFAULT_ALARM_SOUND,
                             volume = d.volume,
                             fadeIn = d.fadeIn,
                             vibration = d.vibration,
@@ -542,7 +611,7 @@ class DaylightClockViewModel(
                     label = cleanLabel,
                     repeatDays = d.repeatDays,
                     enabled = d.enabled,
-                    soundName = d.soundName,
+                    soundName = SYSTEM_DEFAULT_ALARM_SOUND,
                     volume = d.volume,
                     fadeIn = d.fadeIn,
                     vibration = d.vibration,
@@ -617,32 +686,22 @@ class DaylightClockViewModel(
         }
     }
 
-    fun triggerDemoRing() {
-        _uiState.update { state ->
-            val target = state.alarms.firstOrNull { it.enabled } ?: state.alarms.firstOrNull()
-            state.copy(ringingAlarm = target, isDemoRinging = true)
-        }
-    }
-
     fun stopRinging() {
-        val wasReal = !_uiState.value.isDemoRinging
-        if (wasReal) onStopRingAudio()
-        _uiState.update { it.copy(ringingAlarm = null, isDemoRinging = false) }
+        _uiState.value.ringingAlarm?.let { scheduler.cancelAlarmAutoStop(it.id) }
+        onStopRingAudio()
+        _uiState.update { it.copy(ringingAlarm = null) }
     }
 
     fun snoozeRinging() {
-        val current = _uiState.value.ringingAlarm
-        val wasReal = !_uiState.value.isDemoRinging
-        val mins = current?.snoozeMinutes ?: 10
-        if (wasReal && current != null) {
-            onStopRingAudio()
-            val trigger = AlarmScheduleCalculator.computeSnoozeTrigger(wallClockProvider(), mins)
-            scheduler.scheduleSnooze(current, trigger)
-        }
+        val current = _uiState.value.ringingAlarm ?: return
+        val mins = current.snoozeMinutes
+        scheduler.cancelAlarmAutoStop(current.id)
+        onStopRingAudio()
+        val trigger = AlarmScheduleCalculator.computeSnoozeTrigger(wallClockProvider(), mins)
+        scheduler.scheduleSnooze(current, trigger)
         _uiState.update { state ->
             state.copy(
                 ringingAlarm = null,
-                isDemoRinging = false,
                 toast = UiText.Resource(R.string.alarm_snoozed_toast, mins)
             )
         }
@@ -672,6 +731,8 @@ class DaylightClockViewModel(
             if (cityId in state.savedCityIds) state
             else state.copy(
                 savedCityIds = state.savedCityIds + cityId,
+                homeCityId = if (state.savedCityIds.isEmpty()) cityId else state.homeCityId,
+                selectedCityId = cityId,
                 downMenuStack = emptyList(),
                 toast = UiText.Resource(R.string.world_city_added_toast)
             )
@@ -681,7 +742,7 @@ class DaylightClockViewModel(
             val entity = SavedCityEntity(
                 cityId = cityId,
                 sortOrder = nextSortOrder,
-                isHome = false,
+                isHome = nextSortOrder == 0,
                 isFavorite = city?.isFavorite ?: false,
                 styleOverride = null
             )
@@ -691,18 +752,29 @@ class DaylightClockViewModel(
     }
 
     fun removeCity(cityId: String) {
+        var nextHomeId = ""
+        var didRemove = false
         _uiState.update { state ->
-            if (state.savedCityIds.size <= 1 || cityId == state.homeCityId) return@update state
+            if (cityId !in state.savedCityIds) return@update state
+            didRemove = true
             val nextSaved = state.savedCityIds.filterNot { it == cityId }
+            nextHomeId = if (cityId == state.homeCityId) nextSaved.firstOrNull().orEmpty() else state.homeCityId
             state.copy(
                 savedCityIds = nextSaved,
-                selectedCityId = if (state.selectedCityId == cityId) nextSaved.first() else state.selectedCityId,
+                homeCityId = nextHomeId,
+                selectedCityId = if (state.selectedCityId == cityId) nextHomeId else state.selectedCityId,
                 downMenuStack = emptyList()
             )
         }
+        if (!didRemove) return
         repository?.let { repo ->
-            if (cityId != _uiState.value.homeCityId) {
-                viewModelScope.launch { repo.deleteCity(cityId) }
+            cachedCityEntities = cachedCityEntities - cityId
+            cachedCityEntities = cachedCityEntities.mapValues { (id, entity) ->
+                entity.copy(isHome = id == nextHomeId)
+            }
+            viewModelScope.launch {
+                repo.deleteCity(cityId)
+                repo.setHomeCity(nextHomeId)
             }
         }
     }
@@ -1011,6 +1083,7 @@ class DaylightClockViewModel(
                     phaseOriginAtEpochMs = cfg.phaseOriginAtEpochMs,
                     bedMinutesOfDay = cfg.bedMinutesOfDay,
                     lastActivityOffsetMin = cfg.lastActivityOffsetMin,
+                    useLastActivityObservation = cfg.useLastActivityObservation,
                     windowStartMinutesOfDay = cfg.windowStartMinutesOfDay,
                     windowEndMinutesOfDay = cfg.windowEndMinutesOfDay,
                     minSleepHours = cfg.minSleepHours,
@@ -1024,6 +1097,7 @@ class DaylightClockViewModel(
                     useModelledRoomLight = cfg.useModelledRoomLight,
                     timezone = cfg.timezone,
                     addressLabel = cfg.addressLabel,
+                    observerLocationConfirmed = cfg.observerLocationConfirmed,
                     latitudeDeg = cfg.latitudeDeg,
                     longitudeDeg = cfg.longitudeDeg,
                     floorIndex = cfg.floorIndex,
@@ -1035,7 +1109,25 @@ class DaylightClockViewModel(
                     windowHeightM = cfg.windowHeightM,
                     windowSillHeightM = cfg.windowSillHeightM,
                     windowTransmittance = cfg.windowTransmittance,
-                    bedDistanceFromWindowM = cfg.bedDistanceFromWindowM
+                    bedDistanceFromWindowM = cfg.bedDistanceFromWindowM,
+                    observerGroundElevationM = cfg.observerGroundElevationM,
+                    floorToFloorM = cfg.floorToFloorM,
+                    windowHeightAboveGroundM = cfg.windowHeightAboveGroundM,
+                    windowOffsetEastM = cfg.windowOffsetEastM,
+                    windowOffsetNorthM = cfg.windowOffsetNorthM,
+                    reflectanceWalls = cfg.reflectanceWalls,
+                    reflectanceFloor = cfg.reflectanceFloor,
+                    reflectanceCeiling = cfg.reflectanceCeiling,
+                    reflectanceWindowWall = cfg.reflectanceWindowWall,
+                    windowOpenAreaFraction = cfg.windowOpenAreaFraction,
+                    bedLateralOffsetM = cfg.bedLateralOffsetM,
+                    bedRotationDeg = cfg.bedRotationDeg,
+                    headOffsetFromCenterM = cfg.headOffsetFromCenterM,
+                    headEndSign = cfg.headEndSign,
+                    eyeHeightAboveFloorM = cfg.eyeHeightAboveFloorM,
+                    eyePlaneAzimuthDeg = cfg.eyePlaneAzimuthDeg,
+                    eyePlaneElevationDeg = cfg.eyePlaneElevationDeg,
+                    cieSkyType = cfg.cieSkyType
                 )
             )
         }
@@ -1073,16 +1165,21 @@ class DaylightClockViewModel(
     }
 
     fun recomputeWakeRecommendation() {
-        val cfg = cachedWakeConfig
-        val sessions = _uiState.value.wake.loggedSessions
+        val cfg = runCatching { cachedWakeConfig.withPythonCompatibleGeometry() }.getOrElse { error ->
+            reportWakeGeometryError(error)
+            return
+        }
+        val sessions = _uiState.value.wake.loggedSessions.filterNot { it.source == "health_connect" }
         val now = wallClockProvider()
         wakeComputeJob?.cancel()
         wakeComputeJob = viewModelScope.launch {
-            _uiState.update { it.copy(wake = it.wake.copy(isComputing = true, errorMessage = null)) }
+            _uiState.update {
+                it.copy(wake = it.wake.copy(isComputing = true, errorMessage = null, errorUiText = null))
+            }
             val result = withContext(Dispatchers.Default) {
                 runCatching {
                     val (bedMs, winStartMs, winEndMs) = buildNightTimestamps(cfg, now)
-                    val lastActivityMs = if (cfg.lastActivityOffsetMin >= 0) {
+                    val lastActivityMs = if (cfg.useLastActivityObservation && cfg.lastActivityOffsetMin >= 0) {
                         bedMs + cfg.lastActivityOffsetMin * 60_000L
                     } else null
                     val currentSession = ModelSleepSession(
@@ -1090,35 +1187,21 @@ class DaylightClockViewModel(
                         lastActivityEpochMs = lastActivityMs,
                         wakeEpochMs = null,
                         sleepOnsetEpochMs = null,
-                        source = "activity_inferred",
+                        source = "configured_schedule_forecast",
                         nightId = "current"
                     )
                     val modelCfg = cfg.toWakeModelConfig()
                     val cycleDist = WakeOptimizer.fitCycleDistribution(modelCfg)
                     val onsetCal = WakeOptimizer.fitSleepOnsetLatency(sessions, modelCfg)
-                    val activeLoc = _uiState.value.integrations.location
-                    val roomCfg = cfg.toDaylightRoomConfig().let { rc ->
-                        if (_uiState.value.preferences.locationOptIn &&
-                            activeLoc.latitude != null && activeLoc.longitude != null
-                        ) {
-                            rc.copy(
-                                location = rc.location.copy(
-                                    latitudeDeg = activeLoc.latitude,
-                                    longitudeDeg = activeLoc.longitude
-                                )
-                            )
-                        } else rc
+                    // Photopic daylight transfer and melanopic EDI are different
+                    // quantities. Until a measured SPD/EDI series is supplied, do not
+                    // pass a photopic room estimate into the optimizer's EDI score.
+                    val lightSamples = emptyList<com.example.domain.wake.LightSample>()
+                    val lightNote = if (cfg.useModelledRoomLight) {
+                        "photopic_room_model_does_not_supply_melanopic_edi"
+                    } else {
+                        "no_measured_melanopic_edi_source"
                     }
-                    val lightSamples = if (cfg.useModelledRoomLight) {
-                        val lookbackMs = modelCfg.light.prewakeLookbackMinutes * 60_000L
-                        DaylightGeometryModel.estimatePrewakeLightSeries(
-                            config = roomCfg,
-                            startEpochMs = winStartMs - lookbackMs,
-                            endEpochMs = winEndMs,
-                            stepMinutes = 5
-                        )
-                    } else emptyList()
-                    val lightNote = if (cfg.useModelledRoomLight) "provisional_room_model" else "none"
                     WakeOptimizer.recommendAlarm(
                         currentSession = currentSession,
                         history = sessions,
@@ -1185,13 +1268,33 @@ class DaylightClockViewModel(
     }
 
     fun updateWakeConfigEntity(transform: (WakeConfigEntity) -> WakeConfigEntity) {
-        val next = transform(cachedWakeConfig)
+        val next = runCatching { transform(cachedWakeConfig).withPythonCompatibleGeometry() }
+            .getOrElse { error ->
+                reportWakeGeometryError(error)
+                return
+            }
         cachedWakeConfig = next
         syncWakeUiFromConfig(next)
         repository?.let { repo ->
             viewModelScope.launch { repo.saveWakeConfig(next) }
         }
         recomputeWakeRecommendation()
+    }
+
+    private fun reportWakeGeometryError(error: Throwable) {
+        val message = error.message?.takeIf { it.isNotBlank() } ?: "Invalid room geometry"
+        _uiState.update { state ->
+            state.copy(
+                wake = state.wake.copy(
+                    isComputing = false,
+                    targetTime = "--:--",
+                    errorMessage = message,
+                    errorUiText = UiText.Dynamic(message),
+                    recommendation = null,
+                    selectedCandidateEpochMs = null
+                )
+            )
+        }
     }
 
     fun selectWakeCandidate(epochMs: Long) {
@@ -1261,13 +1364,14 @@ class DaylightClockViewModel(
         val bedOffset = if (bedMinutesOfDay >= wakeMinutesOfDay) -1 else 0
         val bedMs = atDay(bedOffset, bedMinutesOfDay)
         val wakeMs = atDay(0, wakeMinutesOfDay)
-        val onsetMs = if (source == "PSG" || source == "manual_sleep_onset") bedMs + 10 * 60_000L else null
-        val lastActMs = if (onsetMs == null) bedMs + 7 * 60_000L else bedMs + 5 * 60_000L
         val session = ModelSleepSession(
             bedEntryEpochMs = bedMs,
-            lastActivityEpochMs = lastActMs,
+            // The manual form records only bed entry and wake time. Do not fabricate
+            // sleep onset or movement timestamps: the optimizer must retain its configured
+            // latency distribution and uncertainty until an actual source supplies them.
+            lastActivityEpochMs = null,
             wakeEpochMs = wakeMs,
-            sleepOnsetEpochMs = onsetMs,
+            sleepOnsetEpochMs = null,
             source = source,
             nightId = "night_${System.currentTimeMillis()}_$daysAgo"
         )
@@ -1319,7 +1423,7 @@ class DaylightClockViewModel(
                 label = existing.label.ifBlank { "Daylight Wake-up" },
                 repeatDays = existing.repeatDays,
                 enabled = true,
-                soundName = existing.soundName,
+                soundName = SYSTEM_DEFAULT_ALARM_SOUND,
                 volume = existing.volume,
                 fadeIn = existing.fadeIn,
                 vibration = existing.vibration,
@@ -1335,7 +1439,7 @@ class DaylightClockViewModel(
                 label = "Daylight Wake-up",
                 repeatDays = setOf(1, 2, 3, 4, 5),
                 enabled = true,
-                soundName = prefs.defaultAlarmSound,
+                soundName = SYSTEM_DEFAULT_ALARM_SOUND,
                 volume = 72,
                 fadeIn = true,
                 vibration = prefs.defaultAlarmVibration,
@@ -1354,12 +1458,18 @@ class DaylightClockViewModel(
 
     // ===== Settings =====
     fun setSettingsSection(section: SettingsSection) {
+        navigationRevision.incrementAndGet()
         if (section == SettingsSection.WIDGETS) {
             navigate(AppRoute.WIDGETS)
         } else {
             _uiState.update { state ->
                 val nextRoute = if (state.route == AppRoute.WIDGETS) AppRoute.SETTINGS else state.route
-                state.copy(settingsSection = section, route = nextRoute)
+                state.copy(
+                    settingsSection = section,
+                    route = nextRoute,
+                    downMenuStack = if (nextRoute != state.route) emptyList() else state.downMenuStack,
+                    alarmDraft = if (nextRoute != state.route) null else state.alarmDraft
+                )
             }
         }
     }
@@ -1369,6 +1479,67 @@ class DaylightClockViewModel(
         prefs: AppPreferences,
         applyInitialRoute: Boolean
     ): DaylightClockUiState {
+        val weatherGateChanged = prefs.weatherSourceEnabled != state.preferences.weatherSourceEnabled ||
+            prefs.appOfflineMode != state.preferences.appOfflineMode ||
+            prefs.dataSaver != state.preferences.dataSaver
+        if (weatherGateChanged) {
+            // Do not allow an older response to repopulate state after a source/gating change.
+            weatherRequestRevision.incrementAndGet()
+            automaticRefreshEpochMs.remove("weather")
+        }
+        if (prefs.locationOptIn != state.preferences.locationOptIn) {
+            automaticRefreshEpochMs.remove("location")
+            locationRequestRevision.incrementAndGet()
+            locationRefreshJob?.cancel()
+        }
+        if (prefs.calendarOptIn != state.preferences.calendarOptIn) {
+            automaticRefreshEpochMs.remove("calendar")
+            calendarRequestRevision.incrementAndGet()
+            calendarRefreshJob?.cancel()
+        }
+        if (prefs.homeAssistantOptIn != state.preferences.homeAssistantOptIn ||
+            prefs.appOfflineMode != state.preferences.appOfflineMode ||
+            prefs.homeAssistantUrl != state.preferences.homeAssistantUrl
+        ) {
+            automaticRefreshEpochMs.remove("home_assistant")
+            homeAssistantRequestRevision.incrementAndGet()
+            homeAssistantConnectionJob?.cancel()
+        }
+        val weatherStatus = when {
+            !prefs.weatherSourceEnabled -> com.example.data.integrations.WeatherIntegrationStatus(
+                state = com.example.data.integrations.IntegrationState.DISABLED
+            )
+            prefs.appOfflineMode -> com.example.data.integrations.WeatherIntegrationStatus(
+                state = com.example.data.integrations.IntegrationState.OFFLINE_BLOCKED
+            )
+            prefs.dataSaver -> com.example.data.integrations.WeatherIntegrationStatus(
+                state = com.example.data.integrations.IntegrationState.DATA_SAVER_BLOCKED
+            )
+            else -> state.integrations.weather
+        }
+        val locationStatus = if (!prefs.locationOptIn) {
+            com.example.data.integrations.LocationIntegrationStatus(
+                state = com.example.data.integrations.IntegrationState.DISABLED
+            )
+        } else state.integrations.location
+        val calendarStatus = if (!prefs.calendarOptIn) {
+            com.example.data.integrations.CalendarIntegrationStatus(
+                state = com.example.data.integrations.IntegrationState.DISABLED
+            )
+        } else state.integrations.calendar
+        val homeAssistantStatus = if (
+            prefs.homeAssistantOptIn != state.preferences.homeAssistantOptIn ||
+            prefs.appOfflineMode != state.preferences.appOfflineMode
+        ) {
+            homeAssistantRepository?.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode)
+                ?: state.integrations.homeAssistant
+        } else state.integrations.homeAssistant
+        val integrations = state.integrations.copy(
+            weather = weatherStatus,
+            location = locationStatus,
+            calendar = calendarStatus,
+            homeAssistant = homeAssistantStatus
+        )
         return if (applyInitialRoute && !initialLaunchRouteApplied) {
             initialLaunchRouteApplied = true
             val startRoute = prefs.homeScreenTab.route
@@ -1379,6 +1550,7 @@ class DaylightClockViewModel(
             }
             state.copy(
                 preferences = prefs,
+                integrations = integrations,
                 route = startRoute,
                 previousRoute = startRoute,
                 worldMode = startWorldMode
@@ -1389,7 +1561,7 @@ class DaylightClockViewModel(
             } else {
                 state.worldMode
             }
-            state.copy(preferences = prefs, worldMode = updatedWorldMode)
+            state.copy(preferences = prefs, integrations = integrations, worldMode = updatedWorldMode)
         }
     }
 
@@ -1532,8 +1704,10 @@ class DaylightClockViewModel(
     fun syncWidgetsSnapshot() {
         val store = widgetStateStore ?: return
         val state = _uiState.value
-        val home = state.homeCity
-        val tz = TimeZone.getTimeZone(home.zoneId)
+        val configuredHome = state.cities.firstOrNull { it.id == state.homeCityId }
+        val homeZoneId = configuredHome?.zoneId ?: TimeZone.getDefault().id
+        val homeCityName = configuredHome?.displayName ?: homeZoneId
+        val tz = TimeZone.getTimeZone(homeZoneId)
         val offsetHours = tz.getOffset(wallClockProvider()) / 3_600_000.0
         val offsetStr = if (offsetHours % 1.0 == 0.0) {
             val h = offsetHours.toInt()
@@ -1551,8 +1725,8 @@ class DaylightClockViewModel(
         val wakeCfg = state.widgets.firstOrNull { it.family == com.example.domain.WidgetFamily.WAKE }
         store.saveSnapshot(
             com.example.platform.widgets.WidgetSnapshot(
-                homeCityName = home.city,
-                homeZoneId = home.zoneId,
+                homeCityName = homeCityName,
+                homeZoneId = homeZoneId,
                 homeOffsetLabel = offsetStr,
                 worldStyle = worldCfg?.style ?: ClockStyle.DIGITAL,
                 worldShowSecondary = worldCfg?.showSecondaryField ?: true,
@@ -1570,9 +1744,11 @@ class DaylightClockViewModel(
                 stopwatchStartElapsedMs = state.stopwatch.startElapsedMs,
                 stopwatchLapCount = state.stopwatch.laps.size,
                 stopwatchShowSecondary = swCfg?.showSecondaryField ?: true,
-                wakeRecommendedTime = state.wake.targetTime,
-                wakeWindowLabel = "${state.wake.windowStart}–${state.wake.windowEnd}",
-                wakeStatusLabel = state.wake.recommendation?.meta?.recommendationStatus ?: "provisional_not_personalized",
+                wakeRecommendedTime = state.wake.recommendation?.let { state.wake.targetTime }.orEmpty(),
+                wakeWindowLabel = state.wake.recommendation?.let {
+                    "${state.wake.windowStart}–${state.wake.windowEnd}"
+                }.orEmpty(),
+                wakeStatusLabel = state.wake.recommendation?.meta?.recommendationStatus.orEmpty(),
                 wakeShowSecondary = wakeCfg?.showSecondaryField ?: true,
                 updatedAtEpochMs = wallClockProvider()
             )
@@ -1587,34 +1763,129 @@ class DaylightClockViewModel(
             val haStatus = ha.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode)
             _uiState.update { it.copy(integrations = it.integrations.copy(homeAssistant = haStatus)) }
         }
-        if (prefs.calendarOptIn) {
-            refreshCalendarIntegration()
-        }
-        if (prefs.locationOptIn) {
+        refreshAutomaticIntegrations()
+    }
+
+    /** Refreshes opted-in sources when the app enters the foreground, with bounded per-source cadence. */
+    fun refreshAutomaticIntegrations() {
+        val prefs = _uiState.value.preferences
+        val hasLocationPermission = locationRepository?.hasLocationPermission() == true
+        if (prefs.locationOptIn && (!hasLocationPermission || shouldAutomaticallyRefresh("location", 15 * 60_000L))) {
+            // The repository checks runtime permission before reading any device location.
+            if (!hasLocationPermission) automaticRefreshEpochMs.remove("location")
             refreshLocationIntegration()
         }
+        if (prefs.weatherSourceEnabled && !prefs.appOfflineMode && !prefs.dataSaver &&
+            shouldAutomaticallyRefresh("weather", 30 * 60_000L)
+        ) {
+            // The repository blocks offline/Data Saver and requires confirmed observer coordinates.
+            refreshWeatherIntegration()
+        }
+        val hasCalendarPermission = calendarRepository?.hasReadCalendarPermission() == true
+        if (prefs.calendarOptIn && (!hasCalendarPermission || shouldAutomaticallyRefresh("calendar", 15 * 60_000L))) {
+            if (!hasCalendarPermission) automaticRefreshEpochMs.remove("calendar")
+            refreshCalendarIntegration()
+        }
+        if (prefs.homeAssistantOptIn && !prefs.appOfflineMode &&
+            homeAssistantRepository?.currentStatus(true, false)?.hasStoredToken == true &&
+            shouldAutomaticallyRefresh("home_assistant", 5 * 60_000L)
+        ) {
+            testHomeAssistantConnection()
+        }
+        if (healthConnectRepository != null && shouldAutomaticallyRefresh("health_connect", 30 * 60_000L)) {
+            refreshHealthConnectStatus()
+        }
+    }
+
+    private fun shouldAutomaticallyRefresh(source: String, minimumIntervalMs: Long): Boolean {
+        val now = wallClockProvider()
+        val previous = automaticRefreshEpochMs[source]
+        if (previous != null && now >= previous && now - previous < minimumIntervalMs) return false
+        automaticRefreshEpochMs[source] = now
+        return true
     }
 
     fun refreshCalendarIntegration() {
         val repo = calendarRepository ?: return
         val optIn = _uiState.value.preferences.calendarOptIn
-        viewModelScope.launch {
+        val revision = calendarRequestRevision.incrementAndGet()
+        calendarRefreshJob?.cancel()
+        calendarRefreshJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(integrations = state.integrations.copy(
+                    calendar = state.integrations.calendar.copy(state = com.example.data.integrations.IntegrationState.CONNECTING)
+                ))
+            }
             val status = repo.loadSummary(optIn = optIn, nowEpochMs = wallClockProvider())
-            _uiState.update { it.copy(integrations = it.integrations.copy(calendar = status)) }
+            val stillCurrent = revision == calendarRequestRevision.get() &&
+                _uiState.value.preferences.calendarOptIn == optIn
+            if (stillCurrent) {
+                _uiState.update { it.copy(integrations = it.integrations.copy(calendar = status)) }
+            }
         }
+    }
+
+    fun onCalendarPermissionResult() {
+        automaticRefreshEpochMs.remove("calendar")
+        refreshCalendarIntegration()
+    }
+
+    fun onLocationPermissionResult() {
+        automaticRefreshEpochMs.remove("location")
+        refreshLocationIntegration()
     }
 
     fun refreshLocationIntegration(manualLat: Double? = null, manualLon: Double? = null) {
         val repo = locationRepository ?: return
         val optIn = _uiState.value.preferences.locationOptIn
-        viewModelScope.launch {
+        val revision = locationRequestRevision.incrementAndGet()
+        locationRefreshJob?.cancel()
+        locationRefreshJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(integrations = state.integrations.copy(
+                    location = state.integrations.location.copy(state = com.example.data.integrations.IntegrationState.CONNECTING)
+                ))
+            }
             val status = repo.loadLocation(
                 optIn = optIn,
                 manualLat = manualLat,
                 manualLon = manualLon,
                 nowEpochMs = wallClockProvider()
             )
+            val stillCurrent = revision == locationRequestRevision.get() &&
+                _uiState.value.preferences.locationOptIn == optIn
+            if (!stillCurrent) return@launch
             _uiState.update { it.copy(integrations = it.integrations.copy(location = status)) }
+            if (status.state == com.example.data.integrations.IntegrationState.CONNECTED &&
+                status.latitude != null && status.longitude != null
+            ) {
+                updateWakeConfigEntity { cfg ->
+                    cfg.copy(
+                        latitudeDeg = status.latitude,
+                        longitudeDeg = status.longitude,
+                        observerLocationConfirmed = true
+                    )
+                }
+                // A pending forecast for a previous observer point must not overwrite the new one.
+                weatherRequestRevision.incrementAndGet()
+                if (_uiState.value.preferences.weatherSourceEnabled) {
+                    automaticRefreshEpochMs.remove("weather")
+                    refreshAutomaticIntegrations()
+                }
+            }
+        }
+    }
+
+    fun confirmManualObserverLocation() {
+        val wake = _uiState.value.wake
+        if (!LocationIntegrationRepository.isValidCoordinates(wake.latitudeDeg, wake.longitudeDeg)) {
+            _uiState.update { it.copy(toast = UiText.Resource(R.string.location_coordinates_invalid)) }
+            return
+        }
+        updateWakeConfigEntity { it.copy(observerLocationConfirmed = true) }
+        if (_uiState.value.preferences.weatherSourceEnabled) {
+            automaticRefreshEpochMs.remove("weather")
+            refreshAutomaticIntegrations()
         }
     }
 
@@ -1622,8 +1893,14 @@ class DaylightClockViewModel(
         val repo = weatherRepository ?: return
         val state = _uiState.value
         val prefs = state.preferences
-        val lat = state.integrations.location.latitude ?: state.homeCity.lat
-        val lon = state.integrations.location.longitude ?: state.homeCity.lon
+        // Weather forcing must use the same explicitly configured observer location as the
+        // bedroom geometry/CIE model. Manual or freshly requested location updates already
+        // persist into WakeUiState; do not silently substitute a different home-city point.
+        val observerConfig = cachedWakeConfig
+        val lat = observerConfig.latitudeDeg
+        val lon = observerConfig.longitudeDeg
+        val locationConfirmed = observerConfig.observerLocationConfirmed
+        val requestRevision = weatherRequestRevision.incrementAndGet()
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -1637,15 +1914,29 @@ class DaylightClockViewModel(
                 offlineMode = prefs.appOfflineMode,
                 latitude = lat,
                 longitude = lon,
-                nowEpochMs = wallClockProvider()
+                dataSaverMode = prefs.dataSaver,
+                observerLocationConfirmed = locationConfirmed
             )
-            _uiState.update { it.copy(integrations = it.integrations.copy(weather = result)) }
+            val latestPreferences = _uiState.value.preferences
+            val latestConfig = cachedWakeConfig
+            val requestStillCurrent = requestRevision == weatherRequestRevision.get() &&
+                latestPreferences.weatherSourceEnabled == prefs.weatherSourceEnabled &&
+                latestPreferences.appOfflineMode == prefs.appOfflineMode &&
+                latestPreferences.dataSaver == prefs.dataSaver &&
+                latestConfig.latitudeDeg == lat && latestConfig.longitudeDeg == lon &&
+                latestConfig.observerLocationConfirmed == locationConfirmed
+            if (requestStillCurrent) {
+                _uiState.update { it.copy(integrations = it.integrations.copy(weather = result)) }
+            }
         }
     }
 
     fun saveHomeAssistantToken(token: String) {
         val repo = homeAssistantRepository ?: return
         val saved = repo.saveToken(token)
+        homeAssistantRequestRevision.incrementAndGet()
+        homeAssistantConnectionJob?.cancel()
+        if (saved) automaticRefreshEpochMs.remove("home_assistant")
         val prefs = _uiState.value.preferences
         val prev = _uiState.value.integrations.homeAssistant
         val base = repo.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode)
@@ -1664,10 +1955,14 @@ class DaylightClockViewModel(
                 toastMessage = null
             )
         }
+        if (saved && prefs.homeAssistantOptIn && !prefs.appOfflineMode) testHomeAssistantConnection()
     }
 
     fun clearHomeAssistantToken() {
         val repo = homeAssistantRepository ?: return
+        homeAssistantRequestRevision.incrementAndGet()
+        homeAssistantConnectionJob?.cancel()
+        automaticRefreshEpochMs.remove("home_assistant")
         repo.clearToken()
         val prefs = _uiState.value.preferences
         val base = repo.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode)
@@ -1682,8 +1977,10 @@ class DaylightClockViewModel(
 
     fun testHomeAssistantConnection() {
         val repo = homeAssistantRepository ?: return
+        if (homeAssistantConnectionJob?.isActive == true) return
         val prefs = _uiState.value.preferences
-        viewModelScope.launch {
+        val revision = homeAssistantRequestRevision.incrementAndGet()
+        homeAssistantConnectionJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     integrations = it.integrations.copy(
@@ -1700,7 +1997,115 @@ class DaylightClockViewModel(
                 rawUrl = prefs.homeAssistantUrl,
                 nowEpochMs = wallClockProvider()
             )
-            _uiState.update { it.copy(integrations = it.integrations.copy(homeAssistant = status)) }
+            val latestPrefs = _uiState.value.preferences
+            val stillCurrent = revision == homeAssistantRequestRevision.get() &&
+                latestPrefs.homeAssistantOptIn == prefs.homeAssistantOptIn &&
+                latestPrefs.appOfflineMode == prefs.appOfflineMode &&
+                latestPrefs.homeAssistantUrl == prefs.homeAssistantUrl
+            if (stillCurrent) {
+                _uiState.update { it.copy(integrations = it.integrations.copy(homeAssistant = status)) }
+            }
+        }
+    }
+
+    fun healthConnectRequiredPermissions(): Set<String> =
+        healthConnectRepository?.requiredPermissions().orEmpty()
+
+    fun refreshHealthConnectStatus() {
+        val repo = healthConnectRepository ?: return
+        val availability = repo.availability()
+        _uiState.update { state ->
+            state.copy(integrations = state.integrations.copy(
+                healthConnect = state.integrations.healthConnect.copy(
+                    availability = availability,
+                    errorCode = null
+                )
+            ))
+        }
+        if (availability != com.example.data.integrations.HealthConnectAvailability.AVAILABLE) return
+        viewModelScope.launch {
+            val granted = repo.grantedPermissions()
+            _uiState.update { state ->
+                state.copy(integrations = state.integrations.copy(
+                    healthConnect = state.integrations.healthConnect.copy(
+                        grantedPermissions = granted,
+                        errorCode = null
+                    )
+                ))
+            }
+            val sleepPermission = androidx.health.connect.client.permission.HealthPermission
+                .getReadPermission(androidx.health.connect.client.records.SleepSessionRecord::class)
+            if (sleepPermission in granted) importHealthConnectSleep()
+        }
+    }
+
+    fun onHealthConnectPermissionResult(grantedPermissions: Set<String>) {
+        val repo = healthConnectRepository ?: return
+        automaticRefreshEpochMs.remove("health_connect")
+        viewModelScope.launch {
+            val currentGranted = repo.grantedPermissions()
+            _uiState.update { state ->
+                state.copy(integrations = state.integrations.copy(
+                    healthConnect = state.integrations.healthConnect.copy(
+                        grantedPermissions = currentGranted,
+                        errorCode = null
+                    )
+                ))
+            }
+            val sleepPermission = androidx.health.connect.client.permission.HealthPermission
+                .getReadPermission(androidx.health.connect.client.records.SleepSessionRecord::class)
+            if (sleepPermission in currentGranted && sleepPermission in grantedPermissions) {
+                importHealthConnectSleep()
+            }
+        }
+    }
+
+    fun importHealthConnectSleep() {
+        val repo = healthConnectRepository ?: return
+        if (healthConnectImportJob?.isActive == true) return
+        healthConnectImportJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(integrations = state.integrations.copy(
+                    healthConnect = state.integrations.healthConnect.copy(isLoading = true, errorCode = null)
+                ))
+            }
+            runCatching {
+                val end = java.time.Instant.ofEpochMilli(wallClockProvider())
+                val start = end.minus(java.time.Duration.ofDays(30))
+                repo.readSleepSessions(start, end).also { result ->
+                    repository?.replaceHealthConnectSessions(result.sessions)
+                }
+            }.onSuccess { result ->
+                val grantedNow = healthConnectRepository.grantedPermissions()
+                _uiState.update { state ->
+                    state.copy(
+                        integrations = state.integrations.copy(
+                            healthConnect = state.integrations.healthConnect.copy(
+                                sessions = result.sessions,
+                                isLoading = false,
+                                lastReadEpochMs = result.readAt.toEpochMilli(),
+                                grantedPermissions = grantedNow
+                            )
+                        )
+                    )
+                }
+            }.onFailure { error ->
+                val grantedNow = repo.grantedPermissions()
+                val code = when (error) {
+                    is SecurityException -> "permission_required"
+                    is java.io.IOException -> "io_error"
+                    else -> error.javaClass.simpleName
+                }
+                _uiState.update { state ->
+                    state.copy(integrations = state.integrations.copy(
+                        healthConnect = state.integrations.healthConnect.copy(
+                            isLoading = false,
+                            errorCode = code,
+                            grantedPermissions = grantedNow
+                        )
+                    ))
+                }
+            }
         }
     }
 
@@ -1716,6 +2121,37 @@ class DaylightClockViewModel(
             )
         }
         popDownMenu()
+    }
+
+    fun toggleHomeAssistantSleepSignal(
+        kind: com.example.data.integrations.HaSleepSignalKind,
+        entityId: String
+    ) {
+        val repo = homeAssistantRepository
+        _uiState.update { state ->
+            val current = state.integrations.homeAssistant.bindings.getAll(kind)
+            val updated = if (entityId in current) current - entityId else current + entityId
+            val nextBindings = state.integrations.homeAssistant.bindings.withSleepSignals(kind, updated)
+            repo?.saveBindings(nextBindings)
+            state.copy(
+                integrations = state.integrations.copy(
+                    homeAssistant = state.integrations.homeAssistant.copy(bindings = nextBindings)
+                )
+            )
+        }
+    }
+
+    fun clearHomeAssistantSleepSignal(kind: com.example.data.integrations.HaSleepSignalKind) {
+        val repo = homeAssistantRepository
+        _uiState.update { state ->
+            val nextBindings = state.integrations.homeAssistant.bindings.withSleepSignals(kind, emptySet())
+            repo?.saveBindings(nextBindings)
+            state.copy(
+                integrations = state.integrations.copy(
+                    homeAssistant = state.integrations.homeAssistant.copy(bindings = nextBindings)
+                )
+            )
+        }
     }
 
     fun triggerHomeAssistantEntity(role: com.example.data.integrations.HaEntityRole) {
@@ -1769,12 +2205,15 @@ class DaylightClockViewModel(
     }
 
     fun openNotification(id: Long) {
+        navigationRevision.incrementAndGet()
         _uiState.update { state ->
             val target = state.notifications.firstOrNull { it.id == id } ?: return@update state
             state.copy(
                 notifications = state.notifications.map { if (it.id == id) it.copy(unread = false) else it },
                 previousRoute = state.route,
-                route = target.targetRoute
+                route = target.targetRoute,
+                downMenuStack = emptyList(),
+                alarmDraft = null
             )
         }
         repository?.let { repo ->
@@ -1805,7 +2244,6 @@ class DaylightClockViewModel(
         private val repository: DaylightLocalRepository,
         private val scheduler: AlarmTimerScheduler,
         private val onStopRingAudio: () -> Unit,
-        private val initialSeedData: SyntheticRepositories.LocalizedSeedData? = null,
         private val defaultAlarmLabel: String = "Alarm",
         private val defaultTimerLabel: String = "Timer",
         private val timerCompletedFormat: (String) -> String = { "Completed at $it" },
@@ -1813,6 +2251,7 @@ class DaylightClockViewModel(
         private val locationRepository: com.example.data.integrations.LocationIntegrationRepository? = null,
         private val weatherRepository: com.example.data.integrations.WeatherIntegrationRepository? = null,
         private val homeAssistantRepository: com.example.data.integrations.HomeAssistantIntegrationRepository? = null,
+        private val healthConnectRepository: com.example.data.integrations.HealthConnectSleepRepository? = null,
         private val widgetStateStore: com.example.platform.widgets.WidgetStateStore? = null,
         private val onRefreshWidgets: () -> Unit = {}
     ) : ViewModelProvider.Factory {
@@ -1822,7 +2261,6 @@ class DaylightClockViewModel(
                 repository = repository,
                 scheduler = scheduler,
                 onStopRingAudio = onStopRingAudio,
-                initialSeedData = initialSeedData,
                 defaultAlarmLabel = defaultAlarmLabel,
                 defaultTimerLabel = defaultTimerLabel,
                 timerCompletedFormat = timerCompletedFormat,
@@ -1830,6 +2268,7 @@ class DaylightClockViewModel(
                 locationRepository = locationRepository,
                 weatherRepository = weatherRepository,
                 homeAssistantRepository = homeAssistantRepository,
+                healthConnectRepository = healthConnectRepository,
                 widgetStateStore = widgetStateStore,
                 onRefreshWidgets = onRefreshWidgets
             ) as T

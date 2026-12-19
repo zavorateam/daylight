@@ -25,6 +25,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +63,8 @@ fun WakeScoreChart(
     val span = (maxVal - minVal).coerceAtLeast(0.08)
     val yMin = (minVal - span * 0.08).coerceAtLeast(0.0)
     val yMax = (maxVal + span * 0.08).coerceAtMost(1.0)
+    val activeIndex = candidates.indexOfFirst { it.epochMs == activeCandidate.epochMs }.coerceIn(0, candidates.lastIndex)
+    val chartDescription = stringResource(R.string.wake_curve_title)
 
     Surface(
         shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
@@ -92,6 +101,20 @@ fun WakeScoreChart(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(148.dp)
+                    .semantics {
+                        contentDescription = chartDescription
+                        stateDescription = activeCandidate.localTimeText
+                        progressBarRangeInfo = ProgressBarRangeInfo(
+                            activeIndex.toFloat(),
+                            0f..candidates.lastIndex.toFloat(),
+                            (candidates.size - 2).coerceAtLeast(0)
+                        )
+                        setProgress { requested ->
+                            val index = requested.roundToInt().coerceIn(0, candidates.lastIndex)
+                            onSelectCandidate(candidates[index].epochMs)
+                            true
+                        }
+                    }
                     .pointerInput(candidates) {
                         detectTapGestures { offset ->
                             val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)

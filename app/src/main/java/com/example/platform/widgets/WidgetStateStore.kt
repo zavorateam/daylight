@@ -7,9 +7,9 @@ import com.example.domain.WidgetInstanceConfig
 import com.example.domain.WidgetSize
 
 data class WidgetSnapshot(
-    val homeCityName: String = "Moscow",
-    val homeZoneId: String = "Europe/Moscow",
-    val homeOffsetLabel: String = "UTC+3",
+    val homeCityName: String = "",
+    val homeZoneId: String = java.util.TimeZone.getDefault().id,
+    val homeOffsetLabel: String = "",
     val worldStyle: ClockStyle = ClockStyle.DIGITAL,
     val worldShowSecondary: Boolean = true,
     val nextAlarmTime: String? = null,
@@ -26,9 +26,9 @@ data class WidgetSnapshot(
     val stopwatchStartElapsedMs: Long = 0L,
     val stopwatchLapCount: Int = 0,
     val stopwatchShowSecondary: Boolean = true,
-    val wakeRecommendedTime: String = "08:30",
-    val wakeWindowLabel: String = "07:30–08:30",
-    val wakeStatusLabel: String = "provisional_not_personalized",
+    val wakeRecommendedTime: String = "",
+    val wakeWindowLabel: String = "",
+    val wakeStatusLabel: String = "",
     val wakeShowSecondary: Boolean = true,
     val updatedAtEpochMs: Long = 0L
 )
@@ -125,9 +125,10 @@ class WidgetStateStore(context: Context) {
         val style = runCatching { ClockStyle.valueOf(rawStyle ?: ClockStyle.DIGITAL.name) }
             .getOrDefault(ClockStyle.DIGITAL)
         return WidgetSnapshot(
-            homeCityName = prefs.getString(KEY_WORLD_CITY, "Moscow") ?: "Moscow",
-            homeZoneId = prefs.getString(KEY_WORLD_ZONE, "Europe/Moscow") ?: "Europe/Moscow",
-            homeOffsetLabel = prefs.getString(KEY_WORLD_OFFSET, "UTC+3") ?: "UTC+3",
+            homeCityName = prefs.getString(KEY_WORLD_CITY, "") ?: "",
+            homeZoneId = prefs.getString(KEY_WORLD_ZONE, java.util.TimeZone.getDefault().id)
+                ?: java.util.TimeZone.getDefault().id,
+            homeOffsetLabel = prefs.getString(KEY_WORLD_OFFSET, "") ?: "",
             worldStyle = style,
             worldShowSecondary = prefs.getBoolean(KEY_WORLD_SECONDARY, true),
             nextAlarmTime = prefs.getString(KEY_ALARM_TIME, null),
@@ -144,10 +145,9 @@ class WidgetStateStore(context: Context) {
             stopwatchStartElapsedMs = prefs.getLong(KEY_SW_START, 0L),
             stopwatchLapCount = prefs.getInt(KEY_SW_LAPS, 0),
             stopwatchShowSecondary = prefs.getBoolean(KEY_SW_SECONDARY, true),
-            wakeRecommendedTime = prefs.getString(KEY_WAKE_TIME, "08:30") ?: "08:30",
-            wakeWindowLabel = prefs.getString(KEY_WAKE_WINDOW, "07:30–08:30") ?: "07:30–08:30",
-            wakeStatusLabel = prefs.getString(KEY_WAKE_STATUS, "provisional_not_personalized")
-                ?: "provisional_not_personalized",
+            wakeRecommendedTime = prefs.getString(KEY_WAKE_TIME, "") ?: "",
+            wakeWindowLabel = prefs.getString(KEY_WAKE_WINDOW, "") ?: "",
+            wakeStatusLabel = prefs.getString(KEY_WAKE_STATUS, "") ?: "",
             wakeShowSecondary = prefs.getBoolean(KEY_WAKE_SECONDARY, true),
             updatedAtEpochMs = prefs.getLong(KEY_UPDATED_AT, 0L)
         )

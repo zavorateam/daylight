@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.os.Build
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,7 +52,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.SyntheticRepositories
+import com.example.data.AppReferenceData
+import com.example.data.integrations.IntegrationState
 import com.example.platform.AppLocaleManager
 import com.example.design.ActionButton
 import com.example.design.ActionVariant
@@ -69,7 +71,9 @@ import com.example.design.SettingRow
 import com.example.design.SheetOptionRow
 import com.example.design.StatusBadge
 import com.example.design.SwitchControl
-import com.example.data.integrations.HaEntityRole
+import com.example.data.integrations.HaSleepSignalKind
+import com.example.data.integrations.HealthConnectIntegrationStatus
+import com.example.data.integrations.HealthConnectAvailability
 import com.example.domain.AnalogDial
 import com.example.domain.AppPreferences
 import com.example.domain.ClockFormat
@@ -117,11 +121,13 @@ fun SettingsScreen(
     onRefreshLocation: () -> Unit = {},
     onSetManualLocation: (Double, Double) -> Unit = { _, _ -> },
     onRefreshWeather: () -> Unit = {},
+    healthConnect: HealthConnectIntegrationStatus = HealthConnectIntegrationStatus(),
+    onConnectHealthConnect: () -> Unit = {},
+    onRefreshHealthConnect: () -> Unit = {},
     onSaveHomeAssistantToken: (String) -> Unit = {},
     onClearHomeAssistantToken: () -> Unit = {},
     onTestHomeAssistant: () -> Unit = {},
-    onOpenHaEntityPicker: (HaEntityRole) -> Unit = {},
-    onTriggerHaEntity: (HaEntityRole) -> Unit = {},
+    onOpenHaSleepSignalPicker: (HaSleepSignalKind) -> Unit = {},
     onSelectSection: (SettingsSection) -> Unit,
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onToggleTabVisibility: (PrimaryTab) -> Unit,
@@ -131,7 +137,6 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
-
     val useSplit = windowClass >= WindowWidthClass.MEDIUM
 
     Box(
@@ -169,11 +174,13 @@ fun SettingsScreen(
                     onRefreshLocation = onRefreshLocation,
                     onSetManualLocation = onSetManualLocation,
                     onRefreshWeather = onRefreshWeather,
+                    healthConnect = healthConnect,
+                    onConnectHealthConnect = onConnectHealthConnect,
+                    onRefreshHealthConnect = onRefreshHealthConnect,
                     onSaveHomeAssistantToken = onSaveHomeAssistantToken,
                     onClearHomeAssistantToken = onClearHomeAssistantToken,
                     onTestHomeAssistant = onTestHomeAssistant,
-                    onOpenHaEntityPicker = onOpenHaEntityPicker,
-                    onTriggerHaEntity = onTriggerHaEntity,
+                    onOpenHaSleepSignalPicker = onOpenHaSleepSignalPicker,
                     onUpdatePreferences = onUpdatePreferences,
                     onToggleTabVisibility = onToggleTabVisibility,
                     onExportData = onExportData,
@@ -207,11 +214,13 @@ fun SettingsScreen(
                     onRefreshLocation = onRefreshLocation,
                     onSetManualLocation = onSetManualLocation,
                     onRefreshWeather = onRefreshWeather,
+                    healthConnect = healthConnect,
+                    onConnectHealthConnect = onConnectHealthConnect,
+                    onRefreshHealthConnect = onRefreshHealthConnect,
                     onSaveHomeAssistantToken = onSaveHomeAssistantToken,
                     onClearHomeAssistantToken = onClearHomeAssistantToken,
                     onTestHomeAssistant = onTestHomeAssistant,
-                    onOpenHaEntityPicker = onOpenHaEntityPicker,
-                    onTriggerHaEntity = onTriggerHaEntity,
+                    onOpenHaSleepSignalPicker = onOpenHaSleepSignalPicker,
                     onUpdatePreferences = onUpdatePreferences,
                     onToggleTabVisibility = onToggleTabVisibility,
                     onExportData = onExportData,
@@ -301,17 +310,20 @@ fun SettingsDetail(
     onRefreshLocation: () -> Unit = {},
     onSetManualLocation: (Double, Double) -> Unit = { _, _ -> },
     onRefreshWeather: () -> Unit = {},
+    healthConnect: HealthConnectIntegrationStatus = HealthConnectIntegrationStatus(),
+    onConnectHealthConnect: () -> Unit = {},
+    onRefreshHealthConnect: () -> Unit = {},
     onSaveHomeAssistantToken: (String) -> Unit = {},
     onClearHomeAssistantToken: () -> Unit = {},
     onTestHomeAssistant: () -> Unit = {},
-    onOpenHaEntityPicker: (HaEntityRole) -> Unit = {},
-    onTriggerHaEntity: (HaEntityRole) -> Unit = {},
+    onOpenHaSleepSignalPicker: (HaSleepSignalKind) -> Unit = {},
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onToggleTabVisibility: (PrimaryTab) -> Unit,
     onExportData: () -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val uriHandler = LocalUriHandler.current
     val c = DaylightTheme.colors
     Surface(
         shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
@@ -560,14 +572,14 @@ fun SettingsDetail(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     SettingRow(title = stringResource(R.string.setting_alarm_default_sound)) {
-                        StatusBadge(text = preferences.defaultAlarmSound, tone = BadgeTone.ACCENT)
+                        StatusBadge(text = stringResource(R.string.alarm_sound_system_default), tone = BadgeTone.ACCENT)
                     }
                     SettingRow(
                         title = stringResource(R.string.setting_alarm_default_snooze),
                         stacked = true
                     ) {
                         SegmentedControl(
-                            options = SyntheticRepositories.snoozeOptions.map { it to "$it" },
+                            options = AppReferenceData.snoozeOptions.map { it to "$it" },
                             selected = preferences.defaultSnoozeMinutes,
                             onSelect = { m -> onUpdatePreferences { it.copy(defaultSnoozeMinutes = m) } }
                         )
@@ -577,7 +589,7 @@ fun SettingsDetail(
                         stacked = true
                     ) {
                         SegmentedControl(
-                            options = SyntheticRepositories.autoStopOptions.map { it to "$it" },
+                            options = AppReferenceData.autoStopOptions.map { it to "$it" },
                             selected = preferences.defaultAutoStopMinutes,
                             onSelect = { m -> onUpdatePreferences { it.copy(defaultAutoStopMinutes = m) } }
                         )
@@ -629,7 +641,7 @@ fun SettingsDetail(
                         title = stringResource(R.string.setting_timer_sound),
                         showDivider = false
                     ) {
-                        StatusBadge(text = preferences.timerSoundName, tone = BadgeTone.NEUTRAL)
+                        StatusBadge(text = stringResource(R.string.alarm_sound_system_default), tone = BadgeTone.NEUTRAL)
                     }
                 }
 
@@ -668,6 +680,65 @@ fun SettingsDetail(
                                 .padding(bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Text(
+                                text = stringResource(R.string.integration_weather_solar_attribution),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DaylightTheme.colors.muted
+                            )
+                            val weather = integrations.weather
+                            if (weather.radiationSamples.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.integration_weather_solar_coverage,
+                                        weather.diffuseCoverageCount,
+                                        weather.radiationSamples.size
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaylightTheme.colors.muted
+                                )
+                            }
+                            val requestedLat = weather.requestedLatitude
+                            val requestedLon = weather.requestedLongitude
+                            if (requestedLat != null && requestedLon != null) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.integration_weather_requested_point,
+                                        requestedLat,
+                                        requestedLon
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaylightTheme.colors.muted
+                                )
+                            }
+                            val gridLat = weather.radiationGridLatitude
+                            val gridLon = weather.radiationGridLongitude
+                            if (gridLat != null && gridLon != null) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.integration_weather_model_grid,
+                                        gridLat,
+                                        gridLon
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaylightTheme.colors.muted
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.integration_weather_data_license),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DaylightTheme.colors.secondary,
+                                modifier = Modifier.clickable {
+                                    runCatching { uriHandler.openUri("https://open-meteo.com/en/license") }
+                                }
+                            )
+                            Text(
+                                text = stringResource(R.string.integration_weather_api_terms),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DaylightTheme.colors.secondary,
+                                modifier = Modifier.clickable {
+                                    runCatching { uriHandler.openUri("https://open-meteo.com/en/terms") }
+                                }
+                            )
                             ActionButton(
                                 text = stringResource(R.string.integration_sync_now),
                                 variant = ActionVariant.SECONDARY,
@@ -703,6 +774,11 @@ fun SettingsDetail(
                         )
                     }
                     if (preferences.locationOptIn) {
+                        val manualLat = manualLatInput.value.replace(',', '.').toDoubleOrNull()
+                        val manualLon = manualLonInput.value.replace(',', '.').toDoubleOrNull()
+                        val hasManualCoordinateInput = manualLatInput.value.isNotBlank() || manualLonInput.value.isNotBlank()
+                        val manualCoordinatesValid = manualLat != null && manualLon != null &&
+                            com.example.data.integrations.LocationIntegrationRepository.isValidCoordinates(manualLat, manualLon)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -739,18 +815,27 @@ fun SettingsDetail(
                                     modifier = Modifier.weight(1f)
                                 )
                                 ActionButton(
-                                    text = stringResource(R.string.integration_apply_coords),
+                                    text = stringResource(
+                                        if (hasManualCoordinateInput) R.string.integration_apply_coords
+                                        else R.string.integration_refresh_location
+                                    ),
                                     variant = ActionVariant.SECONDARY,
                                     onClick = {
-                                        val pLat = manualLatInput.value.replace(',', '.').toDoubleOrNull()
-                                        val pLon = manualLonInput.value.replace(',', '.').toDoubleOrNull()
-                                        if (pLat != null && pLon != null) {
-                                            onSetManualLocation(pLat, pLon)
-                                        } else {
+                                        if (hasManualCoordinateInput && manualCoordinatesValid) {
+                                            onSetManualLocation(manualLat!!, manualLon!!)
+                                        } else if (!hasManualCoordinateInput) {
                                             onRefreshLocation()
                                         }
                                     },
+                                    enabled = !hasManualCoordinateInput || manualCoordinatesValid,
                                     modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (hasManualCoordinateInput && !manualCoordinatesValid) {
+                                Text(
+                                    text = stringResource(R.string.location_coordinates_invalid),
+                                    color = DaylightTheme.colors.danger,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
@@ -800,6 +885,87 @@ fun SettingsDetail(
                         }
                         SectionDivider()
                     }
+
+                    val healthConnectSubtitle = when {
+                        healthConnect.availability == HealthConnectAvailability.NOT_SUPPORTED ->
+                            stringResource(R.string.health_connect_not_available)
+                        healthConnect.availability == HealthConnectAvailability.INSTALL_OR_UPDATE_REQUIRED ->
+                            stringResource(R.string.health_connect_provider_update_required)
+                        !healthConnect.canReadSleep -> stringResource(R.string.health_connect_permission_required)
+                        healthConnect.isLoading -> stringResource(R.string.health_connect_loading)
+                        healthConnect.lastReadEpochMs != null -> stringResource(
+                            R.string.health_connect_imported,
+                            healthConnect.sessions.size
+                        )
+                        else -> stringResource(R.string.health_connect_permission_granted)
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.health_connect_title),
+                        subtitle = healthConnectSubtitle,
+                        showDivider = false
+                    ) { }
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.health_connect_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DaylightTheme.colors.muted
+                        )
+                        ActionButton(
+                            text = when {
+                                healthConnect.availability != HealthConnectAvailability.AVAILABLE ->
+                                    stringResource(R.string.health_connect_not_available)
+                                healthConnect.isLoading -> stringResource(R.string.health_connect_loading)
+                                healthConnect.canReadAllRequestedData -> stringResource(R.string.health_connect_refresh)
+                                else -> stringResource(R.string.health_connect_request_permissions)
+                            },
+                            variant = ActionVariant.SECONDARY,
+                            onClick = if (healthConnect.canReadAllRequestedData) onRefreshHealthConnect else onConnectHealthConnect,
+                            enabled = healthConnect.availability == HealthConnectAvailability.AVAILABLE && !healthConnect.isLoading,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "health_connect_action"
+                        )
+                        Text(
+                            text = stringResource(R.string.health_connect_read_only_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DaylightTheme.colors.muted
+                        )
+                        if (healthConnect.sessions.isNotEmpty()) {
+                            val stages = healthConnect.sessions.sumOf { it.stages.size }
+                            val heartRate = healthConnect.sessions.sumOf { it.heartRate.size }
+                            val spo2 = healthConnect.sessions.sumOf { it.oxygenSaturation.size }
+                            val respiration = healthConnect.sessions.sumOf { it.respiratoryRate.size }
+                            Text(
+                                text = stringResource(
+                                    R.string.health_connect_data_summary,
+                                    healthConnect.sessions.size,
+                                    stages,
+                                    heartRate,
+                                    spo2,
+                                    respiration
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DaylightTheme.colors.text,
+                                modifier = Modifier.testTag("health_connect_data_summary")
+                            )
+                        } else if (healthConnect.lastReadEpochMs != null) {
+                            Text(
+                                text = stringResource(R.string.health_connect_no_data),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DaylightTheme.colors.muted
+                            )
+                        }
+                        healthConnect.errorCode?.let {
+                            Text(
+                                text = stringResource(R.string.health_connect_read_error),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DaylightTheme.colors.warning
+                            )
+                        }
+                    }
+                    SectionDivider()
 
                     // Home Assistant (Keystore-encrypted token)
                     val haStatus = integrationStatusLabel(
@@ -867,6 +1033,7 @@ fun SettingsDetail(
                                             tokenEdited.value = false
                                         }
                                     },
+                                    enabled = tokenEdited.value,
                                     modifier = Modifier.weight(1f),
                                     testTag = "ha_save_token_button"
                                 )
@@ -874,6 +1041,7 @@ fun SettingsDetail(
                                     text = stringResource(R.string.integration_test_connection),
                                     variant = ActionVariant.SECONDARY,
                                     onClick = onTestHomeAssistant,
+                                    enabled = integrations.homeAssistant.state != IntegrationState.CONNECTING,
                                     modifier = Modifier.weight(1f),
                                     testTag = "ha_test_button"
                                 )
@@ -892,44 +1060,37 @@ fun SettingsDetail(
                             }
 
                             val haStatusObj = integrations.homeAssistant
-                            val roleItems = listOf(
-                                HaEntityRole.LIGHT_SENSOR to R.string.ha_role_light_sensor,
-                                HaEntityRole.SLEEP_SENSOR to R.string.ha_role_sleep_sensor,
-                                HaEntityRole.WAKE_LIGHT to R.string.ha_role_wake_light,
-                                HaEntityRole.ROUTINE_SWITCH to R.string.ha_role_routine_switch
+                            val signalItems = listOf(
+                                HaSleepSignalKind.CONFIDENCE to R.string.ha_signal_confidence,
+                                HaSleepSignalKind.DURATION to R.string.ha_signal_duration,
+                                HaSleepSignalKind.SEGMENT to R.string.ha_signal_segment,
+                                HaSleepSignalKind.SLEEP_STATE_OCCUPANCY to R.string.ha_signal_state,
+                                HaSleepSignalKind.STAGE to R.string.ha_signal_stage,
+                                HaSleepSignalKind.ONSET to R.string.ha_signal_onset,
+                                HaSleepSignalKind.WAKE_TIME to R.string.ha_signal_wake,
+                                HaSleepSignalKind.HEART_RATE to R.string.ha_signal_heart_rate,
+                                HaSleepSignalKind.SPO2 to R.string.ha_signal_spo2,
+                                HaSleepSignalKind.RESPIRATORY_RATE to R.string.ha_signal_respiratory_rate
                             )
                             Text(
-                                text = stringResource(R.string.ha_bindings_title),
+                                text = stringResource(R.string.ha_sleep_signals_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DaylightTheme.colors.text,
                                 modifier = Modifier.padding(top = 6.dp)
                             )
-                            roleItems.forEach { (role, titleRes) ->
-                                val boundId = haStatusObj.bindings.get(role)
-                                val boundSummary = haStatusObj.boundEntity(role)
-                                val subText = when {
-                                    boundSummary != null -> "${boundSummary.friendlyName} · ${boundSummary.formattedState}"
-                                    boundId != null -> boundId
-                                    else -> stringResource(R.string.ha_not_selected)
+                            signalItems.forEach { (kind, titleRes) ->
+                                val selectedIds = haStatusObj.bindings.getAll(kind)
+                                val summaries = selectedIds.map { id ->
+                                    haStatusObj.entities.firstOrNull { it.entityId == id }
+                                        ?.let { "${it.friendlyName} · ${it.formattedState}" } ?: id
                                 }
-                                val isControllable = boundId != null &&
-                                    (role == HaEntityRole.WAKE_LIGHT || role == HaEntityRole.ROUTINE_SWITCH)
                                 SheetOptionRow(
                                     title = stringResource(titleRes),
-                                    subtitle = subText,
-                                    selected = boundId != null,
-                                    onClick = { onOpenHaEntityPicker(role) },
-                                    testTag = "ha_bind_row_${role.name.lowercase()}",
-                                    trailing = {
-                                        if (isControllable) {
-                                            ActionButton(
-                                                text = stringResource(R.string.ha_trigger_test),
-                                                variant = ActionVariant.GHOST,
-                                                onClick = { onTriggerHaEntity(role) },
-                                                testTag = "ha_trigger_${role.name.lowercase()}"
-                                            )
-                                        }
-                                    }
+                                    subtitle = summaries.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                                        ?: stringResource(R.string.ha_not_selected),
+                                    selected = selectedIds.isNotEmpty(),
+                                    onClick = { onOpenHaSleepSignalPicker(kind) },
+                                    testTag = "ha_sleep_signal_${kind.name.lowercase()}"
                                 )
                             }
                         }
@@ -1166,6 +1327,10 @@ private fun integrationStatusLabel(
         stringResource(R.string.integration_status_permission)
     com.example.data.integrations.IntegrationState.OFFLINE_BLOCKED ->
         stringResource(R.string.integration_status_offline)
+    com.example.data.integrations.IntegrationState.DATA_SAVER_BLOCKED ->
+        stringResource(R.string.integration_status_data_saver)
+    com.example.data.integrations.IntegrationState.LOCATION_REQUIRED ->
+        stringResource(R.string.integration_status_location_required)
     com.example.data.integrations.IntegrationState.CONNECTING ->
         stringResource(R.string.integration_status_connecting)
     com.example.data.integrations.IntegrationState.CONNECTED ->

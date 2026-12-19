@@ -6,9 +6,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.Ringtone
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -30,42 +33,90 @@ import kotlinx.coroutines.launch
  */
 object AlarmRingPlayer {
     @Volatile
-    private var activeRingtone: Ringtone? = null
+    private var activePlayer: MediaPlayer? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var fadeRunnable: Runnable? = null
 
-    fun start(context: Context, vibrate: Boolean) {
-        stop(context)
-        runCatching {
+    fun start(context: Context, vibrate: Boolean, volumePercent: Int, fadeIn: Boolean) {
+        mainHandler.post {
+            stopOnMain(context)
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            val ringtone = RingtoneManager.getRingtone(context.applicationContext, uri)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ringtone?.isLooping = true
+            if (uri == null) {
+                if (vibrate) startVibration(context)
+                return@post
             }
-            ringtone?.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            ringtone?.play()
-            activeRingtone = ringtone
-        }
-        if (vibrate) {
-            runCatching {
-                val pattern = longArrayOf(0, 500, 350, 500)
-                val vibrator = resolveVibrator(context)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator?.vibrate(pattern, 0)
+            val player = MediaPlayer()
+            val targetVolume = volumePercent.coerceIn(0, 100) / 100f
+            try {
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                player.setDataSource(context.applicationContext, uri)
+                player.isLooping = true
+                player.setVolume(if (fadeIn) 0f else targetVolume, if (fadeIn) 0f else targetVolume)
+                player.setOnPreparedListener { prepared ->
+                    if (activePlayer !== player) return@setOnPreparedListener
+                    prepared.start()
+                    if (fadeIn && targetVolume > 0f) {
+                        val startedAt = SystemClock.elapsedRealtime()
+                        val ramp = object : Runnable {
+                            override fun run() {
+                                if (activePlayer !== player) return
+                                val progress = ((SystemClock.elapsedRealtime() - startedAt).toFloat() /
+                                    FADE_IN_DURATION_MS).coerceIn(0f, 1f)
+                                runCatching { player.setVolume(targetVolume * progress, targetVolume * progress) }
+                                if (progress < 1f) mainHandler.postDelayed(this, FADE_STEP_MS)
+                            }
+                        }
+                        fadeRunnable = ramp
+                        mainHandler.post(ramp)
+                    }
                 }
+                player.setOnErrorListener { failed, _, _ ->
+                    if (activePlayer === failed) activePlayer = null
+                    runCatching { failed.release() }
+                    true
+                }
+                activePlayer = player
+                player.prepareAsync()
+            } catch (_: Throwable) {
+                if (activePlayer === player) activePlayer = null
+                runCatching { player.release() }
             }
+            if (vibrate) startVibration(context) else runCatching { resolveVibrator(context)?.cancel() }
         }
     }
 
     fun stop(context: Context) {
-        runCatching { activeRingtone?.stop() }
-        activeRingtone = null
+        mainHandler.post { stopOnMain(context) }
+    }
+
+    private fun stopOnMain(context: Context) {
+        fadeRunnable?.let(mainHandler::removeCallbacks)
+        fadeRunnable = null
+        activePlayer?.let { player ->
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.release() }
+        }
+        activePlayer = null
         runCatching { resolveVibrator(context)?.cancel() }
+    }
+
+    private fun startVibration(context: Context) {
+        runCatching {
+            val pattern = longArrayOf(0, 500, 350, 500)
+            val vibrator = resolveVibrator(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(pattern, 0)
+            }
+        }
     }
 
     private fun resolveVibrator(context: Context): Vibrator? {
@@ -76,6 +127,9 @@ object AlarmRingPlayer {
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
     }
+
+    private const val FADE_IN_DURATION_MS = 20_000L
+    private const val FADE_STEP_MS = 200L
 }
 
 class AlarmReceiver : BroadcastReceiver() {
@@ -126,12 +180,17 @@ class AlarmReceiver : BroadcastReceiver() {
                             createdAtEpochMs = now
                         )
 
-                        AlarmRingPlayer.start(appContext, alarm.vibration)
+                        AlarmRingPlayer.start(appContext, alarm.vibration, alarm.volume, alarm.fadeIn)
+                        scheduler.scheduleAlarmAutoStop(
+                            alarm.id,
+                            now + alarm.autoStopMinutes.coerceIn(1, 120) * 60_000L
+                        )
                         postAlarmNotification(locContext, notifManager, alarmId, label, alarm.snoozeMinutes)
                     }
 
                     ACTION_SNOOZE_ALARM -> {
                         AlarmRingPlayer.stop(appContext)
+                        scheduler.cancelAlarmAutoStop(alarmId)
                         notifManager?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID + alarmId.toInt())
                         val alarm = repo.getAlarm(alarmId) ?: return@launch
                         val trigger = AlarmScheduleCalculator.computeSnoozeTrigger(now, alarm.snoozeMinutes)
@@ -151,6 +210,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
                     ACTION_DISMISS_ALARM -> {
                         AlarmRingPlayer.stop(appContext)
+                        scheduler.cancelAlarmAutoStop(alarmId)
                         notifManager?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID + alarmId.toInt())
                     }
                 }

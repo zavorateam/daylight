@@ -8,7 +8,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.example.data.SyntheticRepositories
 import com.example.data.integrations.CalendarIntegrationRepository
 import com.example.data.integrations.HomeAssistantIntegrationRepository
 import com.example.data.integrations.LocationIntegrationRepository
@@ -55,7 +54,6 @@ class MainActivity : ComponentActivity() {
                     nm?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID + ringingId.toInt())
                 }
             },
-            initialSeedData = SyntheticRepositories.localizedSeedData(locCtx),
             defaultAlarmLabel = locCtx.getString(R.string.alarm_default_label),
             defaultTimerLabel = locCtx.getString(R.string.timer_default_name),
             timerCompletedFormat = { t -> locCtx.getString(R.string.timer_completed_at, t) },
@@ -63,6 +61,9 @@ class MainActivity : ComponentActivity() {
             locationRepository = LocationIntegrationRepository(applicationContext),
             weatherRepository = WeatherIntegrationRepository(),
             homeAssistantRepository = HomeAssistantIntegrationRepository(credStore, haBindingsStore),
+            healthConnectRepository = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                com.example.data.integrations.HealthConnectSleepRepository(applicationContext)
+            } else null,
             widgetStateStore = widgetStore,
             onRefreshWidgets = { WidgetUpdateCoordinator.refreshAll(applicationContext) }
         )
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshLocale(locCtx, AppLocaleManager.resolveActiveLocale(applicationContext))
         viewModel.updateDeliveryStatus(PlatformCapabilities.inspect(this))
         viewModel.syncWidgetsSnapshot()
+        viewModel.refreshAutomaticIntegrations()
     }
 
     override fun onNewIntent(intent: Intent) {

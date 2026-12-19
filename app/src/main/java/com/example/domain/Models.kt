@@ -2,6 +2,8 @@ package com.example.domain
 
 import androidx.compose.runtime.Immutable
 
+const val SYSTEM_DEFAULT_ALARM_SOUND = "system_default"
+
 enum class AppRoute {
     WORLD,
     ALARMS,
@@ -93,7 +95,7 @@ data class AlarmDraft(
     val label: String = "Alarm",
     val repeatDays: Set<Int> = setOf(1, 2, 3, 4, 5),
     val enabled: Boolean = true,
-    val soundName: String = "Aurora",
+    val soundName: String = SYSTEM_DEFAULT_ALARM_SOUND,
     val volume: Int = 72,
     val fadeIn: Boolean = true,
     val vibration: Boolean = true,
@@ -110,8 +112,12 @@ data class CityItem(
     val zoneId: String,
     val lat: Double,
     val lon: Double,
-    val isFavorite: Boolean = false
-)
+    val isFavorite: Boolean = false,
+    val hasVerifiedCoordinates: Boolean = true
+) {
+    val displayName: String
+        get() = if (hasVerifiedCoordinates) city else zoneId
+}
 
 @Immutable
 data class TimerItem(
@@ -173,7 +179,7 @@ enum class WakeStatusKey {
 
 @Immutable
 data class WakeUiState(
-    val targetTime: String = "08:30",
+    val targetTime: String = "--:--",
     val windowStart: String = "07:30",
     val windowEnd: String = "08:30",
     val hasPhaseAnchor: Boolean = false,
@@ -182,6 +188,7 @@ data class WakeUiState(
     val psgConnected: Boolean = false,
     val bedMinutesOfDay: Int = 23 * 60,
     val lastActivityOffsetMin: Int = 8,
+    val useLastActivityObservation: Boolean = false,
     val windowStartMinutesOfDay: Int = 7 * 60 + 30,
     val windowEndMinutesOfDay: Int = 8 * 60 + 30,
     val minSleepHours: Double = 8.0,
@@ -193,10 +200,11 @@ data class WakeUiState(
     val simulationSamples: Int = 3000,
     val allowPopulationPriorAlignment: Boolean = false,
     val useModelledRoomLight: Boolean = false,
-    val timezone: String = "Europe/Moscow",
-    val addressLabel: String = com.example.domain.wake.DaylightLocationConfig.DEFAULT_ADDRESS,
-    val latitudeDeg: Double = 55.7558,
-    val longitudeDeg: Double = 37.6173,
+    val timezone: String = java.util.TimeZone.getDefault().id,
+    val addressLabel: String = "",
+    val observerLocationConfirmed: Boolean = false,
+    val latitudeDeg: Double = 55.684391,
+    val longitudeDeg: Double = 37.678478,
     val floorIndex: Int = 7,
     val roomWidthM: Double = 4.5,
     val roomDepthM: Double = 8.2,
@@ -207,6 +215,24 @@ data class WakeUiState(
     val windowSillHeightM: Double = 0.9,
     val windowTransmittance: Double = 0.65,
     val bedDistanceFromWindowM: Double = 7.0,
+    val observerGroundElevationM: Double = 0.0,
+    val floorToFloorM: Double = 2.65,
+    val windowHeightAboveGroundM: Double = 17.5,
+    val windowOffsetEastM: Double = 0.0,
+    val windowOffsetNorthM: Double = 0.0,
+    val reflectanceWalls: Double = 0.6,
+    val reflectanceFloor: Double = 0.25,
+    val reflectanceCeiling: Double = 0.8,
+    val reflectanceWindowWall: Double = 0.6,
+    val windowOpenAreaFraction: Double = 1.0,
+    val bedLateralOffsetM: Double = 0.0,
+    val bedRotationDeg: Double = 0.0,
+    val headOffsetFromCenterM: Double = 0.65,
+    val headEndSign: Double = 1.0,
+    val eyeHeightAboveFloorM: Double = 0.75,
+    val eyePlaneAzimuthDeg: Double? = null,
+    val eyePlaneElevationDeg: Double = 90.0,
+    val cieSkyType: Int = 16,
     val isComputing: Boolean = false,
     val errorMessage: String? = null,
     val errorUiText: UiText? = null,
@@ -285,13 +311,13 @@ data class AppPreferences(
     val homeAssistantOptIn: Boolean = false,
     val homeAssistantUrl: String = "",
     val locationOptIn: Boolean = false,
-    val defaultAlarmSound: String = "Aurora",
+    val defaultAlarmSound: String = SYSTEM_DEFAULT_ALARM_SOUND,
     val defaultSnoozeMinutes: Int = 8,
     val defaultAutoStopMinutes: Int = 15,
     val defaultAlarmFade: Boolean = true,
     val defaultAlarmVibration: Boolean = true,
     val timerKeepScreenOn: Boolean = true,
-    val timerSoundName: String = "Soft rise",
+    val timerSoundName: String = SYSTEM_DEFAULT_ALARM_SOUND,
     val showAlarmLabel: Boolean = true,
     val showAlarmRepeatDays: Boolean = true
 )
@@ -348,6 +374,10 @@ sealed interface DownMenuRoute {
     }
 
     data class HaEntityPicker(val role: com.example.data.integrations.HaEntityRole) : DownMenuRoute {
+        override val detent: DownMenuDetent = DownMenuDetent.EXPANDED
+    }
+
+    data class HaSleepSignalPicker(val kind: com.example.data.integrations.HaSleepSignalKind) : DownMenuRoute {
         override val detent: DownMenuDetent = DownMenuDetent.EXPANDED
     }
 }

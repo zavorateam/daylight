@@ -118,34 +118,6 @@ fun StatusBadge(
     }
 }
 
-@Composable
-fun MockTag(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    val c = DaylightTheme.colors
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(c.warning)
-        )
-        Text(
-            text = text,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = c.warning,
-            maxLines = 1
-        )
-    }
-}
-
 enum class ActionVariant { PRIMARY, SECONDARY, GHOST, DANGER }
 
 @Composable

@@ -66,7 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.SyntheticRepositories
+import com.example.data.AppReferenceData
 import com.example.design.BadgeTone
 import com.example.design.DaylightTextField
 import com.example.design.DaylightTheme
@@ -110,7 +110,7 @@ fun TimersScreen(
             modifier = Modifier.widthIn(max = 1400.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SyntheticRepositories.timerPresetsSeconds.forEach { sec ->
+            AppReferenceData.timerPresetsSeconds.forEach { sec ->
                 Surface(
                     onClick = { onAddPreset(sec) },
                     shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),

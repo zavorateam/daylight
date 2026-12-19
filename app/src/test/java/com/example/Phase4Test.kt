@@ -98,6 +98,28 @@ class Phase4Test {
     }
 
     @Test
+    fun invalidManualLocationNeverFallsBackToDeviceLocation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = LocationIntegrationRepository(context)
+
+        val invalid = repo.loadLocation(optIn = true, manualLat = 91.0, manualLon = 12.0)
+        assertEquals(IntegrationState.ERROR, invalid.state)
+        assertEquals("invalid_manual_coordinates", invalid.errorDetail)
+        assertNull(invalid.latitude)
+        assertNull(invalid.longitude)
+
+        val partial = repo.loadLocation(optIn = true, manualLat = 51.5, manualLon = null)
+        assertEquals(IntegrationState.ERROR, partial.state)
+        assertEquals("invalid_manual_coordinates", partial.errorDetail)
+
+        val manual = repo.loadLocation(optIn = true, manualLat = 51.5, manualLon = -0.12)
+        assertEquals(IntegrationState.CONNECTED, manual.state)
+        assertEquals(51.5, manual.latitude!!, 0.000001)
+        assertEquals(-0.12, manual.longitude!!, 0.000001)
+        assertTrue(manual.isManualOverride)
+    }
+
+    @Test
     fun weatherParsesOpenMeteoAndRespectsGating() = runBlocking {
         val repo = WeatherIntegrationRepository()
 
@@ -110,23 +132,109 @@ class Phase4Test {
             repo.fetchCurrentWeather(enabled = true, offlineMode = true, latitude = 55.75, longitude = 37.61).state
         )
         assertEquals(
+            IntegrationState.DATA_SAVER_BLOCKED,
+            repo.fetchCurrentWeather(
+                enabled = true,
+                offlineMode = false,
+                latitude = 55.75,
+                longitude = 37.61,
+                dataSaverMode = true
+            ).state
+        )
+        assertEquals(
+            IntegrationState.LOCATION_REQUIRED,
+            repo.fetchCurrentWeather(
+                enabled = true,
+                offlineMode = false,
+                latitude = 55.75,
+                longitude = 37.61
+            ).state
+        )
+        assertEquals(
             IntegrationState.ERROR,
             repo.fetchCurrentWeather(enabled = true, offlineMode = false, latitude = 120.0, longitude = 37.61).state
         )
 
         val validJson = """
-            {"current":{"temperature_2m":14.5,"weather_code":2,"wind_speed_10m":11.2}}
+            {
+              "latitude":55.694107,
+              "longitude":37.67495,
+              "current":{"temperature_2m":14.5,"weather_code":2,"wind_speed_10m":11.2},
+              "hourly_units":{
+                "diffuse_radiation":"W/m²",
+                "direct_radiation":"W/m²",
+                "direct_normal_irradiance":"W/m²",
+                "shortwave_radiation":"W/m²"
+              },
+              "hourly":{
+                "time":[1735689600,1735693200,1735696800],
+                "diffuse_radiation":[0,12.5,null],
+                "direct_radiation":[0,3.0,null],
+                "direct_normal_irradiance":[0,125.5,null],
+                "shortwave_radiation":[0,15.5,null]
+              }
+            }
         """.trimIndent()
-        val parsed = WeatherIntegrationRepository.parseOpenMeteoResponse(validJson, 123456L)
+        val parsed = WeatherIntegrationRepository.parseOpenMeteoResponse(
+            validJson, 123456L, 55.684391, 37.678478
+        )
         assertEquals(IntegrationState.CONNECTED, parsed.state)
         assertEquals(14.5, parsed.temperatureC!!, 0.001)
         assertEquals(2, parsed.weatherCode)
         assertEquals(11.2, parsed.windKmh!!, 0.001)
+        assertEquals(55.694107, parsed.radiationGridLatitude!!, 0.000001)
+        assertEquals(37.67495, parsed.radiationGridLongitude!!, 0.000001)
+        assertEquals(55.684391, parsed.requestedLatitude!!, 0.000001)
+        assertEquals(37.678478, parsed.requestedLongitude!!, 0.000001)
+        assertEquals(3, parsed.radiationSamples.size)
+        assertEquals(2, parsed.diffuseCoverageCount)
+        assertEquals(0.0, parsed.radiationSamples[0].diffuseHorizontalIrradianceWm2!!, 0.001)
+        assertEquals(
+            (1735689600L - 3600L) * 1000L,
+            parsed.radiationSamples[0].intervalStartEpochMs
+        )
+        assertEquals(1735689600L * 1000L, parsed.radiationSamples[0].intervalEndEpochMs)
+        assertEquals(12.5, parsed.radiationSamples[1].diffuseHorizontalIrradianceWm2!!, 0.001)
+        assertEquals(125.5, parsed.radiationSamples[1].directNormalIrradianceWm2!!, 0.001)
+        assertEquals(15.5, parsed.radiationSamples[1].globalHorizontalIrradianceWm2!!, 0.001)
+        assertEquals("open_meteo_weather_forecast", parsed.radiationSamples[1].source)
+        assertEquals(null, parsed.radiationSamples[2].diffuseHorizontalIrradianceWm2)
         assertEquals(123456L, parsed.lastSyncEpochMs)
 
-        val missingPayload = WeatherIntegrationRepository.parseOpenMeteoResponse("{}", 123456L)
+        val missingPayload = WeatherIntegrationRepository.parseOpenMeteoResponse(
+            "{}", 123456L, 55.684391, 37.678478
+        )
         assertEquals(IntegrationState.ERROR, missingPayload.state)
         assertEquals("missing_current_payload", missingPayload.errorDetail)
+
+        val wrongUnits = validJson.replace("\"W/m²\"", "\"lux\"")
+        assertEquals(
+            "invalid_weather_payload",
+            WeatherIntegrationRepository.parseOpenMeteoResponse(
+                wrongUnits, 123456L, 55.684391, 37.678478
+            ).errorDetail
+        )
+        val misaligned = validJson.replace("\"shortwave_radiation\":[0,15.5,null]", "\"shortwave_radiation\":[0,15.5]")
+        assertEquals(
+            "invalid_weather_payload",
+            WeatherIntegrationRepository.parseOpenMeteoResponse(
+                misaligned, 123456L, 55.684391, 37.678478
+            ).errorDetail
+        )
+        val duplicateTime = validJson.replace("1735689600,1735693200", "1735689600,1735689600")
+        assertEquals(
+            "invalid_weather_payload",
+            WeatherIntegrationRepository.parseOpenMeteoResponse(
+                duplicateTime, 123456L, 55.684391, 37.678478
+            ).errorDetail
+        )
+        val invalidGrid = validJson.replace("\"latitude\":55.694107", "\"latitude\":95.694107")
+        assertEquals(
+            "invalid_weather_payload",
+            WeatherIntegrationRepository.parseOpenMeteoResponse(
+                invalidGrid, 123456L, 55.684391, 37.678478
+            ).errorDetail
+        )
     }
 
     @Test
@@ -267,6 +375,11 @@ class Phase4Test {
     @Test
     fun applyWakeTimeReusesExistingDaylightWakeupAlarmWithoutDuplicating() {
         val vm = com.example.ui.state.DaylightClockViewModel()
+        vm.openNewAlarmEditor()
+        vm.updateAlarmDraft {
+            it.copy(label = "Daylight Wake-up", smartWake = true, enabled = false, repeatDays = emptySet())
+        }
+        vm.saveAlarmDraft()
         val beforeCount = vm.uiState.value.alarms.size
         val existingWake = vm.uiState.value.alarms.first { it.smartWake }
         assertFalse(existingWake.enabled)
@@ -291,8 +404,7 @@ class Phase4Test {
             [
               {"entity_id": "sensor.bedroom_lux", "state": "124.5", "attributes": {"friendly_name": "Bedroom Lux", "unit_of_measurement": "lx", "device_class": "illuminance"}},
               {"entity_id": "light.bedside_lamp", "state": "off", "attributes": {"friendly_name": "Bedside Lamp"}},
-              {"entity_id": "binary_sensor.bed_occupied", "state": "on"},
-              {"entity_id": "invalid_no_dot", "state": "1"}
+              {"entity_id": "binary_sensor.bed_occupied", "state": "on"}
             ]
         """.trimIndent()
         val parsed = HomeAssistantIntegrationRepository.parseEntitiesJson(raw)
@@ -307,6 +419,121 @@ class Phase4Test {
         val bed = parsed.first { it.entityId == "binary_sensor.bed_occupied" }
         assertEquals("binary_sensor.bed_occupied", bed.friendlyName)
         assertEquals("binary_sensor", bed.domain)
+    }
+
+    @Test
+    fun homeAssistantEntityRolesOnlyAcceptCompatibleEntities() {
+        val lux = com.example.data.integrations.HomeAssistantEntitySummary(
+            entityId = "sensor.bedroom_lux",
+            friendlyName = "Bedroom Lux",
+            domain = "sensor",
+            state = "120",
+            unit = "lx",
+            deviceClass = "illuminance"
+        )
+        val heartRate = lux.copy(
+            entityId = "sensor.resting_heart_rate",
+            friendlyName = "Resting heart rate",
+            unit = "bpm",
+            deviceClass = null
+        )
+        val bedroomTemperature = lux.copy(
+            entityId = "sensor.bedroom_temperature",
+            friendlyName = "Bedroom temperature",
+            unit = "°C",
+            deviceClass = "temperature"
+        )
+        val bedPresence = lux.copy(
+            entityId = "binary_sensor.bed_occupied",
+            friendlyName = "Bed occupied",
+            domain = "binary_sensor",
+            unit = null,
+            deviceClass = "occupancy"
+        )
+        val bedroomMotion = bedPresence.copy(
+            entityId = "binary_sensor.bedroom_motion",
+            friendlyName = "Bedroom motion",
+            deviceClass = "motion"
+        )
+        val roomPresence = bedPresence.copy(
+            entityId = "binary_sensor.room_occupancy",
+            friendlyName = "Room occupancy"
+        )
+        val sleepDuration = lux.copy(
+            entityId = "sensor.sleep_duration",
+            friendlyName = "Sleep duration",
+            unit = "min",
+            deviceClass = null
+        )
+        val lamp = lux.copy(
+            entityId = "light.bedside_lamp",
+            friendlyName = "Bedside lamp",
+            domain = "light",
+            unit = null,
+            deviceClass = null
+        )
+        val button = lux.copy(
+            entityId = "button.sleep_tracker_reset",
+            friendlyName = "Sleep tracker reset",
+            domain = "button",
+            unit = null,
+            deviceClass = null
+        )
+        val morningRoutine = lux.copy(
+            entityId = "switch.morning_routine",
+            friendlyName = "Morning routine",
+            domain = "switch",
+            unit = null,
+            deviceClass = null
+        )
+        val luxuryEnergy = lux.copy(
+            entityId = "sensor.luxury_energy_cost",
+            friendlyName = "Luxury energy cost",
+            unit = "USD",
+            deviceClass = null
+        )
+        val flightLevel = lux.copy(
+            entityId = "sensor.flight_level",
+            friendlyName = "Flight level",
+            unit = null,
+            deviceClass = null
+        )
+        val sleepingAreaTemperature = lux.copy(
+            entityId = "sensor.sleeping_area_temperature",
+            friendlyName = "Sleeping area temperature",
+            unit = "°C",
+            deviceClass = "temperature"
+        )
+        val frenchIlluminance = lux.copy(
+            entityId = "sensor.luminosite_piece",
+            friendlyName = "Luminosité de la pièce",
+            unit = null,
+            deviceClass = null
+        )
+        val chineseSleep = lux.copy(
+            entityId = "sensor.睡眠状态",
+            friendlyName = "睡眠状态",
+            unit = null,
+            deviceClass = null
+        )
+
+        assertTrue(com.example.data.integrations.HaEntityRole.LIGHT_SENSOR.accepts(lux))
+        assertFalse(com.example.data.integrations.HaEntityRole.LIGHT_SENSOR.accepts(heartRate))
+        assertFalse(com.example.data.integrations.HaEntityRole.LIGHT_SENSOR.accepts(luxuryEnergy))
+        assertFalse(com.example.data.integrations.HaEntityRole.LIGHT_SENSOR.accepts(flightLevel))
+        assertTrue(com.example.data.integrations.HaEntityRole.LIGHT_SENSOR.accepts(frenchIlluminance))
+        assertTrue(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR.accepts(bedPresence))
+        assertTrue(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR.accepts(roomPresence))
+        assertTrue(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR.accepts(sleepDuration))
+        assertTrue(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR.accepts(chineseSleep))
+        assertFalse(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR.accepts(heartRate))
+        assertFalse(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR.accepts(bedroomTemperature))
+        assertFalse(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR.accepts(bedroomMotion))
+        assertFalse(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR.accepts(sleepingAreaTemperature))
+        assertTrue(com.example.data.integrations.HaEntityRole.WAKE_LIGHT.accepts(lamp))
+        assertFalse(com.example.data.integrations.HaEntityRole.WAKE_LIGHT.accepts(button))
+        assertFalse(com.example.data.integrations.HaEntityRole.ROUTINE_SWITCH.accepts(button))
+        assertTrue(com.example.data.integrations.HaEntityRole.ROUTINE_SWITCH.accepts(morningRoutine))
     }
 
     @Test

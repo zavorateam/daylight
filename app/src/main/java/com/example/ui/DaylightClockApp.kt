@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.health.connect.client.PermissionController
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -23,7 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.data.SyntheticRepositories
+import com.example.data.AppReferenceData
 import com.example.platform.PlatformCapabilities
 import com.example.design.ActionButton
 import com.example.design.ActionVariant
@@ -71,11 +72,18 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = state.preferences
     val context = LocalContext.current
+    var pendingAlarmToggle by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) {
+    ) { granted ->
         viewModel.updateDeliveryStatus(PlatformCapabilities.inspect(context))
+        val pending = pendingAlarmToggle
+        pendingAlarmToggle = null
+        if (pending != null) {
+            if (granted) viewModel.toggleAlarm(pending.first, pending.second)
+            else viewModel.showToast(context.getString(R.string.delivery_notif_note))
+        }
     }
 
     val requestNotifications: () -> Unit = {
@@ -98,15 +106,15 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        viewModel.refreshCalendarIntegration()
-    }
+    ) { _ -> viewModel.onCalendarPermissionResult() }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        viewModel.refreshLocationIntegration()
-    }
+    ) { _ -> viewModel.onLocationPermissionResult() }
+
+    val healthConnectPermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { granted -> viewModel.onHealthConnectPermissionResult(granted) }
 
     DaylightClockTheme(
         paletteId = prefs.paletteId,
@@ -159,16 +167,19 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     showRepeatDays = prefs.showAlarmRepeatDays,
                                     onToggleAlarm = { id, enabled ->
                                         if (enabled && state.deliveryStatus.needsNotificationPermissionRequest) {
-                                            requestNotifications()
+                                            if (pendingAlarmToggle == null) {
+                                                pendingAlarmToggle = id to enabled
+                                                requestNotifications()
+                                            }
+                                        } else {
+                                            viewModel.toggleAlarm(id, enabled)
                                         }
-                                        viewModel.toggleAlarm(id, enabled)
                                     },
                                     onOpenEditor = viewModel::openEditAlarmEditor,
                                     onOpenContextMenu = { id ->
                                         viewModel.pushDownMenu(DownMenuRoute.AlarmContext(id))
                                     },
                                     onNewAlarm = viewModel::openNewAlarmEditor,
-                                    onDemoRing = viewModel::triggerDemoRing,
                                     onOpenWake = { viewModel.navigate(AppRoute.WAKE) }
                                 )
 
@@ -222,15 +233,12 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                 AppRoute.WAKE -> WakeScreen(
                                     wake = state.wake,
                                     clockFormat = prefs.clockFormat,
-                                    boundLightEntity = state.integrations.homeAssistant.boundEntity(
-                                        com.example.data.integrations.HaEntityRole.LIGHT_SENSOR
-                                    ),
-                                    boundSleepEntity = state.integrations.homeAssistant.boundEntity(
-                                        com.example.data.integrations.HaEntityRole.SLEEP_SENSOR
-                                    ),
+                                    boundSleepEntities = state.integrations.homeAssistant.bindings.sleepSignalEntityIds.values
+                                        .flatten().toSet().mapNotNull { id ->
+                                            state.integrations.homeAssistant.entities.firstOrNull { it.entityId == id }
+                                        },
                                     onSetPhaseAnchor = viewModel::setPhaseAnchor,
                                     onClearPhaseAnchor = viewModel::clearPhaseAnchor,
-                                    onToggleRoomLight = viewModel::toggleModelledRoomLight,
                                     onSelectCandidate = viewModel::selectWakeCandidate,
                                     onUpdateConfig = viewModel::updateWakeConfigEntity,
                                     onApplyToAlarm = viewModel::applyWakeTimeToNewAlarm,
@@ -241,6 +249,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
 
                                 AppRoute.SLEEP -> SleepHistoryScreen(
                                     sessions = state.wake.loggedSessions,
+                                    healthConnectSessions = state.integrations.healthConnect.sessions,
                                     timezone = state.wake.timezone,
                                     historyCoverageDays = state.wake.recommendation?.meta?.historyCoverageDays ?: 0.0,
                                     onAddSession = { viewModel.pushDownMenu(DownMenuRoute.LogSleepSession) },
@@ -269,18 +278,22 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                         viewModel.refreshLocationIntegration(manualLat = lat, manualLon = lon)
                                     },
                                     onRefreshWeather = viewModel::refreshWeatherIntegration,
+                                    healthConnect = state.integrations.healthConnect,
+                                    onConnectHealthConnect = {
+                                        healthConnectPermissionLauncher.launch(viewModel.healthConnectRequiredPermissions())
+                                    },
+                                    onRefreshHealthConnect = viewModel::importHealthConnectSleep,
                                     onSaveHomeAssistantToken = viewModel::saveHomeAssistantToken,
                                     onClearHomeAssistantToken = viewModel::clearHomeAssistantToken,
                                     onTestHomeAssistant = viewModel::testHomeAssistantConnection,
-                                    onOpenHaEntityPicker = { role ->
+                                    onOpenHaSleepSignalPicker = { kind ->
                                         if (state.integrations.homeAssistant.entities.isEmpty() &&
                                             state.integrations.homeAssistant.hasStoredToken
                                         ) {
                                             viewModel.testHomeAssistantConnection()
                                         }
-                                        viewModel.pushDownMenu(DownMenuRoute.HaEntityPicker(role))
+                                        viewModel.pushDownMenu(DownMenuRoute.HaSleepSignalPicker(kind))
                                     },
-                                    onTriggerHaEntity = viewModel::triggerHomeAssistantEntity,
                                     onSelectSection = viewModel::setSettingsSection,
                                     onUpdatePreferences = viewModel::updatePreferences,
                                     onToggleTabVisibility = viewModel::toggleTabVisibility,
@@ -386,7 +399,9 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                 is DownMenuRoute.AlarmDeleteConfirm -> stringResource(R.string.action_confirm_delete)
                 is DownMenuRoute.CityDetail -> {
                     val city = state.cities.firstOrNull { it.id == topSheet.cityId }
-                    if (city != null) "${city.city}, ${city.country}" else ""
+                    if (city != null) {
+                        if (city.hasVerifiedCoordinates) "${city.displayName}, ${city.country}" else city.displayName
+                    } else ""
                 }
                 DownMenuRoute.AddCity -> stringResource(R.string.world_add_city)
                 DownMenuRoute.TimerEditor -> stringResource(R.string.timer_new_title)
@@ -401,8 +416,25 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                         com.example.data.integrations.HaEntityRole.ROUTINE_SWITCH -> R.string.ha_role_routine_switch
                     }
                 )
+                is DownMenuRoute.HaSleepSignalPicker -> stringResource(
+                    when (topSheet.kind) {
+                        com.example.data.integrations.HaSleepSignalKind.CONFIDENCE -> R.string.ha_signal_confidence
+                        com.example.data.integrations.HaSleepSignalKind.DURATION -> R.string.ha_signal_duration
+                        com.example.data.integrations.HaSleepSignalKind.SEGMENT -> R.string.ha_signal_segment
+                        com.example.data.integrations.HaSleepSignalKind.SLEEP_STATE_OCCUPANCY -> R.string.ha_signal_state
+                        com.example.data.integrations.HaSleepSignalKind.STAGE -> R.string.ha_signal_stage
+                        com.example.data.integrations.HaSleepSignalKind.ONSET -> R.string.ha_signal_onset
+                        com.example.data.integrations.HaSleepSignalKind.WAKE_TIME -> R.string.ha_signal_wake
+                        com.example.data.integrations.HaSleepSignalKind.HEART_RATE -> R.string.ha_signal_heart_rate
+                        com.example.data.integrations.HaSleepSignalKind.SPO2 -> R.string.ha_signal_spo2
+                        com.example.data.integrations.HaSleepSignalKind.RESPIRATORY_RATE -> R.string.ha_signal_respiratory_rate
+                    }
+                )
                 null -> ""
             }
+
+            val parsedTimerMinutes = newTimerMinutes.toIntOrNull()
+            val timerEditorValid = newTimerName.isNotBlank() && parsedTimerMinutes?.let { it in 1..180 } == true
 
             val sheetFooter: (@Composable () -> Unit)? = when (topSheet) {
                 DownMenuRoute.AlarmEditor -> {
@@ -431,9 +463,11 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                             text = stringResource(R.string.action_start),
                             variant = ActionVariant.PRIMARY,
                             onClick = {
-                                val mins = newTimerMinutes.toIntOrNull()?.coerceIn(1, 180) ?: 5
-                                viewModel.createTimer(newTimerName, mins * 60)
+                                parsedTimerMinutes?.takeIf { timerEditorValid }?.let { mins ->
+                                    viewModel.createTimer(newTimerName.trim(), mins * 60)
+                                }
                             },
+                            enabled = timerEditorValid,
                             testTag = "timer_create_button"
                         )
                     }
@@ -483,7 +517,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                     DownMenuRoute.SnoozePicker -> {
                         state.alarmDraft?.let { draft ->
                             AlarmIntervalPickerSheet(
-                                options = SyntheticRepositories.snoozeOptions,
+                                options = AppReferenceData.snoozeOptions,
                                 selectedMinutes = draft.snoozeMinutes,
                                 onSelect = { m ->
                                     viewModel.updateAlarmDraft { it.copy(snoozeMinutes = m) }
@@ -495,7 +529,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                     DownMenuRoute.AutoStopPicker -> {
                         state.alarmDraft?.let { draft ->
                             AlarmIntervalPickerSheet(
-                                options = SyntheticRepositories.autoStopOptions,
+                                options = AppReferenceData.autoStopOptions,
                                 selectedMinutes = draft.autoStopMinutes,
                                 onSelect = { m ->
                                     viewModel.updateAlarmDraft { it.copy(autoStopMinutes = m) }
@@ -530,7 +564,8 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                             CityDetailSheet(
                                 city = city,
                                 isHome = city.id == state.homeCityId,
-                                homeZoneId = state.homeCity.zoneId,
+                                homeZoneId = state.cities.firstOrNull { it.id == state.homeCityId }?.zoneId
+                                    ?: java.util.TimeZone.getDefault().id,
                                 simInstantMs = state.nowEpochMs + state.globeTimeOffsetMin * 60_000L,
                                 overrideStyle = state.cityClockOverrides[city.id],
                                 globalClockStyle = prefs.globalClockStyle,
@@ -572,7 +607,8 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                             clockFormat = prefs.clockFormat,
                             onSetPhaseAnchor = viewModel::setPhaseAnchor,
                             onClearPhaseAnchor = viewModel::clearPhaseAnchor,
-                            onUpdateConfig = viewModel::updateWakeConfigEntity
+                            onUpdateConfig = viewModel::updateWakeConfigEntity,
+                            onConfirmLocation = viewModel::confirmManualObserverLocation
                         )
                     }
                     DownMenuRoute.LogSleepSession -> {
@@ -591,22 +627,32 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                             onRefresh = viewModel::testHomeAssistantConnection
                         )
                     }
+                    is DownMenuRoute.HaSleepSignalPicker -> {
+                        com.example.feature.settings.HaSleepSignalPickerSheet(
+                            kind = topSheet.kind,
+                            entities = state.integrations.homeAssistant.entities,
+                            connectionState = state.integrations.homeAssistant.state,
+                            selectedEntityIds = state.integrations.homeAssistant.bindings.getAll(topSheet.kind),
+                            onToggle = { entityId -> viewModel.toggleHomeAssistantSleepSignal(topSheet.kind, entityId) },
+                            onClear = { viewModel.clearHomeAssistantSleepSignal(topSheet.kind) },
+                            onRefresh = viewModel::testHomeAssistantConnection
+                        )
+                    }
                     null -> Unit
                 }
             }
 
-            // Fullscreen ringing overlay (demo or real scheduled alarm)
+            // Fullscreen overlay for a real scheduled alarm.
             state.ringingAlarm?.let { ringing ->
                 AlarmRingingOverlay(
                     alarm = ringing,
                     clockFormat = prefs.clockFormat,
-                    isDemo = state.isDemoRinging,
                     onSnooze = viewModel::snoozeRinging,
                     onStop = viewModel::stopRinging
                 )
             }
 
-            // Fullscreen demo timer completion overlay
+            // Fullscreen timer completion overlay.
             state.finishedTimer?.let { done ->
                 TimerCompletionOverlay(
                     timer = done,

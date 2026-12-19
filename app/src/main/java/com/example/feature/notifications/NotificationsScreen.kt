@@ -89,7 +89,7 @@ fun NotificationsScreen(
                 hasItems = totalCount > 0
             )
             Text(
-                text = stringResource(R.string.notif_demo_disclaimer),
+                text = stringResource(R.string.notif_history_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted
             )

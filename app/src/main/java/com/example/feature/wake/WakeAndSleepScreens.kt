@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,11 +84,9 @@ private enum class WakeTimePickerTarget { BEDTIME, WINDOW_START, WINDOW_END, PHA
 fun WakeScreen(
     wake: WakeUiState,
     clockFormat: ClockFormat = ClockFormat.H24,
-    boundLightEntity: HomeAssistantEntitySummary? = null,
-    boundSleepEntity: HomeAssistantEntitySummary? = null,
+    boundSleepEntities: List<HomeAssistantEntitySummary> = emptyList(),
     onSetPhaseAnchor: (hour24: Int, minute: Int) -> Unit,
     onClearPhaseAnchor: () -> Unit,
-    onToggleRoomLight: () -> Unit,
     onSelectCandidate: (Long) -> Unit,
     onUpdateConfig: ((WakeConfigEntity) -> WakeConfigEntity) -> Unit,
     onApplyToAlarm: () -> Unit,
@@ -310,9 +309,7 @@ fun WakeScreen(
         // Model components & personal signal coverage (includes live bound HA readings when available)
         WakeInputStatus(
             wake = wake,
-            boundLightEntity = boundLightEntity,
-            boundSleepEntity = boundSleepEntity,
-            onToggleRoomLight = onToggleRoomLight,
+            boundSleepEntities = boundSleepEntities,
             onPickPhaseAnchor = { activePickerTarget = WakeTimePickerTarget.PHASE_ANCHOR },
             onClearPhaseAnchor = onClearPhaseAnchor,
             modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
@@ -328,7 +325,7 @@ fun WakeScreen(
                 modifier = Modifier
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
-                    .clickable { showCaveats = !showCaveats }
+                    .clickable(role = Role.Button) { showCaveats = !showCaveats }
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -366,7 +363,7 @@ fun WakeScreen(
         }
 
         Text(
-            text = stringResource(R.string.wake_placeholder_note),
+            text = stringResource(R.string.wake_model_note),
             style = MaterialTheme.typography.bodySmall,
             color = c.muted
         )
@@ -425,7 +422,7 @@ fun WakeFocusCard(
                     tone = if (wake.statusKey == WakeStatusKey.PROVISIONAL_NOT_PERSONALIZED) BadgeTone.WARNING else BadgeTone.TEAL
                 )
                 StatusBadge(
-                    text = stringResource(R.string.wake_demo_badge),
+                    text = stringResource(R.string.wake_model_version_badge),
                     tone = BadgeTone.ACCENT
                 )
                 StatusBadge(
@@ -484,6 +481,7 @@ fun WakeFocusCard(
                     variant = ActionVariant.PRIMARY,
                     icon = Icons.Outlined.Alarm,
                     onClick = onApplyToAlarm,
+                    enabled = wake.recommendation != null && !wake.isComputing,
                     testTag = "wake_apply_alarm_button"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -625,37 +623,24 @@ private fun QuickTimePickerRow(
 @Composable
 fun WakeInputStatus(
     wake: WakeUiState,
-    boundLightEntity: HomeAssistantEntitySummary? = null,
-    boundSleepEntity: HomeAssistantEntitySummary? = null,
-    onToggleRoomLight: () -> Unit,
+    boundSleepEntities: List<HomeAssistantEntitySummary> = emptyList(),
     onPickPhaseAnchor: () -> Unit,
     onClearPhaseAnchor: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val rec = wake.recommendation
-    val active = rec?.let { r ->
-        r.allCandidatesChronological.firstOrNull { it.epochMs == wake.selectedCandidateEpochMs } ?: r.best
+    val active = rec?.let { recommendation ->
+        recommendation.allCandidatesChronological.firstOrNull {
+            it.epochMs == wake.selectedCandidateEpochMs
+        } ?: recommendation.best
     }
     val anchorTimeText = wake.phaseOriginAtEpochMs?.let { ms ->
         val cal = Calendar.getInstance(TimeZone.getTimeZone(wake.timezone)).apply { timeInMillis = ms }
         String.format(Locale.ROOT, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
     }
-    val ediSubtitle = buildString {
-        if (wake.useModelledRoomLight && active?.prewakeMelanopicExposureLuxHours != null) {
-            append(stringResource(R.string.wake_edi_modelled_note, active.prewakeMelanopicExposureLuxHours))
-        } else {
-            append(stringResource(R.string.wake_edi_off_note))
-        }
-        if (boundLightEntity != null) {
-            append("\n")
-            append(stringResource(R.string.ha_wake_light_reading, boundLightEntity.friendlyName, boundLightEntity.formattedState))
-        }
-    }
-    val sleepSubtitle = if (boundSleepEntity != null) {
-        stringResource(R.string.ha_wake_sleep_reading, boundSleepEntity.friendlyName, boundSleepEntity.formattedState)
-    } else {
-        stringResource(R.string.wake_psg_off)
-    }
+    val sleepSubtitle = boundSleepEntities.takeIf { it.isNotEmpty() }?.joinToString("\n") { entity ->
+        "${entity.friendlyName}: ${entity.formattedState}"
+    } ?: stringResource(R.string.ha_sleep_signal_none_selected)
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PrereqCard(
@@ -685,10 +670,9 @@ fun WakeInputStatus(
         )
         PrereqCard(
             icon = Icons.Outlined.LightMode,
-            title = stringResource(R.string.wake_edi_title),
-            subtitle = ediSubtitle,
-            ready = wake.useModelledRoomLight && wake.ediCoveragePercent >= 80,
-            onClick = onToggleRoomLight
+            title = stringResource(R.string.wake_photopic_title),
+            subtitle = stringResource(R.string.wake_photopic_note),
+            ready = false
         )
         PrereqCard(
             icon = Icons.Outlined.Info,
@@ -700,9 +684,9 @@ fun WakeInputStatus(
         )
         PrereqCard(
             icon = Icons.Outlined.Alarm,
-            title = stringResource(R.string.wake_psg_title),
+            title = stringResource(R.string.ha_sleep_signals_title),
             subtitle = sleepSubtitle,
-            ready = wake.psgConnected
+            ready = boundSleepEntities.isNotEmpty()
         )
     }
 }
@@ -722,7 +706,7 @@ private fun PrereqCard(
         border = BorderStroke(1.dp, c.border),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         Row(
             modifier = Modifier.padding(12.dp),

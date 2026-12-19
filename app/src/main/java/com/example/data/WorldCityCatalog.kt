@@ -363,19 +363,6 @@ object WorldCityCatalog {
         "Pacific" to R.string.region_pacific
     )
 
-    private val regionLatBias = mapOf(
-        "Africa" to 4.0,
-        "America" to 18.0,
-        "Antarctica" to -74.0,
-        "Arctic" to 78.0,
-        "Asia" to 32.0,
-        "Atlantic" to 26.0,
-        "Australia" to -25.0,
-        "Europe" to 49.0,
-        "Indian" to -16.0,
-        "Pacific" to -6.0
-    )
-
     /**
      * Full catalog: all manually curated cities first, followed by every additional canonical
      * IANA timezone automatically imported from the Android system runtime.
@@ -409,24 +396,19 @@ object WorldCityCatalog {
             if (zoneId.startsWith("Etc/") && !isDefault) continue
 
             val parts = zoneId.split("/")
-            val regionKey = parts.firstOrNull().orEmpty()
             val cityRaw = parts.lastOrNull()?.replace('_', ' ').orEmpty().ifBlank { zoneId }
-            val countryLabel = regionKey.ifBlank { "System" }
-            val tz = TimeZone.getTimeZone(zoneId)
-            val offsetHours = tz.rawOffset / 3_600_000.0
-            val estLon = (offsetHours * 15.0).coerceIn(-179.0, 179.0)
-            val estLat = regionLatBias[regionKey] ?: 20.0
             val safeId = "tz-" + zoneId.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-")
 
             extra.add(
                 CityItem(
                     id = safeId,
                     city = cityRaw,
-                    country = countryLabel,
+                    country = "",
                     zoneId = zoneId,
-                    lat = estLat,
-                    lon = estLon,
-                    isFavorite = false
+                    lat = 0.0,
+                    lon = 0.0,
+                    isFavorite = false,
+                    hasVerifiedCoordinates = false
                 )
             )
             coveredZones.add(zoneId)

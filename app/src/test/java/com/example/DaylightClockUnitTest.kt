@@ -75,12 +75,12 @@ class DaylightClockUnitTest {
             elapsedRealtimeProvider = { 1000L },
             wallClockProvider = { 1_734_519_600_000L }
         )
-        val target = vm.uiState.value.alarms.first { !it.enabled }
+        val target = createTestAlarm(vm, enabled = false)
         vm.openEditAlarmEditor(target.id)
         vm.updateAlarmDraft { it.copy(label = "Тренировка") }
 
         vm.pushDownMenu(DownMenuRoute.SoundPicker)
-        vm.updateAlarmDraft { it.copy(soundName = "Sunrise") }
+        vm.updateAlarmDraft { it.copy(soundName = "system_default") }
         vm.popDownMenu()
 
         vm.pushDownMenu(DownMenuRoute.SnoozePicker)
@@ -90,13 +90,13 @@ class DaylightClockUnitTest {
         val draft = vm.uiState.value.alarmDraft
         assertNotNull(draft)
         assertEquals("Тренировка", draft!!.label)
-        assertEquals("Sunrise", draft.soundName)
+        assertEquals("system_default", draft.soundName)
         assertEquals(15, draft.snoozeMinutes)
 
         vm.saveAlarmDraft()
         val updated = vm.uiState.value.alarms.first { it.id == target.id }
         assertEquals("Тренировка", updated.label)
-        assertEquals("Sunrise", updated.soundName)
+        assertEquals("system_default", updated.soundName)
         assertEquals(15, updated.snoozeMinutes)
         assertFalse("Editing must not alter enabled state", updated.enabled)
         assertTrue(vm.uiState.value.downMenuStack.isEmpty())
@@ -129,9 +129,9 @@ class DaylightClockUnitTest {
             elapsedRealtimeProvider = { fakeMono },
             wallClockProvider = { 0L }
         )
+        vm.createTimer("Test timer", 300)
         val first = vm.uiState.value.timers.first()
         val initialRem = first.remainingSeconds
-        vm.toggleTimer(first.id)
         fakeMono += 3_000L
         vm.toggleTimer(first.id) // pause after 3s
 
@@ -189,6 +189,12 @@ class DaylightClockUnitTest {
         assertTrue(merged.any { it.zoneId == "Asia/Kathmandu" })
         assertTrue(merged.any { it.zoneId == "Pacific/Kiritimati" })
         assertFalse("Should skip Etc/* alias when not default", merged.any { it.zoneId == "Etc/GMT+5" })
+        val importedZone = merged.first { it.zoneId == "Pacific/Custom_Test_Atoll" }
+        assertFalse("Imported IANA zones must not invent geographic coordinates", importedZone.hasVerifiedCoordinates)
+        assertEquals(0.0, importedZone.lat, 0.0)
+        assertEquals(0.0, importedZone.lon, 0.0)
+        assertEquals("Pacific/Custom_Test_Atoll", importedZone.displayName)
+        assertTrue("Curated city coordinates remain available", merged.first { it.id == "london" }.hasVerifiedCoordinates)
     }
 
     @Test
@@ -217,8 +223,31 @@ class DaylightClockUnitTest {
         vm.setHomeCity("london")
         assertEquals("london", vm.uiState.value.homeCityId)
         assertEquals("london", vm.uiState.value.selectedCityId)
-        assertEquals("Europe/London", vm.uiState.value.homeCity.zoneId)
+        assertEquals(
+            "Europe/London",
+            vm.uiState.value.cities.first { it.id == vm.uiState.value.homeCityId }.zoneId
+        )
         assertTrue(vm.uiState.value.downMenuStack.isEmpty())
+    }
+
+    @Test
+    fun freshWorldClockHasNoSavedDemoCitiesAndCanReturnToEmpty() {
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 1000L },
+            wallClockProvider = { 1_734_519_600_000L }
+        )
+
+        assertTrue(vm.uiState.value.savedCityIds.isEmpty())
+        assertEquals("", vm.uiState.value.homeCityId)
+
+        vm.addCity("london")
+        assertEquals(listOf("london"), vm.uiState.value.savedCityIds)
+        assertEquals("london", vm.uiState.value.homeCityId)
+
+        vm.removeCity("london")
+        assertTrue(vm.uiState.value.savedCityIds.isEmpty())
+        assertEquals("", vm.uiState.value.homeCityId)
+        assertEquals("", vm.uiState.value.selectedCityId)
     }
 
     @Test
@@ -237,5 +266,101 @@ class DaylightClockUnitTest {
         vm.setSettingsSection(com.example.domain.SettingsSection.CLOCK)
         assertEquals(com.example.domain.AppRoute.SETTINGS, vm.uiState.value.route)
         assertEquals(com.example.domain.SettingsSection.CLOCK, vm.uiState.value.settingsSection)
+    }
+
+    @Test
+    fun navigate_closesOpenSheetsAndDiscardsTheirDrafts() {
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 1000L },
+            wallClockProvider = { 1_734_519_600_000L }
+        )
+        val alarm = createTestAlarm(vm)
+        vm.openEditAlarmEditor(alarm.id)
+        vm.updateAlarmDraft { it.copy(label = "Unsaved") }
+        vm.pushDownMenu(DownMenuRoute.SoundPicker)
+
+        vm.navigate(com.example.domain.AppRoute.SETTINGS)
+
+        assertEquals(com.example.domain.AppRoute.SETTINGS, vm.uiState.value.route)
+        assertTrue(vm.uiState.value.downMenuStack.isEmpty())
+        assertNull(vm.uiState.value.alarmDraft)
+    }
+
+    @Test
+    fun openAlarmFromIntent_closesOpenSheetsAndDiscardsTheirDrafts() {
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 1000L },
+            wallClockProvider = { 1_734_519_600_000L }
+        )
+        val alarm = createTestAlarm(vm)
+        vm.openEditAlarmEditor(alarm.id)
+        vm.updateAlarmDraft { it.copy(label = "Unsaved") }
+        vm.pushDownMenu(DownMenuRoute.SoundPicker)
+
+        vm.openAlarmFromIntent(alarm.id)
+
+        assertEquals(com.example.domain.AppRoute.ALARMS, vm.uiState.value.route)
+        assertTrue(vm.uiState.value.downMenuStack.isEmpty())
+        assertNull(vm.uiState.value.alarmDraft)
+        assertEquals(alarm.id, vm.uiState.value.ringingAlarm?.id)
+    }
+
+    @Test
+    fun openTimerFromIntent_closesOpenSheetsAndDiscardsAlarmDraft() {
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 1000L },
+            wallClockProvider = { 1_734_519_600_000L }
+        )
+        val alarm = createTestAlarm(vm)
+        vm.createTimer("Test timer", 300)
+        val timer = vm.uiState.value.timers.first()
+        vm.openEditAlarmEditor(alarm.id)
+        vm.pushDownMenu(DownMenuRoute.SoundPicker)
+
+        vm.openTimerFromIntent(timer.id)
+
+        assertEquals(com.example.domain.AppRoute.TIMERS, vm.uiState.value.route)
+        assertTrue(vm.uiState.value.downMenuStack.isEmpty())
+        assertNull(vm.uiState.value.alarmDraft)
+        assertEquals(timer.id, vm.uiState.value.finishedTimer?.id)
+    }
+
+    @Test
+    fun logSleepSession_doesNotInventOnsetOrActivityTimestamps() {
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 1000L },
+            wallClockProvider = { 1_734_519_600_000L }
+        )
+
+        vm.logSleepSession(
+            bedMinutesOfDay = 23 * 60 + 10,
+            wakeMinutesOfDay = 7 * 60 + 30,
+            source = "manual_session",
+            daysAgo = 1
+        )
+
+        val logged = vm.uiState.value.wake.loggedSessions.single()
+        assertEquals("manual_session", logged.source)
+        assertNull(logged.sleepOnsetEpochMs)
+        assertNull(logged.lastActivityEpochMs)
+        assertTrue(logged.wakeEpochMs!! > logged.bedEntryEpochMs)
+    }
+
+    private fun createTestAlarm(
+        vm: DaylightClockViewModel,
+        enabled: Boolean = false,
+        smartWake: Boolean = false
+    ) = vm.run {
+        openNewAlarmEditor()
+        updateAlarmDraft {
+            it.copy(
+                label = if (smartWake) "Daylight Wake-up" else "Test alarm",
+                enabled = enabled,
+                smartWake = smartWake,
+                repeatDays = if (enabled) setOf(1, 2, 3, 4, 5) else emptySet()
+            )
+        }
+        saveAlarmDraft()
+        uiState.value.alarms.last()
     }
 }

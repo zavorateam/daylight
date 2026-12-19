@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Add
@@ -81,7 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.SyntheticRepositories
+import com.example.data.AppReferenceData
 import com.example.design.ActionButton
 import com.example.design.ActionVariant
 import com.example.design.BadgeTone
@@ -109,7 +108,6 @@ fun AlarmScreen(
     onOpenEditor: (Long) -> Unit,
     onOpenContextMenu: (Long) -> Unit,
     onNewAlarm: () -> Unit,
-    onDemoRing: () -> Unit,
     onOpenWake: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -134,7 +132,7 @@ fun AlarmScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Floating action row below the grid (matches reference mockup)
+        // Primary alarm actions below the grid.
         Row(
             modifier = Modifier
                 .widthIn(max = 1400.dp)
@@ -155,24 +153,6 @@ fun AlarmScreen(
                     Icon(
                         imageVector = Icons.Outlined.WbSunny,
                         contentDescription = stringResource(R.string.nav_wake),
-                        tint = c.secondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Surface(
-                onClick = onDemoRing,
-                shape = CircleShape,
-                color = c.surface2,
-                border = BorderStroke(1.dp, c.border),
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("alarm_demo_ring_button")
-            ) {
-                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = stringResource(R.string.alarm_demo_ring_cd),
                         tint = c.secondary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -281,7 +261,7 @@ private fun formatRepeatDaysLabel(repeatDays: Set<Int>): String {
         repeatDays == setOf(1, 2, 3, 4, 5) -> stringResource(R.string.alarm_repeat_weekdays)
         repeatDays == setOf(6, 7) -> stringResource(R.string.alarm_repeat_weekends)
         else -> {
-            SyntheticRepositories.weekdayResIds
+            AppReferenceData.weekdayResIds
                 .filter { (dayNum, _) -> dayNum in repeatDays }
                 .map { (_, resId) -> stringResource(resId) }
                 .joinToString(", ")
@@ -622,7 +602,10 @@ fun AlarmEditorSheet(
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         SheetOptionRow(
             title = stringResource(R.string.alarm_field_time),
             subtitle = null,
@@ -665,7 +648,7 @@ fun AlarmEditorSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            SyntheticRepositories.weekdayResIds.forEach { (dayNum, dayLabelRes) ->
+            AppReferenceData.weekdayResIds.forEach { (dayNum, dayLabelRes) ->
                 val isSelected = dayNum in draft.repeatDays
                 Surface(
                     onClick = {
@@ -706,7 +689,7 @@ fun AlarmEditorSheet(
 
         SheetOptionRow(
             title = stringResource(R.string.alarm_field_sound),
-            subtitle = draft.soundName,
+            subtitle = stringResource(R.string.alarm_sound_system_default),
             onClick = onOpenSoundPicker,
             trailing = {
                 Text(
@@ -877,13 +860,16 @@ fun AlarmSoundPickerSheet(
     selectedSound: String,
     onSelect: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SyntheticRepositories.soundOptions.forEach { sound ->
-            val isSelected = sound == selectedSound
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        AppReferenceData.soundOptions.forEach { sound ->
+            val isSelected = sound == selectedSound || selectedSound !in AppReferenceData.soundOptions
             SheetOptionRow(
-                title = sound,
+                title = stringResource(R.string.alarm_sound_system_default),
                 selected = isSelected,
-                onClick = { onSelect(sound) },
+                onClick = { onSelect("system_default") },
                 trailing = { SelectionCheckIcon(isSelected) },
                 testTag = "sound_option_$sound"
             )
@@ -897,7 +883,10 @@ fun AlarmIntervalPickerSheet(
     selectedMinutes: Int,
     onSelect: (Int) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         options.forEach { mins ->
             val isSelected = mins == selectedMinutes
             SheetOptionRow(
@@ -915,7 +904,6 @@ fun AlarmIntervalPickerSheet(
 fun AlarmRingingOverlay(
     alarm: AlarmItem,
     clockFormat: ClockFormat,
-    isDemo: Boolean = true,
     onSnooze: () -> Unit,
     onStop: () -> Unit
 ) {
@@ -964,10 +952,8 @@ fun AlarmRingingOverlay(
             verticalArrangement = Arrangement.Center
         ) {
             StatusBadge(
-                text = stringResource(
-                    if (isDemo) R.string.alarm_demo_ring_badge else R.string.notif_alarm_ringing_now
-                ),
-                tone = if (isDemo) BadgeTone.WARNING else BadgeTone.ACCENT
+                text = stringResource(R.string.notif_alarm_ringing_now),
+                tone = BadgeTone.ACCENT
             )
             Spacer(modifier = Modifier.height(18.dp))
             BoxWithConstraints(

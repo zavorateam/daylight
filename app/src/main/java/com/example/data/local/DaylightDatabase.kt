@@ -17,9 +17,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NotificationEntity::class,
         PreferenceEntity::class,
         WakeSleepSessionEntity::class,
-        WakeConfigEntity::class
+        WakeConfigEntity::class,
+        HealthConnectSessionEntity::class,
+        HealthConnectStageEntity::class,
+        HealthConnectMetricSampleEntity::class
     ],
-    version = 4,
+    version = 7,
     exportSchema = false
 )
 abstract class DaylightDatabase : RoomDatabase() {
@@ -30,6 +33,7 @@ abstract class DaylightDatabase : RoomDatabase() {
     abstract fun notificationDao(): NotificationDao
     abstract fun preferenceDao(): PreferenceDao
     abstract fun wakeDao(): WakeDao
+    abstract fun healthConnectDao(): HealthConnectDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -100,6 +104,100 @@ abstract class DaylightDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN observerGroundElevationM REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN floorToFloorM REAL NOT NULL DEFAULT 2.65")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN windowHeightAboveGroundM REAL NOT NULL DEFAULT 17.5")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN windowOffsetEastM REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN windowOffsetNorthM REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN reflectanceWalls REAL NOT NULL DEFAULT 0.6")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN reflectanceFloor REAL NOT NULL DEFAULT 0.25")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN reflectanceCeiling REAL NOT NULL DEFAULT 0.8")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN reflectanceWindowWall REAL NOT NULL DEFAULT 0.6")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN windowOpenAreaFraction REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN bedLateralOffsetM REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN bedRotationDeg REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN headOffsetFromCenterM REAL NOT NULL DEFAULT 0.65")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN headEndSign REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN eyeHeightAboveFloorM REAL NOT NULL DEFAULT 0.75")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN eyePlaneAzimuthDeg REAL")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN eyePlaneElevationDeg REAL NOT NULL DEFAULT 90.0")
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN cieSkyType INTEGER NOT NULL DEFAULT 16")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // The previous default last-activity offset was not evidence of movement.
+                // Preserve it as an editable value but keep its use disabled until confirmed.
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN useLastActivityObservation INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Existing observer coordinates may be the canonical default, not user-confirmed.
+                db.execSQL("ALTER TABLE wake_configs ADD COLUMN observerLocationConfirmed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS health_connect_sessions (
+                        sessionKey TEXT NOT NULL PRIMARY KEY,
+                        recordId TEXT NOT NULL,
+                        startEpochMs INTEGER NOT NULL,
+                        endEpochMs INTEGER NOT NULL,
+                        title TEXT,
+                        notes TEXT,
+                        dataOrigin TEXT NOT NULL,
+                        source TEXT NOT NULL
+                    )""".trimIndent()
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS health_connect_stage_intervals (
+                        stageKey TEXT NOT NULL PRIMARY KEY,
+                        sessionKey TEXT NOT NULL,
+                        sessionRecordId TEXT NOT NULL,
+                        stageIndex INTEGER NOT NULL,
+                        stage TEXT NOT NULL,
+                        startEpochMs INTEGER NOT NULL,
+                        endEpochMs INTEGER NOT NULL,
+                        dataOrigin TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        FOREIGN KEY(sessionKey) REFERENCES health_connect_sessions(sessionKey)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )""".trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_health_connect_stage_intervals_sessionKey " +
+                        "ON health_connect_stage_intervals(sessionKey)"
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS health_connect_metric_samples (
+                        sampleKey TEXT NOT NULL PRIMARY KEY,
+                        sessionKey TEXT NOT NULL,
+                        sessionRecordId TEXT NOT NULL,
+                        metricType TEXT NOT NULL,
+                        recordId TEXT NOT NULL,
+                        sampleIndex INTEGER NOT NULL,
+                        timeEpochMs INTEGER NOT NULL,
+                        value REAL NOT NULL,
+                        unit TEXT NOT NULL,
+                        dataOrigin TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        FOREIGN KEY(sessionKey) REFERENCES health_connect_sessions(sessionKey)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )""".trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_health_connect_metric_samples_sessionKey " +
+                        "ON health_connect_metric_samples(sessionKey)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_health_connect_metric_samples_metricType_timeEpochMs " +
+                        "ON health_connect_metric_samples(metricType, timeEpochMs)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: DaylightDatabase? = null
 
@@ -110,8 +208,8 @@ abstract class DaylightDatabase : RoomDatabase() {
                     DaylightDatabase::class.java,
                     "daylight_clock.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    // Fail closed on an unsupported downgrade rather than deleting user data.
                     .build()
                     .also { INSTANCE = it }
             }

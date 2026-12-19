@@ -336,10 +336,14 @@ class WakeWidgetProvider : AppWidgetProvider() {
             val localizedStatus = when (snap.wakeStatusLabel) {
                 "high_personalization_requires_external_validation" -> locCtx.getString(R.string.wake_status_high)
                 "partially_personalized" -> locCtx.getString(R.string.wake_status_partial)
-                else -> locCtx.getString(R.string.wake_status_provisional)
+                "provisional_not_personalized" -> locCtx.getString(R.string.wake_status_provisional)
+                else -> ""
             }
             views.setTextViewText(R.id.widget_wake_status, localizedStatus)
-            views.setViewVisibility(R.id.widget_wake_status, if (showSub) View.VISIBLE else View.GONE)
+            views.setViewVisibility(
+                R.id.widget_wake_status,
+                if (showSub && localizedStatus.isNotBlank()) View.VISIBLE else View.GONE
+            )
             views.setOnClickPendingIntent(
                 R.id.widget_root,
                 WidgetUpdateCoordinator.launchRoutePendingIntent(locCtx, AppRoute.WAKE, 4401 + widgetId)
