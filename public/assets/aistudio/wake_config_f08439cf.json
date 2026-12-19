@@ -1,0 +1,90 @@
+{
+  "timezone": "Europe/Moscow",
+  "sleep_onset": {
+    "last_activity_semantics": "last_movement",
+    "activity_epoch_minutes": 1.0,
+    "latency_mean_minutes": 10.0,
+    "latency_sd_minutes": 8.0,
+    "latency_max_minutes": 60.0,
+    "manual_sleep_onset_sd_minutes": 1.0,
+    "accepted_calibration_sources": [
+      "PSG"
+    ],
+    "min_personal_observations": 5,
+    "min_personal_nights": 3,
+    "calibration_max_latency_minutes": 120.0
+  },
+  "process_s": {
+    "tau_wake_hours": 18.2,
+    "tau_sleep_hours": 4.2,
+    "initial_state": 0.5,
+    "recommended_history_days": 7.0
+  },
+  "process_c": {
+    "period_hours": 24.0,
+    "phase_origin_at": null,
+    "phase_origin_source": "unanchored",
+    "harmonics": [
+      0.97,
+      0.22,
+      0.07,
+      0.03,
+      0.001
+    ]
+  },
+  "cycle": {
+    "mean_minutes": 99.5,
+    "coefficient_of_variation": 0.293,
+    "source": "population_prior_2023_PSG_cycle_study",
+    "boundary_tolerance_minutes": 8.0,
+    "min_personal_observations": 5,
+    "min_observations_per_cycle_index": 3,
+    "allow_population_prior_alignment": false,
+    "accepted_methods": [
+      "PSG"
+    ]
+  },
+  "stages": {
+    "accepted_methods": [
+      "PSG"
+    ],
+    "minimum_nights": 3,
+    "bin_minutes": 5,
+    "dirichlet_alpha": 0.5
+  },
+  "alarm": {
+    "minimum_sleep_hours": 8.0,
+    "target_sleep_hours": 9.0,
+    "minimum_sleep_probability": 0.9,
+    "candidate_step_minutes": 1
+  },
+  "score_weights": {
+    "homeostatic": 0.35,
+    "circadian": 0.2,
+    "cycle": 0.1,
+    "stage": 0.15,
+    "sleep_adequacy": 0.2,
+    "light": 0.05
+  },
+  "simulation": {
+    "samples": 3000,
+    "random_seed": 20261218
+  },
+  "calibration": {
+    "swa_min_points": 20,
+    "swa_min_nights": 5,
+    "tau_wake_hours_min": 10.0,
+    "tau_wake_hours_max": 30.0,
+    "tau_wake_hours_step": 0.5,
+    "tau_sleep_hours_min": 1.0,
+    "tau_sleep_hours_max": 6.0,
+    "tau_sleep_hours_step": 0.1
+  },
+  "light": {
+    "eye_state": "closed",
+    "prewake_lookback_minutes": 60,
+    "max_gap_minutes": 10.0,
+    "minimum_coverage_fraction": 0.8,
+    "dose_scale_lux_hours": 30.0
+  }
+}

@@ -1,0 +1,281 @@
+{
+  "schemaVersion": "1.1.0",
+  "product": "Daylight Clock",
+  "designCanon": "1.3.0",
+  "units": {
+    "native": "dp",
+    "mockup": "css-px",
+    "spacingBase": 4
+  },
+  "breakpoints": {
+    "compact": {
+      "min": 0,
+      "maxExclusive": 600
+    },
+    "medium": {
+      "min": 600,
+      "maxExclusive": 840
+    },
+    "expanded": {
+      "min": 840,
+      "maxExclusive": 1200
+    },
+    "large": {
+      "min": 1200,
+      "maxExclusive": 1600
+    },
+    "extraLarge": {
+      "min": 1600,
+      "maxExclusive": null
+    }
+  },
+  "spacing": {
+    "0": 0,
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "8": 32,
+    "10": 40,
+    "12": 48,
+    "16": 64
+  },
+  "shape": {
+    "screenCornerRadius": {
+      "default": 28,
+      "min": 0,
+      "max": 48,
+      "presets": [
+        0,
+        12,
+        22,
+        32,
+        44
+      ]
+    },
+    "downMenuTopRadius": "screenCornerRadius",
+    "modalTopRadius": "screenCornerRadius",
+    "mainContainerRadius": "screenCornerRadius",
+    "cardRadiusMultiplier": 0.86,
+    "cardRadiusMin": 12,
+    "alarmCardRadiusCompact": 23,
+    "controlRadius": 14,
+    "pillRadius": 999
+  },
+  "typography": {
+    "timeDisplay": {
+      "fontFamily": "Noto Sans Display Condensed ExtraLight",
+      "mockupFace": "embedded WOFF2 data URI in DaylightClock.html",
+      "license": "SIL Open Font License 1.1",
+      "fontWeight": 200,
+      "intent": "very tall, very narrow, light, tabular display numerals; time is the dominant graphic object",
+      "numeric": "lining-nums tabular-nums",
+      "letterSpacingEm": -0.065,
+      "horizontalOpticalAdjustment": 0.78,
+      "horizontalAdjustmentPolicy": "small optical adjustment only; never use scaleX 0.50/0.51",
+      "alarmMockupFontSize": "clamp(108px,10vw,150px), compact viewport override 88–112px",
+      "nativeRequirement": "bundle the same licensed font asset as a project font resource and verify rendered Android screenshots; do not substitute a system condensed font without owner review",
+      "amPm": "secondary 17–18px, lower-right anchor",
+      "accessibility": "separate localized spoken-time semantic label"
+    },
+    "stopwatch": {
+      "intent": "condensed tabular time display",
+      "fontFamily": "Noto Sans Display Condensed ExtraLight",
+      "weight": 200,
+      "numeric": "tabular-nums"
+    },
+    "headline": {
+      "weight": 720,
+      "letterSpacingEm": -0.055
+    },
+    "title": {
+      "weight": 700
+    },
+    "body": {
+      "lineHeight": 1.5
+    },
+    "label": {
+      "size": 9,
+      "weight": 800,
+      "letterSpacingEm": 0.15
+    }
+  },
+  "motion": {
+    "downMenuEnterMs": 320,
+    "screenTransitionMs": 220,
+    "controlFeedbackMs": 180,
+    "reduceMotion": "disable large translations, spring overshoot and decorative continuous motion"
+  },
+  "accessibility": {
+    "minTouchTargetDp": 48,
+    "supportsFontScaling": true,
+    "talkBack": true,
+    "keyboardAndDpad": true,
+    "statusNotByColorOnly": true
+  },
+  "palettes": {
+    "midnight-plum": {
+      "mode": "dark",
+      "background": "#150a19",
+      "surface": "#1e1025",
+      "surface2": "#281431",
+      "surface3": "#38203f",
+      "text": "#fff1fb",
+      "muted": "#c0aabe",
+      "border": "#4b3154",
+      "accent": "#ff8296",
+      "accentText": "#451020",
+      "secondary": "#c5a4f2",
+      "secondaryText": "#24133e",
+      "teal": "#8bd8c8",
+      "warning": "#f2c27d",
+      "danger": "#ff8e89",
+      "shadow": "rgba(7,2,12,.55)"
+    },
+    "sunrise": {
+      "mode": "light",
+      "background": "#fbf0e9",
+      "surface": "#fff8f3",
+      "surface2": "#f4e3dc",
+      "surface3": "#ead2cb",
+      "text": "#39242a",
+      "muted": "#806a6d",
+      "border": "#e5c9c3",
+      "accent": "#ed7180",
+      "accentText": "#fff9f7",
+      "secondary": "#c07d50",
+      "secondaryText": "#fff8f3",
+      "teal": "#317d76",
+      "warning": "#a66d28",
+      "danger": "#b84c4a",
+      "shadow": "rgba(86,43,43,.12)"
+    },
+    "graphite": {
+      "mode": "dark",
+      "background": "#171a1e",
+      "surface": "#20252b",
+      "surface2": "#2a3038",
+      "surface3": "#343c45",
+      "text": "#edf0f3",
+      "muted": "#aab2bc",
+      "border": "#3b444d",
+      "accent": "#c4d0df",
+      "accentText": "#202833",
+      "secondary": "#91a5bb",
+      "secondaryText": "#17212b",
+      "teal": "#91c6b8",
+      "warning": "#e6c17b",
+      "danger": "#e49c99",
+      "shadow": "rgba(0,0,0,.42)"
+    },
+    "ocean": {
+      "mode": "dark",
+      "background": "#101c28",
+      "surface": "#172737",
+      "surface2": "#20364a",
+      "surface3": "#2a455c",
+      "text": "#eaf7ff",
+      "muted": "#a5c0cf",
+      "border": "#2f5066",
+      "accent": "#6bd7e5",
+      "accentText": "#062b33",
+      "secondary": "#9aafff",
+      "secondaryText": "#192746",
+      "teal": "#83ddc4",
+      "warning": "#efc078",
+      "danger": "#ff9d9d",
+      "shadow": "rgba(0,8,18,.5)"
+    },
+    "lavender": {
+      "mode": "light",
+      "background": "#f3effb",
+      "surface": "#fbf9ff",
+      "surface2": "#eae3f7",
+      "surface3": "#ddd3ef",
+      "text": "#2f2741",
+      "muted": "#776d89",
+      "border": "#d5c9e6",
+      "accent": "#a784df",
+      "accentText": "#24133c",
+      "secondary": "#d18aa5",
+      "secondaryText": "#3e2030",
+      "teal": "#478e88",
+      "warning": "#a47a40",
+      "danger": "#c65f78",
+      "shadow": "rgba(58,37,83,.12)"
+    },
+    "amoled-black": {
+      "mode": "dark",
+      "background": "#000000",
+      "surface": "#080808",
+      "surface2": "#111111",
+      "surface3": "#1b1b1b",
+      "text": "#f4f4f4",
+      "muted": "#a1a1a1",
+      "border": "#2c2c2c",
+      "accent": "#ff8195",
+      "accentText": "#390b17",
+      "secondary": "#a98bed",
+      "secondaryText": "#24173b",
+      "teal": "#7edac8",
+      "warning": "#e9c27a",
+      "danger": "#ff9494",
+      "shadow": "rgba(0,0,0,.75)"
+    }
+  },
+  "shell": {
+    "globalHeader": "none",
+    "globalActions": {
+      "count": 2,
+      "actions": [
+        "notifications",
+        "settings"
+      ],
+      "shape": "circle",
+      "mockupDiameterCompactPx": 42,
+      "mockupDiameterWidePx": 44,
+      "nativeMinimumTouchTargetDp": 48,
+      "placement": "top-end"
+    },
+    "screenHeadings": false,
+    "screenSubtitles": false,
+    "copyDensity": "functional-labels-only"
+  },
+  "componentLayout": {
+    "composition": "each visible functional element is a bounded reusable component/container",
+    "state": "screen state is hoisted; components receive typed immutable state and callbacks",
+    "mockupContract": "data-component markers identify component boundaries",
+    "noMonolithicScreenComponents": true
+  },
+  "alarmCards": {
+    "compactColumns": 2,
+    "minimumTileWidthDp": 138,
+    "aspect": "tall-vertical",
+    "activeSurface": "accent-coral",
+    "inactiveSurface": "deep-plum-surface",
+    "timeDominant": true,
+    "showLongLabelsInCard": false,
+    "toggle": "integrated-bottom",
+    "menu": "top-end-overflow-dots"
+  },
+  "globe": {
+    "modes": [
+      "globe",
+      "list",
+      "combined"
+    ],
+    "sphereAspectRatio": "1:1",
+    "sizeRule": "min(maxSphereSize,availableWidth,availableHeight)",
+    "clipToViewport": true,
+    "dayNight": "timestamp-derived solar direction",
+    "rendererStatus": [
+      "3D",
+      "2D",
+      "unavailable"
+    ],
+    "timezoneBoundaries": "only with current licensed polygon data"
+  },
+  "downMenuTopRadius": "screenCornerRadius"
+}

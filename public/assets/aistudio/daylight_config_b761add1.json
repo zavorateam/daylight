@@ -1,0 +1,65 @@
+{
+  "location": {
+    "address": "Судостроительная улица, 27к3, Москва, Россия",
+    "latitude_deg": 55.684391,
+    "longitude_deg": 37.678478,
+    "timezone": "Europe/Moscow",
+    "observer_ground_elevation_m": 0.0,
+    "floor_index": 7,
+    "floor_to_floor_m": 2.65,
+    "window_height_above_ground_m": 17.5,
+    "geometry_status": "provisional; verify with floor plan or measurement",
+    "window_offset_east_m": 0.0,
+    "window_offset_north_m": 0.0,
+    "window_offset_status": "unknown; address marker is used until facade/window point is measured"
+  },
+  "room": {
+    "width_m": 4.5,
+    "depth_m": 8.2,
+    "height_m": 2.65,
+    "reflectance": {
+      "walls": 0.6,
+      "floor": 0.25,
+      "ceiling": 0.8,
+      "window_wall": 0.6
+    },
+    "geometry_status": "example values; replace with measurements"
+  },
+  "window": {
+    "azimuth_deg": 315.0,
+    "width_m": 1.8,
+    "height_m": 1.4,
+    "sill_height_m": 0.9,
+    "visible_transmittance": 0.65,
+    "open_area_fraction": 1.0,
+    "orientation_status": "approximate NW; confirm with compass/floor plan",
+    "glazing_status": "provisional; measure or obtain glazing specification"
+  },
+  "bed": {
+    "distance_from_window_m": 7.0,
+    "lateral_offset_m": 0.0,
+    "rotation_deg": 0.0,
+    "head_offset_from_center_m": 0.65,
+    "head_end_sign": 1.0,
+    "eye_height_above_floor_m": 0.75,
+    "eye_plane_azimuth_deg": null,
+    "eye_plane_elevation_deg": 90.0,
+    "orientation_note": "rotation changes eye position; eye-plane direction defaults toward window"
+  },
+  "model": {
+    "sky_model": "cie_general",
+    "window_grid_x": 9,
+    "window_grid_z": 7,
+    "room_grid_x": 5,
+    "room_grid_y": 5,
+    "room_grid_z": 4,
+    "radiosity_max_iterations": 60,
+    "radiosity_tolerance": 1e-07,
+    "skyline_azimuth_step_deg": 1.0,
+    "osm_fallback_floor_height_m": 3.0,
+    "exclude_near_origin_m": 4.0,
+    "cie_sky_type": 16,
+    "sky_normalization_altitude_steps": 90,
+    "sky_normalization_azimuth_steps": 360
+  }
+}

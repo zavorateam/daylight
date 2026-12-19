@@ -1,0 +1,6 @@
+{
+  "name": "Daylight Clock",
+  "description": "Локальное приложение часов: мировое время с интерактивным глобусом, будильники, таймеры, секундомер, Daylight Wake-up, история сна, настройки и галерея виджетов.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

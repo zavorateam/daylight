@@ -1,0 +1,1087 @@
+package com.example.feature.settings
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import android.app.Activity
+import android.os.Build
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.SyntheticRepositories
+import com.example.platform.AppLocaleManager
+import com.example.design.ActionButton
+import com.example.design.ActionVariant
+import com.example.design.BadgeTone
+import com.example.design.DaylightPalettes
+import com.example.design.DaylightTextField
+import com.example.design.DaylightTheme
+import com.example.design.DeliveryStatusCard
+import com.example.design.OptionChipGroup
+import com.example.design.PillChip
+import com.example.design.SectionDivider
+import com.example.design.SegmentedControl
+import com.example.design.SegmentedOption
+import com.example.design.SettingRow
+import com.example.design.StatusBadge
+import com.example.design.SwitchControl
+import com.example.domain.AnalogDial
+import com.example.domain.AppPreferences
+import com.example.domain.ClockFormat
+import com.example.domain.ClockStyle
+import com.example.domain.PlatformDeliveryStatus
+import com.example.domain.PrimaryTab
+import com.example.domain.SettingsSection
+import com.example.domain.ThemeMode
+import com.example.domain.ThemePaletteId
+import com.example.domain.WindowWidthClass
+import com.example.domain.WorldMode
+import com.example.ui.shell.primaryTabLabel
+import kotlin.math.roundToInt
+
+private data class SettingsSectionMeta(
+    val section: SettingsSection,
+    val labelRes: Int
+)
+
+private val SETTINGS_SECTIONS = listOf(
+    SettingsSectionMeta(SettingsSection.APPEARANCE, R.string.settings_appearance),
+    SettingsSectionMeta(SettingsSection.CLOCK, R.string.settings_clock),
+    SettingsSectionMeta(SettingsSection.NAVIGATION, R.string.settings_navigation),
+    SettingsSectionMeta(SettingsSection.ALARMS, R.string.settings_alarms),
+    SettingsSectionMeta(SettingsSection.TIMERS_SW, R.string.settings_timers_sw),
+    SettingsSectionMeta(SettingsSection.CONNECTIVITY, R.string.settings_connectivity),
+    SettingsSectionMeta(SettingsSection.WIDGETS, R.string.settings_widgets),
+    SettingsSectionMeta(SettingsSection.PRIVACY, R.string.settings_privacy),
+    SettingsSectionMeta(SettingsSection.ABOUT, R.string.settings_about)
+)
+
+@Composable
+fun SettingsScreen(
+    windowClass: WindowWidthClass,
+    selectedSection: SettingsSection,
+    preferences: AppPreferences,
+    deliveryStatus: PlatformDeliveryStatus,
+    integrations: com.example.data.integrations.IntegrationsUiState = com.example.data.integrations.IntegrationsUiState(),
+    onRequestNotifications: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onRequestCalendarPermission: () -> Unit = {},
+    onRefreshCalendar: () -> Unit = {},
+    onRequestLocationPermission: () -> Unit = {},
+    onRefreshLocation: () -> Unit = {},
+    onSetManualLocation: (Double, Double) -> Unit = { _, _ -> },
+    onRefreshWeather: () -> Unit = {},
+    onSaveHomeAssistantToken: (String) -> Unit = {},
+    onClearHomeAssistantToken: () -> Unit = {},
+    onTestHomeAssistant: () -> Unit = {},
+    onSelectSection: (SettingsSection) -> Unit,
+    onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
+    onToggleTabVisibility: (PrimaryTab) -> Unit,
+    onExportDemo: () -> Unit,
+    onClearDemoHistory: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onBack)
+
+    val useSplit = windowClass >= WindowWidthClass.MEDIUM
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        if (useSplit) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 1080.dp)
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                SettingsSectionList(
+                    selectedSection = selectedSection,
+                    horizontal = false,
+                    onSelectSection = onSelectSection,
+                    modifier = Modifier.width(232.dp)
+                )
+                SettingsDetail(
+                    section = selectedSection,
+                    preferences = preferences,
+                    deliveryStatus = deliveryStatus,
+                    integrations = integrations,
+                    onRequestNotifications = onRequestNotifications,
+                    onOpenNotificationSettings = onOpenNotificationSettings,
+                    onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                    onRequestCalendarPermission = onRequestCalendarPermission,
+                    onRefreshCalendar = onRefreshCalendar,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onRefreshLocation = onRefreshLocation,
+                    onSetManualLocation = onSetManualLocation,
+                    onRefreshWeather = onRefreshWeather,
+                    onSaveHomeAssistantToken = onSaveHomeAssistantToken,
+                    onClearHomeAssistantToken = onClearHomeAssistantToken,
+                    onTestHomeAssistant = onTestHomeAssistant,
+                    onUpdatePreferences = onUpdatePreferences,
+                    onToggleTabVisibility = onToggleTabVisibility,
+                    onExportDemo = onExportDemo,
+                    onClearDemoHistory = onClearDemoHistory,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SettingsSectionList(
+                    selectedSection = selectedSection,
+                    horizontal = true,
+                    onSelectSection = onSelectSection
+                )
+                SettingsDetail(
+                    section = selectedSection,
+                    preferences = preferences,
+                    deliveryStatus = deliveryStatus,
+                    integrations = integrations,
+                    onRequestNotifications = onRequestNotifications,
+                    onOpenNotificationSettings = onOpenNotificationSettings,
+                    onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                    onRequestCalendarPermission = onRequestCalendarPermission,
+                    onRefreshCalendar = onRefreshCalendar,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onRefreshLocation = onRefreshLocation,
+                    onSetManualLocation = onSetManualLocation,
+                    onRefreshWeather = onRefreshWeather,
+                    onSaveHomeAssistantToken = onSaveHomeAssistantToken,
+                    onClearHomeAssistantToken = onClearHomeAssistantToken,
+                    onTestHomeAssistant = onTestHomeAssistant,
+                    onUpdatePreferences = onUpdatePreferences,
+                    onToggleTabVisibility = onToggleTabVisibility,
+                    onExportDemo = onExportDemo,
+                    onClearDemoHistory = onClearDemoHistory
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsSectionList(
+    selectedSection: SettingsSection,
+    horizontal: Boolean,
+    onSelectSection: (SettingsSection) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = DaylightTheme.colors
+    if (horizontal) {
+        SegmentedControl(
+            items = SETTINGS_SECTIONS.map { meta ->
+                SegmentedOption(
+                    value = meta.section,
+                    label = stringResource(meta.labelRes)
+                )
+            },
+            selected = selectedSection,
+            onSelect = onSelectSection,
+            scrollable = true,
+            testTagPrefix = "settings_sec",
+            modifier = modifier.fillMaxWidth()
+        )
+    } else {
+        Surface(
+            shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
+            color = c.surface,
+            border = BorderStroke(1.dp, c.border),
+            modifier = modifier
+        ) {
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                SETTINGS_SECTIONS.forEach { meta ->
+                    val isSelected = meta.section == selectedSection
+                    val label = stringResource(meta.labelRes)
+                    val fg = if (isSelected) c.accent else c.muted
+                    val activeBg = c.accent.copy(alpha = if (c.isDark) 0.22f else 0.16f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) activeBg else Color.Transparent)
+                            .clickable(role = Role.Tab) { onSelectSection(meta.section) }
+                            .semantics { selected = isSelected }
+                            .testTag("settings_sec_${meta.section.name.lowercase()}")
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = fg,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsDetail(
+    section: SettingsSection,
+    preferences: AppPreferences,
+    deliveryStatus: PlatformDeliveryStatus,
+    integrations: com.example.data.integrations.IntegrationsUiState = com.example.data.integrations.IntegrationsUiState(),
+    onRequestNotifications: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onRequestCalendarPermission: () -> Unit = {},
+    onRefreshCalendar: () -> Unit = {},
+    onRequestLocationPermission: () -> Unit = {},
+    onRefreshLocation: () -> Unit = {},
+    onSetManualLocation: (Double, Double) -> Unit = { _, _ -> },
+    onRefreshWeather: () -> Unit = {},
+    onSaveHomeAssistantToken: (String) -> Unit = {},
+    onClearHomeAssistantToken: () -> Unit = {},
+    onTestHomeAssistant: () -> Unit = {},
+    onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
+    onToggleTabVisibility: (PrimaryTab) -> Unit,
+    onExportDemo: () -> Unit,
+    onClearDemoHistory: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = DaylightTheme.colors
+    Surface(
+        shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
+        color = c.surface,
+        border = BorderStroke(1.dp, c.border),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            when (section) {
+                SettingsSection.APPEARANCE -> {
+                    ThemePalettePicker(
+                        selectedPalette = preferences.paletteId,
+                        onSelect = { id -> onUpdatePreferences { it.copy(paletteId = id) } }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SettingRow(
+                        title = stringResource(R.string.setting_theme_mode),
+                        stacked = true
+                    ) {
+                        SegmentedControl(
+                            options = listOf(
+                                ThemeMode.DARK to stringResource(R.string.theme_mode_dark),
+                                ThemeMode.LIGHT to stringResource(R.string.theme_mode_light),
+                                ThemeMode.SYSTEM to stringResource(R.string.theme_mode_system),
+                                ThemeMode.SCHEDULED to stringResource(R.string.theme_mode_scheduled)
+                            ),
+                            selected = preferences.themeMode,
+                            onSelect = { mode -> onUpdatePreferences { it.copy(themeMode = mode) } },
+                            testTagPrefix = "theme_mode"
+                        )
+                    }
+                    LanguageSelectorRow()
+                    ShapeControl(
+                        label = stringResource(R.string.setting_radius, preferences.screenCornerRadiusDp),
+                        value = preferences.screenCornerRadiusDp.toFloat(),
+                        valueRange = 0f..48f,
+                        onValueChange = { v -> onUpdatePreferences { it.copy(screenCornerRadiusDp = v.roundToInt()) } },
+                        testTag = "settings_radius_slider"
+                    )
+                    ShapeControl(
+                        label = stringResource(R.string.setting_card_scale, preferences.cardScale),
+                        value = preferences.cardScale,
+                        valueRange = 0.85f..1.15f,
+                        onValueChange = { v -> onUpdatePreferences { it.copy(cardScale = v) } },
+                        testTag = "settings_card_scale_slider"
+                    )
+                    ShapeControl(
+                        label = stringResource(R.string.setting_time_scale, preferences.timeScale),
+                        value = preferences.timeScale,
+                        valueRange = 0.85f..1.15f,
+                        onValueChange = { v -> onUpdatePreferences { it.copy(timeScale = v) } },
+                        testTag = "settings_time_scale_slider"
+                    )
+                    ShapeControl(
+                        label = stringResource(R.string.setting_surface_opacity, preferences.surfaceOpacityPercent),
+                        value = preferences.surfaceOpacityPercent.toFloat(),
+                        valueRange = 75f..100f,
+                        onValueChange = { v -> onUpdatePreferences { it.copy(surfaceOpacityPercent = v.roundToInt()) } },
+                        testTag = "settings_opacity_slider"
+                    )
+                    SettingRow(title = stringResource(R.string.setting_dynamic_color)) {
+                        SwitchControl(
+                            checked = preferences.dynamicColor,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(dynamicColor = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_dynamic_color)
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_reduce_motion)) {
+                        SwitchControl(
+                            checked = preferences.reduceMotion,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(reduceMotion = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_reduce_motion)
+                        )
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_haptics),
+                        showDivider = false
+                    ) {
+                        SwitchControl(
+                            checked = preferences.hapticsEnabled,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(hapticsEnabled = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_haptics)
+                        )
+                    }
+                }
+
+                SettingsSection.CLOCK -> {
+                    SettingRow(title = stringResource(R.string.setting_clock_format)) {
+                        OptionChipGroup(
+                            options = listOf(
+                                ClockFormat.H12 to stringResource(R.string.format_12h),
+                                ClockFormat.H24 to stringResource(R.string.format_24h)
+                            ),
+                            selected = preferences.clockFormat,
+                            onSelect = { f -> onUpdatePreferences { it.copy(clockFormat = f) } },
+                            testTagPrefix = "clock_fmt"
+                        )
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_global_clock_style),
+                        stacked = true
+                    ) {
+                        OptionChipGroup(
+                            options = listOf(
+                                ClockStyle.DIGITAL to stringResource(R.string.style_digital),
+                                ClockStyle.ANALOG to stringResource(R.string.style_analog),
+                                ClockStyle.HYBRID to stringResource(R.string.style_hybrid)
+                            ),
+                            selected = preferences.globalClockStyle,
+                            onSelect = { s -> onUpdatePreferences { it.copy(globalClockStyle = s) } },
+                            testTagPrefix = "global_style"
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_analog_dial)) {
+                        OptionChipGroup(
+                            options = listOf(
+                                AnalogDial.CLASSIC to stringResource(R.string.dial_classic),
+                                AnalogDial.MINIMAL to stringResource(R.string.dial_minimal)
+                            ),
+                            selected = preferences.analogDial,
+                            onSelect = { d -> onUpdatePreferences { it.copy(analogDial = d) } }
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_show_seconds)) {
+                        SwitchControl(
+                            checked = preferences.showSeconds,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(showSeconds = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_show_seconds)
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_show_date)) {
+                        SwitchControl(
+                            checked = preferences.showDate,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(showDate = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_show_date)
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_smooth_seconds)) {
+                        SwitchControl(
+                            checked = preferences.smoothSecondHand,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(smoothSecondHand = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_smooth_seconds)
+                        )
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_first_weekday),
+                        showDivider = false
+                    ) {
+                        OptionChipGroup(
+                            options = listOf(
+                                true to stringResource(R.string.weekday_mon),
+                                false to stringResource(R.string.weekday_sun)
+                            ),
+                            selected = preferences.firstWeekdayMonday,
+                            onSelect = { mon -> onUpdatePreferences { it.copy(firstWeekdayMonday = mon) } }
+                        )
+                    }
+                }
+
+                SettingsSection.NAVIGATION -> {
+                    SettingRow(
+                        title = stringResource(R.string.setting_nav_labels),
+                        subtitle = stringResource(R.string.setting_nav_labels_subtitle)
+                    ) {
+                        SwitchControl(
+                            checked = preferences.showNavLabels,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(showNavLabels = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_nav_labels),
+                            testTag = "settings_switch_nav_labels"
+                        )
+                    }
+
+                    SettingRow(
+                        title = stringResource(R.string.setting_home_screen),
+                        subtitle = stringResource(R.string.setting_home_screen_subtitle),
+                        stacked = true
+                    ) {
+                        SegmentedControl(
+                            options = listOf(
+                                PrimaryTab.WORLD to stringResource(R.string.nav_world),
+                                PrimaryTab.ALARMS to stringResource(R.string.nav_alarms),
+                                PrimaryTab.TIMERS to stringResource(R.string.nav_timers),
+                                PrimaryTab.STOPWATCH to stringResource(R.string.nav_stopwatch)
+                            ),
+                            selected = preferences.homeScreenTab,
+                            onSelect = { tab ->
+                                onUpdatePreferences { it.copy(homeScreenTab = tab) }
+                            },
+                            testTagPrefix = "settings_home_tab"
+                        )
+                    }
+
+                    AnimatedVisibility(visible = preferences.homeScreenTab == PrimaryTab.WORLD) {
+                        SettingRow(
+                            title = stringResource(R.string.setting_world_default_mode),
+                            subtitle = stringResource(R.string.setting_world_default_mode_subtitle),
+                            stacked = true
+                        ) {
+                            SegmentedControl(
+                                options = listOf(
+                                    WorldMode.COMBINED to stringResource(R.string.world_mode_combined_short),
+                                    WorldMode.GLOBE to stringResource(R.string.world_mode_globe_short),
+                                    WorldMode.LIST to stringResource(R.string.world_mode_list_short)
+                                ),
+                                selected = preferences.worldClockDefaultMode,
+                                onSelect = { mode ->
+                                    onUpdatePreferences { it.copy(worldClockDefaultMode = mode) }
+                                },
+                                testTagPrefix = "settings_world_default_mode"
+                            )
+                        }
+                    }
+
+                    SettingRow(
+                        title = stringResource(R.string.setting_nav_visible_sections),
+                        subtitle = stringResource(R.string.setting_nav_note),
+                        stacked = true,
+                        showDivider = false
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PrimaryTab.entries.forEach { tab ->
+                                PillChip(
+                                    label = primaryTabLabel(tab, short = false),
+                                    selected = tab in preferences.visibleTabs,
+                                    onClick = { onToggleTabVisibility(tab) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsSection.ALARMS -> {
+                    DeliveryStatusCard(
+                        status = deliveryStatus,
+                        onRequestNotifications = onRequestNotifications,
+                        onOpenNotificationSettings = onOpenNotificationSettings,
+                        onOpenExactAlarmSettings = onOpenExactAlarmSettings
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SettingRow(title = stringResource(R.string.setting_alarm_default_sound)) {
+                        StatusBadge(text = preferences.defaultAlarmSound, tone = BadgeTone.ACCENT)
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_alarm_default_snooze),
+                        stacked = true
+                    ) {
+                        SegmentedControl(
+                            options = SyntheticRepositories.snoozeOptions.map { it to "$it" },
+                            selected = preferences.defaultSnoozeMinutes,
+                            onSelect = { m -> onUpdatePreferences { it.copy(defaultSnoozeMinutes = m) } }
+                        )
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_alarm_default_autostop),
+                        stacked = true
+                    ) {
+                        SegmentedControl(
+                            options = SyntheticRepositories.autoStopOptions.map { it to "$it" },
+                            selected = preferences.defaultAutoStopMinutes,
+                            onSelect = { m -> onUpdatePreferences { it.copy(defaultAutoStopMinutes = m) } }
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_alarm_show_label)) {
+                        SwitchControl(
+                            checked = preferences.showAlarmLabel,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(showAlarmLabel = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_alarm_show_label),
+                            testTag = "settings_alarm_show_label"
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_alarm_show_days)) {
+                        SwitchControl(
+                            checked = preferences.showAlarmRepeatDays,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(showAlarmRepeatDays = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_alarm_show_days),
+                            testTag = "settings_alarm_show_days"
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_alarm_fade)) {
+                        SwitchControl(
+                            checked = preferences.defaultAlarmFade,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(defaultAlarmFade = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_alarm_fade)
+                        )
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_alarm_vibration),
+                        showDivider = false
+                    ) {
+                        SwitchControl(
+                            checked = preferences.defaultAlarmVibration,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(defaultAlarmVibration = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_alarm_vibration)
+                        )
+                    }
+                }
+
+                SettingsSection.TIMERS_SW -> {
+                    SettingRow(title = stringResource(R.string.setting_timer_keep_screen)) {
+                        SwitchControl(
+                            checked = preferences.timerKeepScreenOn,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(timerKeepScreenOn = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_timer_keep_screen)
+                        )
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_timer_sound),
+                        showDivider = false
+                    ) {
+                        StatusBadge(text = preferences.timerSoundName, tone = BadgeTone.NEUTRAL)
+                    }
+                }
+
+                SettingsSection.CONNECTIVITY -> {
+                    val haTokenInput = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+                    val manualLatInput = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+                    val manualLonInput = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+
+                    // Weather (Open-Meteo HTTPS, zero API key)
+                    SettingRow(
+                        title = stringResource(R.string.setting_source_weather),
+                        subtitle = integrationStatusLabel(integrations.weather.state, integrations.weather.errorDetail)
+                    ) {
+                        SwitchControl(
+                            checked = preferences.weatherSourceEnabled,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(weatherSourceEnabled = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_source_weather)
+                        )
+                    }
+                    if (preferences.weatherSourceEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            integrations.weather.temperatureC?.let { temp ->
+                                StatusBadge(
+                                    text = String.format(java.util.Locale.ROOT, "%.1f°C", temp),
+                                    tone = BadgeTone.ACCENT
+                                )
+                            }
+                            ActionButton(
+                                text = stringResource(R.string.integration_sync_now),
+                                variant = ActionVariant.SECONDARY,
+                                onClick = onRefreshWeather,
+                                testTag = "integration_weather_sync"
+                            )
+                        }
+                        SectionDivider()
+                    }
+
+                    // Location (opt-in Android LocationManager + manual fallback)
+                    SettingRow(
+                        title = stringResource(R.string.setting_location_auto),
+                        subtitle = integrationStatusLabel(integrations.location.state, integrations.location.errorDetail)
+                    ) {
+                        SwitchControl(
+                            checked = preferences.locationOptIn,
+                            onCheckedChange = { on ->
+                                onUpdatePreferences { it.copy(locationOptIn = on) }
+                                if (on) onRequestLocationPermission()
+                            },
+                            contentDescriptionText = stringResource(R.string.setting_location_auto)
+                        )
+                    }
+                    if (preferences.locationOptIn) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val lat = integrations.location.latitude
+                            val lon = integrations.location.longitude
+                            if (lat != null && lon != null) {
+                                StatusBadge(
+                                    text = String.format(java.util.Locale.ROOT, "%.3f, %.3f", lat, lon),
+                                    tone = BadgeTone.NEUTRAL
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DaylightTextField(
+                                    value = manualLatInput.value,
+                                    onValueChange = { manualLatInput.value = it },
+                                    label = stringResource(R.string.integration_lat_label),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DaylightTextField(
+                                    value = manualLonInput.value,
+                                    onValueChange = { manualLonInput.value = it },
+                                    label = stringResource(R.string.integration_lon_label),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ActionButton(
+                                    text = stringResource(R.string.integration_grant_permission),
+                                    variant = ActionVariant.GHOST,
+                                    onClick = onRequestLocationPermission
+                                )
+                                ActionButton(
+                                    text = stringResource(R.string.integration_apply_coords),
+                                    variant = ActionVariant.SECONDARY,
+                                    onClick = {
+                                        val pLat = manualLatInput.value.replace(',', '.').toDoubleOrNull()
+                                        val pLon = manualLonInput.value.replace(',', '.').toDoubleOrNull()
+                                        if (pLat != null && pLon != null) {
+                                            onSetManualLocation(pLat, pLon)
+                                        } else {
+                                            onRefreshLocation()
+                                        }
+                                    }
+                                )
+                            }
+                            SectionDivider()
+                        }
+                    }
+
+                    // Calendar (opt-in CalendarContract)
+                    SettingRow(
+                        title = stringResource(R.string.setting_calendar_opt_in),
+                        subtitle = integrationStatusLabel(integrations.calendar.state, integrations.calendar.errorDetail)
+                    ) {
+                        SwitchControl(
+                            checked = preferences.calendarOptIn,
+                            onCheckedChange = { on ->
+                                onUpdatePreferences { it.copy(calendarOptIn = on) }
+                                if (on) onRequestCalendarPermission()
+                            },
+                            contentDescriptionText = stringResource(R.string.setting_calendar_opt_in)
+                        )
+                    }
+                    if (preferences.calendarOptIn) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            StatusBadge(
+                                text = stringResource(
+                                    R.string.integration_calendar_count,
+                                    integrations.calendar.calendars.size,
+                                    integrations.calendar.upcomingEvents.size
+                                ),
+                                tone = BadgeTone.NEUTRAL
+                            )
+                            ActionButton(
+                                text = stringResource(R.string.integration_sync_now),
+                                variant = ActionVariant.SECONDARY,
+                                onClick = onRefreshCalendar
+                            )
+                        }
+                        SectionDivider()
+                    }
+
+                    // Home Assistant (opt-in + Keystore-encrypted token)
+                    SettingRow(
+                        title = stringResource(R.string.setting_ha_opt_in),
+                        subtitle = integrationStatusLabel(
+                            integrations.homeAssistant.state,
+                            integrations.homeAssistant.errorDetail
+                        )
+                    ) {
+                        SwitchControl(
+                            checked = preferences.homeAssistantOptIn,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(homeAssistantOptIn = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_ha_opt_in),
+                            testTag = "settings_ha_toggle"
+                        )
+                    }
+                    if (preferences.homeAssistantOptIn) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DaylightTextField(
+                                value = preferences.homeAssistantUrl,
+                                onValueChange = { url -> onUpdatePreferences { it.copy(homeAssistantUrl = url) } },
+                                label = stringResource(R.string.setting_ha_url),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                            )
+                            DaylightTextField(
+                                value = haTokenInput.value,
+                                onValueChange = { haTokenInput.value = it },
+                                label = stringResource(R.string.ha_token_label),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                visualTransformation = PasswordVisualTransformation()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StatusBadge(
+                                    text = stringResource(
+                                        if (integrations.homeAssistant.hasStoredToken) R.string.ha_token_stored
+                                        else R.string.ha_token_missing
+                                    ),
+                                    tone = if (integrations.homeAssistant.hasStoredToken) BadgeTone.ACCENT else BadgeTone.NEUTRAL
+                                )
+                                integrations.homeAssistant.entityCount?.let { count ->
+                                    StatusBadge(
+                                        text = stringResource(R.string.ha_entities_count, count),
+                                        tone = BadgeTone.NEUTRAL
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ActionButton(
+                                    text = stringResource(R.string.action_save),
+                                    variant = ActionVariant.PRIMARY,
+                                    onClick = {
+                                        onSaveHomeAssistantToken(haTokenInput.value)
+                                        haTokenInput.value = ""
+                                    },
+                                    testTag = "ha_save_token_button"
+                                )
+                                ActionButton(
+                                    text = stringResource(R.string.integration_test_connection),
+                                    variant = ActionVariant.SECONDARY,
+                                    onClick = onTestHomeAssistant,
+                                    testTag = "ha_test_button"
+                                )
+                                if (integrations.homeAssistant.hasStoredToken) {
+                                    ActionButton(
+                                        text = stringResource(R.string.action_delete),
+                                        variant = ActionVariant.GHOST,
+                                        onClick = onClearHomeAssistantToken
+                                    )
+                                }
+                            }
+                            SectionDivider()
+                        }
+                    }
+
+                    SettingRow(
+                        title = stringResource(R.string.setting_offline_mode),
+                        subtitle = stringResource(R.string.setting_connectivity_note)
+                    ) {
+                        SwitchControl(
+                            checked = preferences.appOfflineMode,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(appOfflineMode = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_offline_mode)
+                        )
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_data_saver),
+                        showDivider = false
+                    ) {
+                        SwitchControl(
+                            checked = preferences.dataSaver,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(dataSaver = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_data_saver)
+                        )
+                    }
+                }
+
+                SettingsSection.PRIVACY -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ActionButton(
+                            text = stringResource(R.string.setting_privacy_export),
+                            variant = ActionVariant.SECONDARY,
+                            onClick = onExportDemo,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ActionButton(
+                        text = stringResource(R.string.setting_privacy_delete),
+                        variant = ActionVariant.DANGER,
+                        onClick = onClearDemoHistory,
+                        testTag = "privacy_clear_history_button"
+                    )
+                }
+
+                SettingsSection.ABOUT -> {
+                    SettingRow(title = stringResource(R.string.setting_about_app)) {
+                        StatusBadge(text = stringResource(R.string.setting_about_phase), tone = BadgeTone.ACCENT)
+                    }
+                    SettingRow(title = stringResource(R.string.setting_about_model)) {
+                        StatusBadge(text = stringResource(R.string.setting_about_model_ver), tone = BadgeTone.WARNING)
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.setting_about_font),
+                        subtitle = stringResource(R.string.setting_about_font_note),
+                        showDivider = false
+                    ) {
+                        StatusBadge(text = "OFL 1.1", tone = BadgeTone.NEUTRAL)
+                    }
+                }
+
+                SettingsSection.WIDGETS -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+fun ThemePalettePicker(
+    selectedPalette: ThemePaletteId,
+    onSelect: (ThemePaletteId) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = DaylightTheme.colors
+    val normalizedSelected = DaylightPalettes.normalizeId(selectedPalette)
+    val previewDark = c.isDark
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val cols = if (maxWidth >= 560.dp) 4 else 2
+        val gap = 10.dp
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            DaylightPalettes.pairs.chunked(cols).forEach { rowPairs ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    rowPairs.forEach { pair ->
+                        val pal = pair.resolve(previewDark)
+                        val opp = pair.resolve(!previewDark)
+                        val isSelected = pair.id == normalizedSelected
+                        Surface(
+                            onClick = { onSelect(pair.id) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = c.surface2,
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) c.accent else c.border
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("palette_${pair.id.name.lowercase()}")
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(pal.background)
+                                        .padding(7.dp),
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 22.dp, height = 22.dp)
+                                            .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                            .background(pal.surface2)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 22.dp, height = 28.dp)
+                                            .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                            .background(pal.accent)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 18.dp, height = 18.dp)
+                                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                            .background(pal.secondary)
+                                    )
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    // Shows opposite light/dark counterpart accent subtly
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(opp.background)
+                                            .border(1.5.dp, opp.accent, RoundedCornerShape(6.dp))
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(7.dp))
+                                Text(
+                                    text = stringResource(pair.displayNameRes),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) c.accent else c.text,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    if (rowPairs.size < cols) {
+                        repeat(cols - rowPairs.size) { Spacer(modifier = Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ShapeControl(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    testTag: String? = null
+) {
+    val c = DaylightTheme.colors
+    SettingRow(title = label) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = c.accent,
+                activeTrackColor = c.accent,
+                inactiveTrackColor = c.surface3
+            ),
+            modifier = Modifier
+                .width(156.dp)
+                .let { if (testTag != null) it.testTag(testTag) else it }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LanguageSelectorRow() {
+    val context = LocalContext.current
+    val selectedTag = AppLocaleManager.getSelectedLanguageTag(context)
+    val systemLabel = stringResource(R.string.language_system)
+    SettingRow(
+        title = stringResource(R.string.setting_language),
+        subtitle = stringResource(R.string.setting_language_subtitle),
+        stacked = true
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AppLocaleManager.supportedLanguages.forEach { option ->
+                val label = if (option.tag.isEmpty()) systemLabel else option.nativeLabel
+                PillChip(
+                    label = label,
+                    selected = selectedTag == option.tag,
+                    onClick = {
+                        if (selectedTag != option.tag) {
+                            AppLocaleManager.setAppLanguage(context, option.tag)
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                (context as? Activity)?.recreate()
+                            }
+                        }
+                    },
+                    testTag = "settings_lang_${option.tag.ifEmpty { "system" }}"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun integrationStatusLabel(
+    state: com.example.data.integrations.IntegrationState,
+    errorDetail: String?
+): String = when (state) {
+    com.example.data.integrations.IntegrationState.DISABLED ->
+        stringResource(R.string.integration_status_disabled)
+    com.example.data.integrations.IntegrationState.PERMISSION_REQUIRED ->
+        stringResource(R.string.integration_status_permission)
+    com.example.data.integrations.IntegrationState.OFFLINE_BLOCKED ->
+        stringResource(R.string.integration_status_offline)
+    com.example.data.integrations.IntegrationState.CONNECTING ->
+        stringResource(R.string.integration_status_connecting)
+    com.example.data.integrations.IntegrationState.CONNECTED ->
+        stringResource(R.string.integration_status_connected)
+    com.example.data.integrations.IntegrationState.ERROR ->
+        stringResource(R.string.integration_status_error, errorDetail?.takeIf { it.isNotBlank() } ?: "—")
+}

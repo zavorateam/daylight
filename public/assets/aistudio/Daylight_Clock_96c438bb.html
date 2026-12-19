@@ -1,0 +1,1706 @@
+<!doctype html>
+<html lang="ru" data-theme="dark" data-palette="midnight-plum">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#150a19" />
+  <title>Daylight Clock</title>
+  <!-- Подключение Google Fonts: Noto Sans Display (Condensed ExtraLight 200) и Noto Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Display:wdth,wght@62.5..100,200&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #150a19;
+      --surface: #1e1025;
+      --surface-2: #281431;
+      --surface-3: #38203f;
+      --text: #fff1fb;
+      --muted: #c0aabe;
+      --border: #4b3154;
+      --accent: #ff8296;
+      --accent-text: #451020;
+      --secondary: #c5a4f2;
+      --secondary-text: #24133e;
+      --teal: #8bd8c8;
+      --warning: #f2c27d;
+      --danger: #ff8e89;
+      --shadow: rgba(7, 2, 12, 0.55);
+      --r-app: 28px;
+      --r-card: 25px;
+      --r-control: 999px;
+      --card-scale: 1;
+      --time-scale: 1;
+      --motion: 1;
+      --nav-width: 84px;
+      --content-max: 1480px;
+      --font-time: "Noto Sans Display", system-ui, sans-serif;
+      font-family: "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); overflow-x: clip; }
+    body { min-width: 320px; }
+    button, input, select { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    svg { display: block; }
+
+    /* Глобальные круглые кнопки в правом верхнем углу */
+    .top-actions {
+      position: fixed;
+      z-index: 70;
+      top: calc(10px + env(safe-area-inset-top));
+      right: 12px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      pointer-events: none;
+    }
+    .top-actions .top-action {
+      pointer-events: auto;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+      color: var(--text);
+      border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.22);
+      backdrop-filter: blur(16px);
+      position: relative;
+      transition: background 0.2s, transform 0.2s, border-color 0.2s;
+    }
+    .top-actions .top-action:hover { background: var(--surface-3); border-color: var(--accent); transform: translateY(-1px); }
+    .top-actions .top-action svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .notification-dot {
+      position: absolute;
+      top: 9px;
+      right: 9px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px var(--surface-2);
+    }
+    .notification-dot.hidden { display: none; }
+
+    /* Боковой Navigation Rail (широкий экран) */
+    .nav-rail {
+      position: fixed;
+      z-index: 25;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: var(--nav-width);
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px 10px 16px;
+      gap: 20px;
+    }
+    .brand-mark {
+      width: 46px;
+      height: 46px;
+      position: relative;
+      border-radius: 16px;
+      background: linear-gradient(145deg, var(--surface-3), var(--surface));
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      flex: 0 0 auto;
+    }
+    .brand-orbit { width: 28px; height: 28px; border: 1.5px solid var(--secondary); border-radius: 50%; transform: rotate(-28deg) scaleX(0.68); }
+    .brand-sun { position: absolute; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 16px var(--accent); }
+    #rail-items { display: flex; flex: 1; width: 100%; flex-direction: column; gap: 8px; }
+    .nav-item {
+      min-height: 54px;
+      width: 100%;
+      border: 0;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      background: transparent;
+      color: var(--muted);
+      position: relative;
+      transition: color 0.2s, background 0.2s;
+    }
+    .nav-item svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .nav-item span { font-size: 9px; font-weight: 600; line-height: 1.1; text-align: center; }
+    .nav-item:hover { background: var(--surface-2); color: var(--text); }
+    .nav-item.active { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent); }
+    .nav-item.active::before { content: ""; position: absolute; left: -10px; width: 3px; height: 24px; border-radius: 0 4px 4px 0; background: var(--accent); }
+    .rail-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+
+    .icon-button {
+      width: 44px;
+      height: 44px;
+      border: 1px solid transparent;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: transparent;
+      color: var(--text);
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .icon-button:hover { background: var(--surface-2); border-color: var(--border); }
+    .icon-button svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .main-content { margin-left: var(--nav-width); padding: 64px clamp(16px, 2.4vw, 36px) 44px; min-height: 100dvh; }
+    .screen-root { width: 100%; max-width: var(--content-max); margin: 0 auto; min-width: 0; }
+    .bottom-nav { display: none; }
+
+    /* Базовые контролы */
+    .muted { color: var(--muted); }
+    .small { font-size: 11px; }
+    .tiny { font-size: 9px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .badge.accent { background: color-mix(in srgb, var(--accent) 15%, var(--surface)); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 33%, var(--border)); }
+    .badge.teal { background: color-mix(in srgb, var(--teal) 14%, var(--surface)); color: var(--teal); }
+    .badge.warn { background: color-mix(in srgb, var(--warning) 15%, var(--surface)); color: var(--warning); }
+    .mock-tag { display: inline-flex; align-items: center; gap: 6px; color: var(--warning); font-size: 9px; letter-spacing: 0.1em; font-weight: 700; }
+    .mock-dot { width: 6px; height: 6px; background: var(--warning); border-radius: 50%; }
+
+    .primary-button, .secondary-button, .ghost-button, .danger-button {
+      min-height: 44px;
+      border: 0;
+      border-radius: var(--r-control);
+      padding: 0 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      transition: transform 0.18s, filter 0.18s;
+    }
+    .primary-button { background: var(--accent); color: var(--accent-text); }
+    .secondary-button { background: var(--surface-3); color: var(--text); border: 1px solid var(--border); }
+    .ghost-button { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .danger-button { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border)); }
+    .primary-button:hover, .secondary-button:hover, .ghost-button:hover, .danger-button:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .primary-button svg, .secondary-button svg, .ghost-button svg, .danger-button svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-only { width: 42px; min-width: 42px; height: 42px; border-radius: 50%; padding: 0; }
+    .button-row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+
+    .input {
+      width: 100%;
+      min-height: 44px;
+      padding: 9px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      outline: none;
+    }
+    .field { display: grid; gap: 6px; margin-bottom: 13px; }
+    .field label { font-size: 11px; font-weight: 600; color: var(--muted); }
+
+    .switch { display: inline-flex; align-items: center; cursor: pointer; position: relative; }
+    .switch input { position: absolute; opacity: 0; pointer-events: none; }
+    .switch-track { width: 48px; height: 28px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--border); padding: 3px; display: flex; align-items: center; transition: background 0.2s; }
+    .switch-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform 0.2s, background 0.2s; }
+    .switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
+    .switch input:checked + .switch-track .switch-thumb { transform: translateX(20px); background: var(--accent-text); }
+
+    .range { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .segmented { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); gap: 2px; max-width: 100%; overflow-x: auto; }
+    .segmented button { white-space: nowrap; min-height: 34px; padding: 0 13px; border: 0; border-radius: 999px; color: var(--muted); background: transparent; font-size: 10px; font-weight: 700; }
+    .segmented button.selected { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .pill { border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); padding: 7px 12px; border-radius: 999px; font-size: 11px; font-weight: 600; min-height: 36px; }
+    .pill.selected { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+
+    /* ===== ЭКРАН 1: БУДИЛЬНИКИ (Референсная сетка 2xN) ===== */
+    .alarm-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+    .alarm-card {
+      position: relative;
+      height: calc(clamp(284px, 32vw, 354px) * var(--card-scale));
+      padding: 14px 13px;
+      overflow: hidden;
+      border-radius: var(--r-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      background: var(--surface-2);
+      border: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
+      transition: transform 0.18s, background 0.2s;
+    }
+    .alarm-card:hover { transform: translateY(-2px); }
+    .alarm-card.enabled { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+
+    .alarm-card-menu {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 8;
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      padding: 0;
+      background: transparent;
+      color: var(--muted);
+      opacity: 0.85;
+    }
+    .alarm-card-menu:hover { background: rgba(255, 255, 255, 0.08); opacity: 1; }
+    .alarm-card.enabled .alarm-card-menu { color: color-mix(in srgb, var(--accent-text) 78%, transparent); }
+    .alarm-card.enabled .alarm-card-menu:hover { background: rgba(0, 0, 0, 0.08); }
+    .alarm-card-menu svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+    .alarm-time {
+      position: relative;
+      z-index: 1;
+      display: block;
+      height: clamp(148px, 18vw, 184px);
+      margin: 16px 0 0;
+      width: 100%;
+      white-space: nowrap;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .alarm-numerals {
+      display: inline-block;
+      font-family: var(--font-time);
+      font-variation-settings: "wdth" 68, "wght" 200;
+      font-size: calc(clamp(104px, 10.2vw, 140px) * var(--time-scale));
+      font-weight: 200;
+      font-stretch: condensed;
+      font-variant-numeric: lining-nums tabular-nums;
+      letter-spacing: -0.05em;
+      line-height: 0.9;
+      transform: scaleX(0.84);
+      transform-origin: left top;
+    }
+    .alarm-period {
+      position: absolute;
+      right: 4px;
+      bottom: 6px;
+      font-family: var(--font-time);
+      font-variation-settings: "wdth" 75, "wght" 200;
+      font-size: 18px;
+      line-height: 1;
+      font-weight: 200;
+      color: var(--muted);
+    }
+    .alarm-card.enabled .alarm-period { color: color-mix(in srgb, var(--accent-text) 86%, transparent); }
+
+    .alarm-card-bottom {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: auto;
+      padding-top: 10px;
+    }
+    .alarm-card .switch-track {
+      width: 54px;
+      height: 31px;
+      padding: 4px;
+      background: color-mix(in srgb, var(--muted) 13%, var(--surface-3));
+      border-color: color-mix(in srgb, var(--muted) 18%, var(--border));
+    }
+    .alarm-card .switch-thumb { width: 21px; height: 21px; }
+    .alarm-card .switch input:checked + .switch-track .switch-thumb { transform: translateX(21px); }
+    .alarm-card.enabled .switch-track { background: rgba(73, 8, 39, 0.42); border-color: rgba(73, 8, 39, 0.48); }
+    .alarm-card.enabled .switch-thumb { background: var(--accent); box-shadow: 0 1px 5px rgba(54, 0, 22, 0.26); }
+
+    .alarm-floating-actions {
+      position: relative;
+      z-index: 2;
+      width: min(100%, 600px);
+      margin: 14px auto 0;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 10px;
+    }
+    .round-fab {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--accent);
+      color: var(--accent-text);
+      border: 0;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+      flex: 0 0 auto;
+    }
+    .round-fab.secondary-fab {
+      width: 44px;
+      height: 44px;
+      background: var(--surface-2);
+      color: var(--secondary);
+      border: 1px solid var(--border);
+      box-shadow: none;
+    }
+    .round-fab svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* ===== ЭКРАН 2: МИРОВОЕ ВРЕМЯ И 3D/2D ГЛОБУС ===== */
+    .world-controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 5px;
+      margin: 0 auto 12px;
+      width: max-content;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .mode-icon {
+      width: 38px;
+      height: 38px;
+      border: 0;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: transparent;
+      color: var(--muted);
+    }
+    .mode-icon.selected { background: var(--surface-3); color: var(--accent); }
+    .mode-icon svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .world-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.75fr); gap: 12px; align-items: start; }
+    .world-layout.list-only { grid-template-columns: minmax(0, 1fr); max-width: 760px; margin: 0 auto; }
+    .world-layout.globe-only { grid-template-columns: minmax(0, 1fr); max-width: 680px; margin: 0 auto; }
+
+    .globe-panel {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      overflow: hidden;
+      border-radius: var(--r-card);
+      background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--secondary) 9%, var(--surface)) 0%, var(--surface) 68%);
+      border: 1px solid var(--border);
+    }
+    .globe-topline { position: absolute; z-index: 3; top: 10px; right: 10px; display: flex; align-items: center; gap: 6px; }
+    .renderer-status {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 34px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface-3) 84%, transparent);
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      backdrop-filter: blur(12px);
+    }
+    .renderer-status[data-renderer="webgl"] { color: var(--teal); }
+    .globe-add-city { width: 34px; height: 34px; min-width: 34px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+    .globe-add-city svg { width: 16px; height: 16px; }
+
+    .globe-stage { width: 100%; aspect-ratio: 1.08/1; margin: 0 auto; display: grid; place-items: center; overflow: hidden; }
+    .globe-canvas-wrap {
+      position: relative;
+      width: min(100%, min(340px, 42dvh));
+      aspect-ratio: 1;
+      overflow: hidden;
+      border-radius: 50%;
+      isolation: isolate;
+      filter: drop-shadow(0 12px 22px rgba(15, 28, 56, 0.28));
+    }
+    #globe-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: 50%; cursor: grab; }
+    #globe-canvas.dragging { cursor: grabbing; }
+    .globe-overlay { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; pointer-events: none; }
+
+    .city-marker {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      padding: 4px;
+      display: grid;
+      justify-items: center;
+      gap: 3px;
+      white-space: nowrap;
+      max-width: 86px;
+      z-index: 3;
+    }
+    .city-marker .marker-core {
+      width: 9px;
+      height: 9px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 26%, transparent);
+    }
+    .city-marker span:last-child { font-size: 9px; font-weight: 700; text-shadow: 0 1px 6px #04060b; max-width: 82px; overflow: hidden; text-overflow: ellipsis; }
+    .city-marker.selected .marker-core { width: 12px; height: 12px; background: var(--teal); box-shadow: 0 0 0 6px color-mix(in srgb, var(--teal) 24%, transparent); }
+
+    .globe-footer { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 6px 2px 2px; }
+    .globe-timeline { flex: 1; min-width: 0; }
+    .globe-time-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; width: 100%; }
+    .globe-time-label { white-space: nowrap; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .globe-actions .icon-button { width: 36px; height: 36px; background: var(--surface-2); border: 1px solid var(--border); }
+
+    .city-list-panel { padding: 10px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); }
+    .city-list-actions { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+    .city-list-actions .icon-button { width: 36px; height: 36px; background: var(--surface-2); border: 1px solid var(--border); }
+    .city-list { display: grid; gap: 7px; }
+    .city-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      padding: 11px 12px;
+      border: 1px solid transparent;
+      border-radius: 17px;
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border 0.18s;
+    }
+    .city-row:hover { border-color: var(--secondary); }
+    .city-row.selected { background: color-mix(in srgb, var(--secondary) 14%, var(--surface-2)); border-color: color-mix(in srgb, var(--secondary) 48%, var(--border)); }
+    .city-row-name { font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .city-row-sub { font-size: 9px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .city-row-time { text-align: right; white-space: nowrap; }
+    .city-time { font-family: var(--font-time); font-variation-settings: "wdth" 75, "wght" 200; font-size: 27px; font-weight: 200; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .city-date { font-size: 9px; color: var(--muted); margin-top: 4px; }
+
+    /* Аналоговый циферблат */
+    .clock-face { position: relative; width: 132px; height: 132px; border-radius: 50%; background: radial-gradient(circle at 45% 38%, var(--surface-3), var(--surface-2)); border: 1px solid var(--border); flex: 0 0 auto; overflow: hidden; }
+    .clock-tick { position: absolute; left: 50%; top: 50%; width: 2px; height: 6px; margin-left: -1px; transform-origin: 1px 0; background: var(--muted); opacity: 0.8; }
+    .clock-tick.major { width: 2.5px; height: 10px; background: var(--text); margin-left: -1.25px; }
+    .clock-hand { position: absolute; left: 50%; bottom: 50%; transform-origin: 50% 100%; border-radius: 99px; z-index: 2; }
+    .clock-hand.hour { width: 4px; height: 29%; margin-left: -2px; background: var(--text); }
+    .clock-hand.minute { width: 3px; height: 40%; margin-left: -1.5px; background: var(--accent); }
+    .clock-hand.second { width: 1.5px; height: 43%; margin-left: -0.75px; background: var(--teal); }
+    .clock-center { position: absolute; z-index: 4; left: 50%; top: 50%; width: 8px; height: 8px; transform: translate(-50%, -50%); background: var(--accent); border: 2px solid var(--surface); border-radius: 50%; }
+    .city-analog-wrap { position: relative; display: block; flex: 0 0 54px; width: 54px; height: 54px; overflow: hidden; border-radius: 50%; }
+    .city-analog-wrap > .clock-face { position: absolute; left: 0; top: 0; transform: scale(0.409); transform-origin: top left; }
+    .city-clock-presentation.hybrid { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 7px; }
+    .city-clock-details { display: flex; flex-direction: column; align-items: flex-end; }
+    .city-clock-presentation.hybrid .city-time { font-size: 20px; }
+    .city-clock-presentation.detail { display: flex; align-items: center; gap: 16px; }
+    .city-clock-presentation.detail .city-analog-wrap { flex-basis: 112px; width: 112px; height: 112px; }
+    .city-clock-presentation.detail .city-analog-wrap > .clock-face { transform: scale(0.848); }
+    .city-clock-presentation.detail .city-time { font-size: 38px; }
+
+    /* ===== ЭКРАН 3: ТАЙМЕРЫ ===== */
+    .timer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 820px; margin: 0 auto; }
+    .timer-card { padding: 18px; min-height: 242px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; }
+    .timer-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .timer-card-name { font-size: 14px; font-weight: 700; }
+    .timer-clock {
+      font-family: var(--font-time);
+      font-variation-settings: "wdth" 70, "wght" 200;
+      font-size: clamp(54px, 8vw, 82px);
+      font-weight: 200;
+      font-stretch: condensed;
+      font-variant-numeric: lining-nums tabular-nums;
+      letter-spacing: -0.045em;
+      line-height: 0.95;
+      margin: 20px 0 12px;
+      transform: scaleX(0.86);
+      transform-origin: left center;
+    }
+    .timer-track { height: 7px; background: var(--surface-3); overflow: hidden; border-radius: 999px; }
+    .timer-progress { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s linear; }
+    .timer-card-actions { margin-top: auto; padding-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .timer-mini-action { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); display: grid; place-items: center; }
+    .timer-mini-action svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .timer-add-tile {
+      min-height: 242px;
+      padding: 16px;
+      border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+      border-radius: var(--r-card);
+      background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+      color: var(--accent);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .timer-add-tile svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+    .preset-section { max-width: 820px; margin: 14px auto 0; }
+    .preset-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .preset { padding: 12px 8px; border-radius: 17px; border: 1px solid var(--border); background: var(--surface-2); text-align: center; }
+    .preset strong { display: block; font-family: var(--font-time); font-variation-settings: "wdth" 75, "wght" 200; font-size: 22px; font-weight: 200; }
+    .preset span { display: block; color: var(--muted); font-size: 9px; margin-top: 3px; }
+
+    /* ===== ЭКРАН 4: СЕКУНДОМЕР ===== */
+    .stopwatch-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr); gap: 14px; max-width: 980px; margin: 0 auto; }
+    .stopwatch-main { min-height: 400px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 26px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); }
+    .stopwatch-time {
+      font-family: var(--font-time);
+      font-variation-settings: "wdth" 72, "wght" 200;
+      font-size: clamp(66px, 9.5vw, 114px);
+      font-weight: 200;
+      font-stretch: condensed;
+      font-variant-numeric: lining-nums tabular-nums;
+      letter-spacing: -0.04em;
+      line-height: 0.95;
+      margin: 14px 0 28px;
+      white-space: nowrap;
+    }
+    .stopwatch-time small { font-size: 0.44em; color: var(--muted); }
+    .stopwatch-controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .laps-panel { padding: 18px; max-height: 480px; overflow: hidden; display: flex; flex-direction: column; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); }
+    .lap-scroll { overflow: auto; flex: 1; }
+    .lap-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .lap-table th { color: var(--muted); font-size: 9px; font-weight: 700; text-align: left; padding: 8px 6px; }
+    .lap-table td { border-top: 1px solid var(--border); padding: 11px 6px; font-size: 11px; }
+    .lap-table td:last-child, .lap-table th:last-child { text-align: right; }
+    .lap-best { color: var(--teal); font-weight: 700; }
+    .lap-worst { color: var(--danger); font-weight: 700; }
+
+    /* ===== ЭКРАН 5: DAYLIGHT WAKE-UP & ИСТОРИЯ СНА ===== */
+    .wake-focus-card {
+      position: relative;
+      max-width: 600px;
+      min-height: 360px;
+      margin: 0 auto 12px;
+      padding: 24px;
+      border-radius: var(--r-card);
+      border: 1px solid var(--border);
+      background: radial-gradient(ellipse at 86% 10%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 46%), linear-gradient(145deg, color-mix(in srgb, var(--secondary) 11%, var(--surface)), var(--surface) 66%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      overflow: hidden;
+    }
+    .wake-focus-status { position: absolute; top: 14px; left: 16px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .wake-time-value { font-family: var(--font-time); font-variation-settings: "wdth" 70, "wght" 200; font-weight: 200; font-size: clamp(96px, 16vw, 148px); line-height: 0.9; letter-spacing: -0.03em; font-variant-numeric: lining-nums tabular-nums; }
+    .wake-focus-window { width: min(80%, 340px); display: flex; align-items: center; gap: 12px; font-family: var(--font-time); font-variation-settings: "wdth" 75, "wght" 200; font-size: 25px; font-weight: 200; color: var(--muted); }
+    .wake-focus-window i { height: 3px; flex: 1; border-radius: 9px; background: linear-gradient(90deg, var(--secondary), var(--accent)); }
+    .wake-focus-actions { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
+    .wake-focus-actions .round-fab { width: 42px; height: 42px; }
+
+    .wake-prerequisites { max-width: 600px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .wake-prereq-row { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); }
+    .wake-prereq-row strong { display: block; font-size: 11px; }
+    .wake-prereq-row small { display: block; font-size: 9px; color: var(--muted); margin-top: 2px; }
+    .wake-prereq-mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); color: var(--secondary); flex: 0 0 auto; }
+    .wake-prereq-mark svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; margin-left: auto; flex: 0 0 auto; background: var(--warning); }
+
+    .sleep-toolbar { max-width: 720px; margin: 0 auto 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sleep-metrics { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .metric-card { padding: 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); }
+    .metric-value { font-family: var(--font-time); font-variation-settings: "wdth" 75, "wght" 200; font-size: 32px; font-weight: 200; line-height: 1; }
+    .metric-label { font-size: 10px; color: var(--muted); margin-top: 5px; }
+    .sleep-chart-card { max-width: 720px; margin: 10px auto 0; padding: 16px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); }
+    .sleep-bars { height: 140px; display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; gap: 10px; padding-top: 12px; }
+    .sleep-bar-col { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+    .sleep-bar { width: 100%; max-width: 34px; border-radius: 10px 10px 4px 4px; background: linear-gradient(180deg, var(--secondary), color-mix(in srgb, var(--secondary) 35%, var(--surface-3))); }
+    .sleep-session-list { max-width: 720px; margin: 10px auto 0; padding: 10px 14px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); }
+    .sleep-session { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; min-height: 48px; padding: 8px 4px; border-bottom: 1px solid var(--border); }
+    .sleep-session:last-child { border-bottom: 0; }
+
+    /* ===== ЭКРАН 6: НАСТРОЙКИ ===== */
+    .settings-layout { display: grid; grid-template-columns: minmax(210px, 250px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1080px; margin: 0 auto; }
+    .settings-menu { padding: 10px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); position: sticky; top: 18px; }
+    .settings-menu button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 0; border-radius: 13px; background: transparent; color: var(--muted); text-align: left; font-size: 11px; font-weight: 600; min-height: 42px; }
+    .settings-menu button svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; flex: 0 0 auto; }
+    .settings-menu button.selected { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+    .settings-detail { padding: 18px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); }
+    .setting-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 240px); align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--border); }
+    .setting-row:last-child { border-bottom: 0; }
+    .setting-row-title { font-size: 12px; font-weight: 700; }
+    .setting-control { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+    .theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .theme-swatch { border: 1px solid var(--border); background: var(--surface-2); border-radius: 16px; padding: 10px; text-align: left; }
+    .theme-swatch.selected { border: 2px solid var(--accent); padding: 9px; }
+    .theme-preview { height: 48px; border-radius: 10px; display: flex; align-items: flex-end; gap: 5px; padding: 7px; }
+    .theme-preview span { display: block; height: 22px; width: 24px; border-radius: 7px 7px 3px 3px; }
+    .theme-name { font-size: 10px; font-weight: 700; margin-top: 7px; }
+
+    /* ===== ЭКРАН 7: ГАЛЕРЕЯ ВИДЖЕТОВ ===== */
+    .widget-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-width: 1040px; margin: 0 auto; }
+    .widget-card { padding: 14px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+    .widget-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .widget-card-top strong { font-size: 12px; }
+    .widget-preview { min-height: 132px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--border); padding: 14px; display: flex; flex-direction: column; justify-content: space-between; }
+    .widget-preview.mini-alarm { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+    .widget-preview.mini-world { background: radial-gradient(circle at 80% 35%, #274a66, #101f2d 62%); color: #eaf7ff; }
+    .widget-preview-time { font-family: var(--font-time); font-variation-settings: "wdth" 72, "wght" 200; font-size: 38px; font-weight: 200; line-height: 0.95; font-variant-numeric: tabular-nums; }
+    .widget-preview-meta { font-size: 9px; opacity: 0.8; }
+    .widget-config-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .widget-size { min-height: 36px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); font-size: 10px; color: var(--muted); }
+    .widget-size.selected { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); }
+
+    /* ===== ЭКРАН 8: УВЕДОМЛЕНИЯ ===== */
+    .notification-wrap { max-width: 760px; margin: 0 auto; }
+    .notification-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .notification-list { display: flex; flex-direction: column; gap: 8px; }
+    .notification-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; padding: 13px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; cursor: pointer; align-items: center; }
+    .notification-card.unread { border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+    .notification-icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--secondary); }
+    .notification-icon svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+    .notification-content strong { font-size: 12px; display: block; }
+    .notification-content p { font-size: 11px; color: var(--muted); margin: 3px 0 0; }
+    .notification-time { font-size: 9px; color: var(--muted); white-space: nowrap; }
+
+    /* ===== DOWNMENU HOST (Стековый Bottom Sheet) ===== */
+    .downmenu-layer { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+    .downmenu-layer.open { pointer-events: auto; }
+    .downmenu-backdrop { position: absolute; inset: 0; background: rgba(5, 3, 10, 0.64); opacity: 0; transition: opacity calc(0.24s * var(--motion)) ease; backdrop-filter: blur(4px); }
+    .downmenu-layer.open .downmenu-backdrop { opacity: 1; }
+    .downmenu-panel {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translate(-50%, 105%);
+      width: min(100%, 680px);
+      max-height: calc(92dvh - env(safe-area-inset-top));
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-bottom: 0;
+      border-radius: var(--r-app) var(--r-app) 0 0;
+      padding: 10px 20px calc(18px + env(safe-area-inset-bottom));
+      box-shadow: 0 -24px 70px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      transition: transform calc(0.3s * var(--motion)) cubic-bezier(0.18, 0.88, 0.25, 1);
+      overflow: hidden;
+    }
+    .downmenu-layer.open .downmenu-panel { transform: translate(-50%, 0); }
+    .downmenu-panel.detent-small { height: min(46dvh, 390px); }
+    .downmenu-panel.detent-medium { height: min(68dvh, 640px); }
+    .downmenu-panel.detent-expanded { height: min(92dvh, 920px); }
+    .downmenu-handle-zone { flex: 0 0 auto; display: flex; justify-content: center; align-items: center; height: 24px; cursor: grab; touch-action: none; }
+    .downmenu-handle { width: 38px; height: 4px; border-radius: 99px; background: var(--muted); opacity: 0.46; }
+    .downmenu-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0 14px; }
+    .downmenu-heading h3 { margin: 0; font-size: 17px; font-weight: 700; }
+    .downmenu-content { overflow: auto; overscroll-behavior: contain; min-height: 0; padding-bottom: 8px; flex: 1; }
+    .downmenu-actions { flex: 0 0 auto; display: flex; justify-content: flex-end; gap: 9px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .sheet-options { display: grid; gap: 7px; }
+    .sheet-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 15px; text-align: left; width: 100%; min-height: 48px; }
+    .sheet-option strong { font-size: 12px; }
+    .sheet-option small { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .sheet-option.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); }
+
+    /* Полноэкранный оверлей срабатывания */
+    .fullscreen-overlay { position: fixed; z-index: 95; inset: 0; background: radial-gradient(circle at 50% 22%, #4b2d50 0%, #211527 40%, #0f0c16 100%); color: #fff3fa; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+    .ringing-glow { position: absolute; width: min(80vw, 520px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255, 130, 150, 0.22), transparent 66%); animation: ring-pulse 3.2s ease-in-out infinite; pointer-events: none; }
+    @keyframes ring-pulse { 0%, 100% { transform: scale(0.88); opacity: 0.45; } 50% { transform: scale(1.08); opacity: 1; } }
+    .ringing-time { font-family: var(--font-time); font-variation-settings: "wdth" 70, "wght" 200; font-size: clamp(92px, 19vw, 168px); font-weight: 200; font-variant-numeric: tabular-nums; letter-spacing: -0.04em; line-height: 0.95; position: relative; }
+    .ringing-name { font-size: 20px; font-weight: 700; margin: 14px 0 38px; position: relative; }
+    .ringing-controls { position: relative; display: flex; gap: 14px; width: min(100%, 460px); }
+    .ringing-controls button { min-height: 62px; flex: 1; border-radius: 22px; font-weight: 700; font-size: 14px; border: 0; }
+    .ringing-stop { background: #ff8296; color: #451020; }
+    .ringing-snooze { background: rgba(255, 255, 255, 0.14); color: #fff; border: 1px solid rgba(255, 255, 255, 0.22) !important; }
+
+    .toast-region { position: fixed; z-index: 120; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; gap: 8px; pointer-events: none; }
+    .toast { padding: 11px 16px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--border); color: var(--text); font-size: 11px; box-shadow: 0 8px 30px var(--shadow); white-space: nowrap; }
+
+    /* Адаптив */
+    @media (min-width: 840px) { .nav-item span { display: none; } }
+    @media (min-width: 1200px) {
+      :root { --nav-width: 220px; }
+      .nav-rail { align-items: stretch; padding: 20px 14px; }
+      .brand-mark { margin: 0 0 8px 8px; }
+      .nav-item { flex-direction: row; justify-content: flex-start; padding: 0 14px; gap: 13px; min-height: 52px; }
+      .nav-item span { display: block; text-align: left; font-size: 12px; }
+      .nav-item.active::before { left: -14px; }
+    }
+    @media (min-width: 600px) and (max-width: 839px) {
+      :root { --nav-width: 72px; }
+      .nav-rail { width: 72px; padding: 14px 7px; }
+      .nav-item span { display: none; }
+      .nav-item.active::before { left: -7px; }
+      .world-layout, .stopwatch-layout { grid-template-columns: 1fr; }
+      .settings-layout { grid-template-columns: 195px minmax(0, 1fr); }
+    }
+    @media (max-width: 599px) {
+      .main-content { margin-left: 0; padding: 62px 12px calc(102px + env(safe-area-inset-bottom)); }
+      .top-actions { top: calc(8px + env(safe-area-inset-top)); right: 10px; gap: 8px; }
+      .top-actions .top-action { width: 42px; height: 42px; min-width: 42px; }
+      .nav-rail { display: none; }
+      .bottom-nav {
+        display: block;
+        position: fixed;
+        z-index: 40;
+        left: 10px;
+        right: 10px;
+        bottom: calc(8px + env(safe-area-inset-bottom));
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        background: color-mix(in srgb, var(--surface) 94%, transparent);
+        backdrop-filter: blur(22px);
+        padding: 6px;
+        box-shadow: 0 12px 35px var(--shadow);
+      }
+      #bottom-items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+      .bottom-nav .nav-item { min-height: 54px; border-radius: 17px; gap: 4px; }
+      .bottom-nav .nav-item span { display: block; font-size: 9px; }
+      .bottom-nav .nav-item.active::before { left: 50%; top: -6px; width: 20px; height: 3px; transform: translateX(-50%); border-radius: 0 0 5px 5px; }
+
+      .alarm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; max-width: 100%; }
+      .alarm-card { height: calc(clamp(250px, 70vw, 286px) * var(--card-scale)); padding: 11px 9px 12px; border-radius: 23px; }
+      .alarm-time { height: clamp(144px, 42vw, 162px); margin-top: 14px; }
+      .alarm-numerals { font-size: calc(clamp(96px, 29vw, 118px) * var(--time-scale)); }
+      .alarm-period { right: 2px; bottom: 6px; font-size: 16px; }
+      .alarm-card-menu { width: 28px; height: 28px; top: 5px; right: 4px; }
+
+      .world-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .globe-panel { padding: 8px; border-radius: 22px; }
+      .globe-stage { aspect-ratio: 1.15/1; }
+      .globe-canvas-wrap { width: min(100%, min(272px, 34dvh)); }
+      .city-list-panel.compact-city-strip { padding: 4px; background: transparent; border: 0; }
+      .compact-city-strip .city-list { display: flex; flex-direction: row; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+      .compact-city-strip .city-row { flex: 0 0 150px; min-height: 60px; scroll-snap-align: start; background: var(--surface); border: 1px solid var(--border); padding: 9px 10px; }
+      .compact-city-strip .city-time { font-size: 22px; }
+
+      .timer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .timer-card, .timer-add-tile { min-height: 220px; padding: 13px; border-radius: 21px; }
+      .timer-clock { font-size: clamp(44px, 12vw, 58px); margin: 16px 0 10px; }
+      .stopwatch-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .stopwatch-main { min-height: 300px; padding: 18px; }
+      .wake-prerequisites { grid-template-columns: 1fr; }
+      .settings-layout { grid-template-columns: 1fr; }
+      .settings-menu { position: static; display: flex; overflow-x: auto; gap: 5px; padding: 8px; }
+      .settings-menu button { width: auto; flex: 0 0 auto; white-space: nowrap; }
+      .settings-menu button svg { display: none; }
+      .setting-row { grid-template-columns: 1fr; gap: 8px; }
+      .setting-control { justify-content: flex-start; }
+      .theme-grid { grid-template-columns: repeat(2, 1fr); }
+      .widget-grid { grid-template-columns: 1fr; }
+      .downmenu-panel { width: 100%; padding-left: 16px; padding-right: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Только две круглые глобальные кнопки в правом верхнем углу -->
+    <div class="top-actions" role="group" aria-label="Глобальные действия">
+      <button class="icon-button top-action" id="notifications-btn" aria-label="Уведомления" title="Уведомления">
+        <span class="icon-slot" data-icon="bell"></span>
+        <span class="notification-dot" id="notification-dot"></span>
+      </button>
+      <button class="icon-button top-action" id="settings-btn" aria-label="Настройки" title="Настройки">
+        <span class="icon-slot" data-icon="settings"></span>
+      </button>
+    </div>
+
+    <!-- Боковая панель навигации (Desktop / Tablet) -->
+    <aside class="nav-rail" aria-label="Основная навигация">
+      <div class="brand-mark" aria-hidden="true"><span class="brand-orbit"></span><span class="brand-sun"></span></div>
+      <nav id="rail-items"></nav>
+      <div class="rail-bottom">
+        <button class="icon-button" id="rail-wake-btn" aria-label="Daylight Wake-up" title="Daylight Wake-up"><span class="icon-slot" data-icon="sun"></span></button>
+        <button class="icon-button" id="rail-widgets-btn" aria-label="Виджеты" title="Виджеты"><span class="icon-slot" data-icon="widgets"></span></button>
+      </div>
+    </aside>
+
+    <!-- Основной контейнер экранов -->
+    <main id="main-content" class="main-content" tabindex="-1">
+      <div id="screen-root" class="screen-root" aria-live="polite"></div>
+    </main>
+
+    <!-- Нижняя плавающая панель навигации (Mobile <600px) -->
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <div id="bottom-items"></div>
+    </nav>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <div class="overlay-root" id="overlay-root"></div>
+  <div class="downmenu-layer" id="downmenu-layer" aria-hidden="true"></div>
+
+  <script>
+    /* ===== 1. ДАННЫЕ И ТОКЕНЫ ===== */
+    const NAV = [
+      { id: 'world', label: 'Мировое время', short: 'Мир', icon: 'globe' },
+      { id: 'alarms', label: 'Будильники', short: 'Будильник', icon: 'alarm-clock' },
+      { id: 'timers', label: 'Таймеры', short: 'Таймеры', icon: 'timer' },
+      { id: 'stopwatch', label: 'Секундомер', short: 'Секундомер', icon: 'stopwatch' }
+    ];
+
+    const PALETTES = {
+      'midnight-plum': {
+        name: 'Midnight Plum', mode: 'dark',
+        vars: { bg:'#150a19', surface:'#1e1025', surface2:'#281431', surface3:'#38203f', text:'#fff1fb', muted:'#c0aabe', border:'#4b3154', accent:'#ff8296', accentText:'#451020', secondary:'#c5a4f2', secondaryText:'#24133e', teal:'#8bd8c8', warning:'#f2c27d', danger:'#ff8e89', shadow:'rgba(7,2,12,.55)' }
+      },
+      sunrise: {
+        name: 'Sunrise', mode: 'light',
+        vars: { bg:'#fbf0e9', surface:'#fff8f3', surface2:'#f4e3dc', surface3:'#ead2cb', text:'#39242a', muted:'#806a6d', border:'#e5c9c3', accent:'#ed7180', accentText:'#fff9f7', secondary:'#c07d50', secondaryText:'#fff8f3', teal:'#317d76', warning:'#a66d28', danger:'#b84c4a', shadow:'rgba(86,43,43,.12)' }
+      },
+      graphite: {
+        name: 'Graphite', mode: 'dark',
+        vars: { bg:'#171a1e', surface:'#20252b', surface2:'#2a3038', surface3:'#343c45', text:'#edf0f3', muted:'#aab2bc', border:'#3b444d', accent:'#c4d0df', accentText:'#202833', secondary:'#91a5bb', secondaryText:'#17212b', teal:'#91c6b8', warning:'#e6c17b', danger:'#e49c99', shadow:'rgba(0,0,0,.42)' }
+      },
+      ocean: {
+        name: 'Ocean', mode: 'dark',
+        vars: { bg:'#101c28', surface:'#172737', surface2:'#20364a', surface3:'#2a455c', text:'#eaf7ff', muted:'#a5c0cf', border:'#2f5066', accent:'#6bd7e5', accentText:'#062b33', secondary:'#9aafff', secondaryText:'#192746', teal:'#83ddc4', warning:'#efc078', danger:'#ff9d9d', shadow:'rgba(0,8,18,.5)' }
+      },
+      lavender: {
+        name: 'Lavender', mode: 'light',
+        vars: { bg:'#f3effb', surface:'#fbf9ff', surface2:'#eae3f7', surface3:'#ddd3ef', text:'#2f2741', muted:'#776d89', border:'#d5c9e6', accent:'#a784df', accentText:'#24133c', secondary:'#d18aa5', secondaryText:'#3e2030', teal:'#478e88', warning:'#a47a40', danger:'#c65f78', shadow:'rgba(58,37,83,.12)' }
+      },
+      'amoled-black': {
+        name: 'AMOLED Black', mode: 'dark',
+        vars: { bg:'#000000', surface:'#080808', surface2:'#111111', surface3:'#1b1b1b', text:'#f4f4f4', muted:'#a1a1a1', border:'#2c2c2c', accent:'#ff8195', accentText:'#390b17', secondary:'#a98bed', secondaryText:'#24173b', teal:'#7edac8', warning:'#e9c27a', danger:'#ff9494', shadow:'rgba(0,0,0,.75)' }
+      }
+    };
+
+    const CITY_CATALOG = [
+      { id:'moscow', city:'Москва', country:'Россия', zone:'Europe/Moscow', lat:55.7558, lon:37.6173, home:true },
+      { id:'london', city:'Лондон', country:'Великобритания', zone:'Europe/London', lat:51.5072, lon:-0.1276 },
+      { id:'new-york', city:'Нью-Йорк', country:'США', zone:'America/New_York', lat:40.7128, lon:-74.0060 },
+      { id:'tokyo', city:'Токио', country:'Япония', zone:'Asia/Tokyo', lat:35.6762, lon:139.6503 },
+      { id:'sydney', city:'Сидней', country:'Австралия', zone:'Australia/Sydney', lat:-33.8688, lon:151.2093 },
+      { id:'berlin', city:'Берлин', country:'Германия', zone:'Europe/Berlin', lat:52.5200, lon:13.4050 },
+      { id:'dubai', city:'Дубай', country:'ОАЭ', zone:'Asia/Dubai', lat:25.2048, lon:55.2708 }
+    ];
+
+    const DEFAULT_ALARMS = [
+      { id:1, time:'10:30', label:'Будни', days:['Пн','Вт','Ср','Чт','Пт'], enabled:true, sound:'Aurora', volume:72, fade:true, vibration:true, snooze:8, smart:false },
+      { id:2, time:'07:20', label:'Выходной', days:['Сб','Вс'], enabled:false, sound:'Soft rise', volume:62, fade:true, vibration:true, snooze:10, smart:false },
+      { id:3, time:'08:30', label:'Без спешки', days:[], enabled:false, sound:'Morning glass', volume:58, fade:false, vibration:false, snooze:10, smart:false },
+      { id:4, time:'07:00', label:'Daylight Wake-up', days:['Пн','Ср','Пт'], enabled:false, sound:'Sunrise', volume:68, fade:true, vibration:true, snooze:5, smart:true }
+    ];
+
+    const DEFAULT_TIMERS = [
+      { id:1, name:'Чай', total:300, remaining:184, running:false },
+      { id:2, name:'Перерыв', total:900, remaining:624, running:false }
+    ];
+
+    const DEFAULT_NOTIFICATIONS = [
+      { id:1, title:'Пробуждение: предварительно', message:'Нет калибровки PSG и меланопического EDI (< 80%)', time:'Сегодня · 07:42', unread:true, target:'wake' },
+      { id:2, title:'Будильник включён', message:'Будни · 10:30 AM', time:'Сегодня · 07:35', unread:true, target:'alarms' },
+      { id:3, title:'Погода обновлена', message:'Демо-данные · 06:00', time:'Сегодня · 06:01', unread:false, target:'settings' }
+    ];
+
+    const DEMO_SLEEP_SESSIONS = [
+      { date:'18 дек', start:'23:12', end:'06:48', duration:'7ч 36м', source:'Демо · Оценка' },
+      { date:'17 дек', start:'22:55', end:'06:30', duration:'7ч 35м', source:'Демо · Оценка' },
+      { date:'16 дек', start:'23:40', end:'07:05', duration:'7ч 25м', source:'Демо · Оценка' },
+      { date:'15 дек', start:'23:05', end:'06:40', duration:'7ч 35м', source:'Демо · Оценка' }
+    ];
+
+    const ICONS = {
+      'globe':'<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/>',
+      'alarm-clock':'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/>',
+      'timer':'<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+      'stopwatch':'<circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6M12 2v3M19 6l2-2"/>',
+      'bell':'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+      'settings':'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+      'widgets':'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+      'sun':'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+      'plus':'<path d="M12 5v14M5 12h14"/>',
+      'dots':'<circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/>',
+      'play':'<polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>',
+      'pause':'<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/>',
+      'reset':'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+      'trash':'<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+      'list':'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/>',
+      'split':'<rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/>',
+      'close':'<path d="M18 6 6 18M6 6l12 12"/>',
+      'back':'<path d="m15 18-6-6 6-6"/>',
+      'check':'<polyline points="20 6 9 17 4 12"/>',
+      'history':'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+      'info':'<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'
+    };
+    function iconSvg(name) { return `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.info}</svg>`; }
+
+    /* ===== 2. СОСТОЯНИЕ ПРИЛОЖЕНИЯ ===== */
+    const state = {
+      route: 'alarms',
+      palette: 'midnight-plum',
+      radius: 28,
+      cardScale: 1,
+      clockFormat: '12h',
+      showSeconds: false,
+      globalClockStyle: 'digital',
+      worldMode: 'combined',
+      selectedCityId: 'moscow',
+      savedCityIds: ['moscow', 'london', 'new-york', 'tokyo', 'sydney'],
+      cityClockOverrides: {},
+      globeRotX: 0.42,
+      globeRotY: -0.65,
+      globeZoom: 1.0,
+      globeTimeOffsetMin: 0,
+      globeRendererMode: 'pending',
+      alarms: structuredClone(DEFAULT_ALARMS),
+      ringingAlarm: null,
+      timers: structuredClone(DEFAULT_TIMERS),
+      finishedTimer: null,
+      stopwatch: { running: false, elapsedMs: 0, startPerf: 0, laps: [] },
+      wake: { targetTime: '08:00', windowStart: '07:30', windowEnd: '08:30', hasPhaseAnchor: false, ediCoverage: 35 },
+      settingsSection: 'appearance',
+      widgets: [
+        { id: 'w-world', family: 'world', title: 'Мировое время', size: 'medium', style: 'digital' },
+        { id: 'w-alarm', family: 'alarm', title: 'Будильник', size: 'medium', style: 'digital' },
+        { id: 'w-timer', family: 'timer', title: 'Таймер', size: 'small', style: 'digital' },
+        { id: 'w-sw', family: 'stopwatch', title: 'Секундомер', size: 'small', style: 'digital' },
+        { id: 'w-wake', family: 'wake', title: 'Daylight Wake-up', size: 'large', style: 'hybrid' }
+      ],
+      notifications: structuredClone(DEFAULT_NOTIFICATIONS),
+      notifFilter: 'all',
+      downMenuStack: [],
+      openerElement: null
+    };
+
+    function applyTokens() {
+      const root = document.documentElement;
+      const pal = PALETTES[state.palette] || PALETTES['midnight-plum'];
+      const v = pal.vars;
+      root.dataset.palette = state.palette;
+      root.dataset.theme = pal.mode;
+      root.style.colorScheme = pal.mode;
+      Object.entries({
+        '--bg': v.bg, '--surface': v.surface, '--surface-2': v.surface2, '--surface-3': v.surface3,
+        '--text': v.text, '--muted': v.muted, '--border': v.border, '--accent': v.accent,
+        '--accent-text': v.accentText, '--secondary': v.secondary, '--secondary-text': v.secondaryText,
+        '--teal': v.teal, '--warning': v.warning, '--danger': v.danger, '--shadow': v.shadow,
+        '--r-app': `${state.radius}px`, '--r-card': `${Math.max(0, Math.min(state.radius, 36))}px`,
+        '--card-scale': String(state.cardScale)
+      }).forEach(([k, val]) => root.style.setProperty(k, val));
+    }
+
+    function showToast(msg) {
+      const region = document.getElementById('toast-region');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      region.appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+    }
+
+    /* ===== 3. ФОРМАТИРОВАНИЕ ВРЕМЕНИ И ЦИФЕРБЛАТ ===== */
+    function formatAlarmDisplay(hhmm) {
+      const [hStr, mStr] = hhmm.split(':');
+      const h24 = parseInt(hStr, 10);
+      if (state.clockFormat === '24h') return { numerals: `${String(h24).padStart(2, '0')}:${mStr}`, period: '' };
+      return { numerals: `${h24 % 12 === 0 ? 12 : h24 % 12}:${mStr}`, period: h24 >= 12 ? 'PM' : 'AM' };
+    }
+
+    function getCityTimeData(city, dateObj) {
+      const timeFmt = new Intl.DateTimeFormat('ru-RU', {
+        timeZone: city.zone, hour: '2-digit', minute: '2-digit',
+        second: state.showSeconds ? '2-digit' : undefined, hour12: state.clockFormat === '12h'
+      });
+      const dateFmt = new Intl.DateTimeFormat('ru-RU', { timeZone: city.zone, weekday: 'short', day: 'numeric', month: 'short' });
+      const partsFmt = new Intl.DateTimeFormat('en-US', { timeZone: city.zone, hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false });
+      const parts = Object.fromEntries(partsFmt.formatToParts(dateObj).map(p => [p.type, parseInt(p.value, 10)]));
+      return { timeText: timeFmt.format(dateObj), dateText: dateFmt.format(dateObj), hour: parts.hour % 24, minute: parts.minute, second: parts.second };
+    }
+
+    function formatDuration(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+
+    function formatStopwatch(ms) {
+      const totalCs = Math.floor(ms / 10);
+      const cs = totalCs % 100;
+      const totalSec = Math.floor(totalCs / 100);
+      const sec = totalSec % 60;
+      const min = Math.floor(totalSec / 60);
+      return { main: `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`, cs: `.${String(cs).padStart(2, '0')}` };
+    }
+
+    function renderAnalogFace(hour, minute, second) {
+      const hDeg = ((hour % 12) + minute / 60) * 30;
+      const mDeg = (minute + second / 60) * 6;
+      const sDeg = second * 6;
+      let ticks = '';
+      for (let i = 0; i < 60; i++) {
+        ticks += `<span class="clock-tick ${i % 5 === 0 ? 'major' : ''}" style="transform:rotate(${i * 6}deg) translateY(-60px)"></span>`;
+      }
+      return `<div class="clock-face" aria-hidden="true">${ticks}<span class="clock-hand hour" style="transform:rotate(${hDeg}deg)"></span><span class="clock-hand minute" style="transform:rotate(${mDeg}deg)"></span><span class="clock-hand second" style="transform:rotate(${sDeg}deg)"></span><span class="clock-center"></span></div>`;
+    }
+
+    /* ===== 4. ИНТЕРАКТИВНЫЙ 3D WEBGL / 2D CANVAS ГЛОБУС ===== */
+    const CONTINENTS_POLY = [
+      [[-168,66],[-140,70],[-125,70],[-110,68],[-95,71],[-80,65],[-65,60],[-55,52],[-67,45],[-75,35],[-81,25],[-90,29],[-97,26],[-95,18],[-84,10],[-79,9],[-88,16],[-92,15],[-105,20],[-114,30],[-118,34],[-124,42],[-130,54],[-148,61],[-162,60],[-168,66]],
+      [[-52,82],[-38,83],[-20,81],[-18,72],[-28,66],[-44,60],[-51,64],[-56,74],[-52,82]],
+      [[-80,10],[-72,12],[-61,10],[-50,0],[-35,-6],[-38,-14],[-42,-23],[-52,-33],[-63,-41],[-67,-54],[-73,-53],[-75,-42],[-71,-30],[-70,-18],[-81,-5],[-80,10]],
+      [[-10,36],[-9,43],[-2,48],[4,52],[9,54],[10,58],[5,61],[12,67],[26,71],[42,68],[58,70],[75,72],[104,77],[135,71],[168,66],[172,60],[160,54],[142,53],[135,44],[129,35],[121,39],[122,31],[114,22],[108,16],[104,2],[98,16],[90,22],[80,8],[72,21],[62,25],[56,26],[48,30],[58,21],[44,13],[35,28],[32,31],[26,38],[18,40],[14,45],[6,43],[0,39],[-10,36]],
+      [[-17,15],[-13,28],[-6,35],[10,37],[25,32],[33,30],[40,15],[51,12],[42,-2],[40,-15],[35,-25],[28,-33],[18,-34],[14,-22],[12,-6],[9,4],[2,6],[-8,5],[-17,15]],
+      [[114,-22],[122,-16],[131,-12],[136,-13],[142,-11],[149,-20],[153,-28],[150,-37],[141,-38],[131,-32],[115,-34],[114,-22]],
+      [[44,-13],[50,-15],[47,-25],[43,-24],[44,-13]],
+      [[131,31],[141,35],[145,44],[139,42],[131,31]]
+    ];
+
+    function computeSunDirection(dateObj) {
+      const startOfYear = Date.UTC(dateObj.getUTCFullYear(), 0, 1);
+      const dayOfYear = (dateObj.getTime() - startOfYear) / 86400000;
+      const decl = 23.44 * Math.PI / 180 * Math.sin((2 * Math.PI / 365.25) * (dayOfYear - 81));
+      const utcHours = dateObj.getUTCHours() + dateObj.getUTCMinutes() / 60;
+      const subsolarLon = ((12 - utcHours) * 15) * Math.PI / 180;
+      return [Math.cos(decl) * Math.sin(subsolarLon), Math.sin(decl), Math.cos(decl) * Math.cos(subsolarLon)];
+    }
+
+    function buildEarthTextureCanvas() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 512;
+      const ctx = c.getContext('2d');
+      const ocean = ctx.createLinearGradient(0, 0, 0, 512);
+      ocean.addColorStop(0, '#0c233a'); ocean.addColorStop(0.5, '#133859'); ocean.addColorStop(1, '#0b1e33');
+      ctx.fillStyle = ocean; ctx.fillRect(0, 0, 1024, 512);
+
+      ctx.strokeStyle = 'rgba(130, 185, 225, 0.14)'; ctx.lineWidth = 1;
+      for (let lat = -60; lat <= 60; lat += 30) { const y = (90 - lat) / 180 * 512; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke(); }
+      for (let lon = -150; lon <= 180; lon += 30) { const x = (lon + 180) / 360 * 1024; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
+
+      ctx.fillStyle = '#2d6b5e'; ctx.strokeStyle = '#62b39c'; ctx.lineWidth = 1.6;
+      for (const poly of CONTINENTS_POLY) {
+        ctx.beginPath();
+        poly.forEach(([lon, lat], i) => {
+          const x = (lon + 180) / 360 * 1024, y = (90 - lat) / 180 * 512;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      return c;
+    }
+
+    const EARTH_TEX_CANVAS = buildEarthTextureCanvas();
+    let globeInstance = null;
+
+    function mountGlobe() {
+      const wrap = document.getElementById('globe-canvas-wrap');
+      const overlay = document.getElementById('globe-overlay');
+      const statusBadge = document.getElementById('renderer-status');
+      if (!wrap || !overlay) return;
+
+      const canvas = document.createElement('canvas');
+      canvas.id = 'globe-canvas';
+      canvas.setAttribute('aria-label', 'Интерактивный глобус Земли');
+      wrap.prepend(canvas);
+
+      let gl = null;
+      try { gl = canvas.getContext('webgl', { alpha: true, antialias: true }); } catch (_) { gl = null; }
+
+      let glState = null;
+      if (gl) {
+        try {
+          const vsSrc = `attribute vec3 aPos; attribute vec2 aUv; uniform mat4 uRot; varying vec3 vNorm; varying vec2 vUv;
+            void main(){ vec4 p = uRot * vec4(aPos, 1.0); gl_Position = vec4(p.xy, p.z * 0.5, 1.0); vNorm = aPos; vUv = aUv; }`;
+          const fsSrc = `precision mediump float; uniform sampler2D uTex; uniform vec3 uSun; varying vec3 vNorm; varying vec2 vUv;
+            void main(){
+              vec3 n = normalize(vNorm);
+              float ndotl = dot(n, normalize(uSun));
+              float day = smoothstep(-0.14, 0.20, ndotl);
+              vec3 tex = texture2D(uTex, vUv).rgb;
+              vec3 night = tex * 0.16 + vec3(0.015, 0.025, 0.05);
+              vec3 lit = tex * (0.95 + max(ndotl, 0.0) * 0.25);
+              gl_FragColor = vec4(mix(night, lit, day), 1.0);
+            }`;
+          const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, vsSrc); gl.compileShader(vs);
+          const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, fsSrc); gl.compileShader(fs);
+          const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link fail');
+
+          const latB = 40, lonB = 80, verts = [], uvs = [], idx = [];
+          for (let y = 0; y <= latB; y++) {
+            const v = y / latB, lat = (v - 0.5) * Math.PI;
+            for (let x = 0; x <= lonB; x++) {
+              const u = x / lonB, lon = (u - 0.5) * Math.PI * 2;
+              verts.push(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
+              uvs.push(u, 1 - v);
+            }
+          }
+          for (let y = 0; y < latB; y++) for (let x = 0; x < lonB; x++) {
+            const a = y * (lonB + 1) + x, b = a + lonB + 1;
+            idx.push(a, b, a + 1, b, b + 1, a + 1);
+          }
+          const vBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+          const uBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, uBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvs), gl.STATIC_DRAW);
+          const iBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+          const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, EARTH_TEX_CANVAS);
+
+          glState = { prog, vBuf, uBuf, iBuf, count: idx.length };
+          state.globeRendererMode = 'webgl';
+        } catch (_) { gl = null; state.globeRendererMode = '2d'; }
+      } else { state.globeRendererMode = '2d'; }
+
+      if (statusBadge) {
+        statusBadge.dataset.renderer = state.globeRendererMode;
+        statusBadge.textContent = state.globeRendererMode === 'webgl' ? '3D GL' : '2D';
+      }
+
+      function projectLatLon(latDeg, lonDeg) {
+        const lat = latDeg * Math.PI / 180, lon = lonDeg * Math.PI / 180;
+        const x = Math.cos(lat) * Math.sin(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.cos(lon);
+        const cy = Math.cos(state.globeRotY), sy = Math.sin(state.globeRotY);
+        const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+        const cx = Math.cos(state.globeRotX), sx = Math.sin(state.globeRotX);
+        const y2 = y * cx - z1 * sx, z2 = y * sx + z1 * cx;
+        return { x: x1 * state.globeZoom, y: y2 * state.globeZoom, z: z2 };
+      }
+
+      function render() {
+        const rect = wrap.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const size = Math.max(120, Math.round(rect.width * dpr));
+        if (canvas.width !== size || canvas.height !== size) { canvas.width = size; canvas.height = size; }
+        const simDate = new Date(Date.now() + state.globeTimeOffsetMin * 60000);
+        const sun = computeSunDirection(simDate);
+
+        if (gl && glState) {
+          gl.viewport(0, 0, size, size);
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
+          gl.useProgram(glState.prog);
+          const cy = Math.cos(state.globeRotY), sy = Math.sin(state.globeRotY);
+          const cx = Math.cos(state.globeRotX), sx = Math.sin(state.globeRotX);
+          const z = state.globeZoom;
+          const rotMat = new Float32Array([
+            cy * z, sx * sy * z, -cx * sy * z, 0,
+            0, cx * z, sx * z, 0,
+            sy * z, -sx * cy * z, cx * cy * z, 0,
+            0, 0, 0, 1
+          ]);
+          gl.uniformMatrix4fv(gl.getUniformLocation(glState.prog, 'uRot'), false, rotMat);
+          gl.uniform3fv(gl.getUniformLocation(glState.prog, 'uSun'), new Float32Array(sun));
+          const aPos = gl.getAttribLocation(glState.prog, 'aPos');
+          gl.bindBuffer(gl.ARRAY_BUFFER, glState.vBuf); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+          const aUv = gl.getAttribLocation(glState.prog, 'aUv');
+          gl.bindBuffer(gl.ARRAY_BUFFER, glState.uBuf); gl.enableVertexAttribArray(aUv); gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glState.iBuf);
+          gl.drawElements(gl.TRIANGLES, glState.count, gl.UNSIGNED_SHORT, 0);
+        } else {
+          const ctx = canvas.getContext('2d');
+          const r = size * 0.48, cx = size / 2, cy = size / 2;
+          ctx.clearRect(0, 0, size, size);
+          ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r * state.globeZoom, 0, Math.PI * 2); ctx.clip();
+          ctx.fillStyle = '#11304d'; ctx.fillRect(0, 0, size, size);
+          ctx.fillStyle = '#2f6e60'; ctx.strokeStyle = '#6ec2aa'; ctx.lineWidth = 1.5 * dpr;
+          for (const poly of CONTINENTS_POLY) {
+            ctx.beginPath();
+            poly.forEach(([lon, lat], i) => {
+              const p = projectLatLon(lat, lon);
+              const sx = cx + p.x * r, sy = cy - p.y * r;
+              if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+            });
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        const savedCities = state.savedCityIds.map(id => CITY_CATALOG.find(c => c.id === id)).filter(Boolean);
+        overlay.innerHTML = savedCities.map(city => {
+          const p = projectLatLon(city.lat, city.lon);
+          if (p.z < 0.05) return '';
+          const left = (0.5 + p.x * 0.48) * 100, top = (0.5 - p.y * 0.48) * 100;
+          return `<button class="city-marker ${city.id === state.selectedCityId ? 'selected' : ''}" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%" data-action="select-city" data-id="${city.id}" aria-label="${city.city}"><span class="marker-core"></span><span>${city.city}</span></button>`;
+        }).join('');
+      }
+
+      let dragging = false, lastX = 0, lastY = 0;
+      canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.classList.add('dragging'); canvas.setPointerCapture(e.pointerId); });
+      canvas.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        state.globeRotY += (e.clientX - lastX) * 0.008;
+        state.globeRotX = Math.max(-1.25, Math.min(1.25, state.globeRotX + (e.clientY - lastY) * 0.008));
+        lastX = e.clientX; lastY = e.clientY;
+        render();
+      });
+      const endDrag = () => { dragging = false; canvas.classList.remove('dragging'); };
+      canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+      canvas.addEventListener('wheel', e => { e.preventDefault(); state.globeZoom = Math.max(0.85, Math.min(1.55, state.globeZoom - e.deltaY * 0.001)); render(); }, { passive: false });
+
+      globeInstance = { render };
+      render();
+    }
+
+    /* ===== 5. DOWNMENU HOST (Стековый Bottom Sheet) ===== */
+    let activeAlarmDraft = null;
+    function openDownMenu(route, opener = document.activeElement) { state.openerElement = opener; state.downMenuStack.push(route); renderDownMenu(); }
+    function popDownMenu() { state.downMenuStack.pop(); renderDownMenu(); if (!state.downMenuStack.length && state.openerElement) state.openerElement.focus(); }
+    function closeAllDownMenus() { state.downMenuStack = []; renderDownMenu(); if (state.openerElement) state.openerElement.focus(); }
+
+    function renderDownMenu() {
+      const layer = document.getElementById('downmenu-layer');
+      if (!state.downMenuStack.length) { layer.classList.remove('open'); layer.setAttribute('aria-hidden', 'true'); layer.innerHTML = ''; return; }
+      const current = state.downMenuStack[state.downMenuStack.length - 1];
+      const hasParent = state.downMenuStack.length > 1;
+      layer.classList.add('open'); layer.setAttribute('aria-hidden', 'false');
+
+      let title = '', detent = 'medium', bodyHtml = '', footerHtml = '';
+      if (current.type === 'alarm-editor') {
+        const d = activeAlarmDraft;
+        title = d.id ? 'Редактировать будильник' : 'Новый будильник';
+        detent = 'expanded';
+        const allDays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+        bodyHtml = `
+          <div class="field"><label for="alarm-time-input">Время</label><input id="alarm-time-input" class="input" type="time" value="${d.time}" data-draft="time" /></div>
+          <div class="field"><label for="alarm-label-input">Название</label><input id="alarm-label-input" class="input" type="text" value="${d.label}" data-draft="label" /></div>
+          <div class="field"><label>Дни повтора</label><div class="pill-row">${allDays.map(day => `<button type="button" class="pill ${d.days.includes(day) ? 'selected' : ''}" data-action="toggle-draft-day" data-day="${day}">${day}</button>`).join('')}</div></div>
+          <button type="button" class="sheet-option" data-action="push-sound-picker"><span><strong>Мелодия</strong><small>${d.sound}</small></span><span class="muted small">Выбрать</span></button>
+          <button type="button" class="sheet-option" style="margin-top:8px" data-action="push-snooze-picker"><span><strong>Отложить (Snooze)</strong><small>${d.snooze} мин</small></span><span class="muted small">Изменить</span></button>`;
+        footerHtml = `<button type="button" class="ghost-button" data-action="close-sheet">Отмена</button><button type="button" class="primary-button" data-action="save-alarm-draft">Сохранить</button>`;
+      } else if (current.type === 'sound-picker') {
+        title = 'Мелодия будильника'; detent = 'small';
+        bodyHtml = `<div class="sheet-options">${['Aurora', 'Soft rise', 'Morning glass', 'Sunrise', 'Nocturne Bell'].map(s => `<button type="button" class="sheet-option ${activeAlarmDraft.sound === s ? 'selected' : ''}" data-action="pick-sound" data-val="${s}"><strong>${s}</strong>${activeAlarmDraft.sound === s ? iconSvg('check') : ''}</button>`).join('')}</div>`;
+      } else if (current.type === 'snooze-picker') {
+        title = 'Интервал Snooze'; detent = 'small';
+        bodyHtml = `<div class="sheet-options">${[5, 8, 10, 15, 20].map(m => `<button type="button" class="sheet-option ${activeAlarmDraft.snooze === m ? 'selected' : ''}" data-action="pick-snooze" data-val="${m}"><strong>${m} минут</strong>${activeAlarmDraft.snooze === m ? iconSvg('check') : ''}</button>`).join('')}</div>`;
+      } else if (current.type === 'alarm-context') {
+        const alarm = state.alarms.find(a => a.id === current.alarmId);
+        title = alarm ? `${alarm.time} · ${alarm.label}` : 'Будильник'; detent = 'small';
+        bodyHtml = `<div class="sheet-options">
+          <button type="button" class="sheet-option" data-action="edit-alarm" data-id="${current.alarmId}"><strong>Редактировать</strong><small>Время, дни, звук и Snooze</small></button>
+          <button type="button" class="sheet-option" data-action="duplicate-alarm" data-id="${current.alarmId}"><strong>Дублировать</strong></button>
+          <button type="button" class="sheet-option" data-action="delete-alarm" data-id="${current.alarmId}"><strong style="color:var(--danger)">Удалить</strong></button>
+        </div>`;
+      } else if (current.type === 'city-detail') {
+        const city = CITY_CATALOG.find(c => c.id === current.cityId) || CITY_CATALOG[0];
+        const td = getCityTimeData(city, new Date(Date.now() + state.globeTimeOffsetMin * 60000));
+        const ov = state.cityClockOverrides[city.id] || 'global';
+        title = `${city.city}, ${city.country}`;
+        bodyHtml = `
+          <div class="city-clock-presentation detail">
+            ${ov !== 'digital' ? `<div class="city-analog-wrap">${renderAnalogFace(td.hour, td.minute, td.second)}</div>` : ''}
+            <div><div class="city-time">${td.timeText}</div><div class="muted small" style="margin-top:6px">${td.dateText} · ${city.zone}</div></div>
+          </div>
+          <div class="field" style="margin-top:18px"><label>Стиль часов для города</label>
+            <div class="segmented">${[['global','Общий'],['digital','Цифры'],['analog','Стрелки'],['hybrid','Гибрид']].map(([k,lbl]) => `<button type="button" class="${ov === k ? 'selected' : ''}" data-action="set-city-style" data-id="${city.id}" data-val="${k}">${lbl}</button>`).join('')}</div>
+          </div>`;
+      } else if (current.type === 'add-city') {
+        title = 'Добавить город';
+        const avail = CITY_CATALOG.filter(c => !state.savedCityIds.includes(c.id));
+        bodyHtml = avail.length ? `<div class="sheet-options">${avail.map(c => `<button type="button" class="sheet-option" data-action="add-city-id" data-id="${c.id}"><span><strong>${c.city}</strong><small>${c.country}</small></span>${iconSvg('plus')}</button>`).join('')}</div>` : `<p class="muted small">Все города добавлены.</p>`;
+      } else if (current.type === 'timer-editor') {
+        title = 'Новый таймер'; detent = 'small';
+        bodyHtml = `<div class="field"><label for="t-name">Название</label><input id="t-name" class="input" type="text" value="Фокус" /></div><div class="field"><label for="t-mins">Минуты</label><input id="t-mins" class="input" type="number" min="1" max="180" value="15" /></div>`;
+        footerHtml = `<button type="button" class="ghost-button" data-action="close-sheet">Отмена</button><button type="button" class="primary-button" data-action="create-timer">Запустить</button>`;
+      }
+
+      layer.innerHTML = `
+        <div class="downmenu-backdrop" data-action="close-sheet"></div>
+        <div class="downmenu-panel detent-${detent}" role="dialog" aria-modal="true" aria-label="${title}">
+          <div class="downmenu-handle-zone"><div class="downmenu-handle"></div></div>
+          <div class="downmenu-heading">
+            <div style="display:flex;align-items:center;gap:8px">${hasParent ? `<button type="button" class="icon-button" data-action="pop-sheet" aria-label="Назад">${iconSvg('back')}</button>` : ''}<h3>${title}</h3></div>
+            <button type="button" class="icon-button" data-action="close-sheet" aria-label="Закрыть">${iconSvg('close')}</button>
+          </div>
+          <div class="downmenu-content">${bodyHtml}</div>
+          ${footerHtml ? `<div class="downmenu-actions">${footerHtml}</div>` : ''}
+        </div>`;
+
+      // Поддержка перетаскивания DownMenu вниз для закрытия
+      const panel = layer.querySelector('.downmenu-panel');
+      const handle = layer.querySelector('.downmenu-handle-zone');
+      let startY = 0, dy = 0;
+      handle.addEventListener('pointerdown', e => { startY = e.clientY; panel.style.transition = 'none'; handle.setPointerCapture(e.pointerId); });
+      handle.addEventListener('pointermove', e => { if (!startY) return; dy = Math.max(0, e.clientY - startY); panel.style.transform = `translate(-50%, ${dy}px)`; });
+      handle.addEventListener('pointerup', () => { if (!startY) return; panel.style.transition = ''; if (dy > 90) closeAllDownMenus(); else panel.style.transform = 'translate(-50%, 0)'; startY = 0; dy = 0; });
+    }
+
+    /* ===== 6. РЕНДЕРИНГ ЭКРАНОВ ===== */
+    function renderAlarmsScreen() {
+      return `
+        <section class="alarm-grid" aria-label="Список будильников">
+          ${state.alarms.map(alarm => {
+            const disp = formatAlarmDisplay(alarm.time);
+            return `
+              <article class="alarm-card ${alarm.enabled ? 'enabled' : ''}" aria-label="${disp.numerals} ${disp.period}, ${alarm.enabled ? 'Включён' : 'Выключен'}">
+                <button type="button" class="alarm-card-menu" data-action="open-alarm-menu" data-id="${alarm.id}" aria-label="Действия для ${alarm.time}">${iconSvg('dots')}</button>
+                <div class="alarm-time" data-action="edit-alarm" data-id="${alarm.id}">
+                  <span class="alarm-numerals">${disp.numerals}</span>
+                  ${disp.period ? `<span class="alarm-period">${disp.period}</span>` : ''}
+                </div>
+                <div class="alarm-card-bottom">
+                  <label class="switch">
+                    <input type="checkbox" ${alarm.enabled ? 'checked' : ''} data-action="toggle-alarm" data-id="${alarm.id}" aria-label="Переключить будильник ${alarm.time}" />
+                    <span class="switch-track"><span class="switch-thumb"></span></span>
+                  </label>
+                </div>
+              </article>`;
+          }).join('')}
+        </section>
+        <div class="alarm-floating-actions">
+          <button type="button" class="round-fab secondary-fab" data-action="nav" data-route="wake" aria-label="Daylight Wake-up" title="Daylight Wake-up">${iconSvg('sun')}</button>
+          <button type="button" class="round-fab secondary-fab" data-action="demo-ring" aria-label="Демо срабатывания" title="Демо срабатывания">${iconSvg('bell')}</button>
+          <button type="button" class="round-fab" data-action="new-alarm" aria-label="Добавить будильник" title="Добавить будильник">${iconSvg('plus')}</button>
+        </div>`;
+    }
+
+    function renderWorldScreen() {
+      const simDate = new Date(Date.now() + state.globeTimeOffsetMin * 60000);
+      const savedCities = state.savedCityIds.map(id => CITY_CATALOG.find(c => c.id === id)).filter(Boolean);
+      const offsetHours = (state.globeTimeOffsetMin / 60).toFixed(1).replace('.0', '');
+      const offsetLabel = state.globeTimeOffsetMin === 0 ? 'Сейчас' : `${state.globeTimeOffsetMin > 0 ? '+' : ''}${offsetHours} ч`;
+
+      const modeControl = `
+        <div class="world-controls" role="group" aria-label="Режим отображения">
+          <button type="button" class="mode-icon ${state.worldMode === 'globe' ? 'selected' : ''}" data-action="set-world-mode" data-val="globe" aria-label="Только глобус">${iconSvg('globe')}</button>
+          <button type="button" class="mode-icon ${state.worldMode === 'combined' ? 'selected' : ''}" data-action="set-world-mode" data-val="combined" aria-label="Глобус и список">${iconSvg('split')}</button>
+          <button type="button" class="mode-icon ${state.worldMode === 'list' ? 'selected' : ''}" data-action="set-world-mode" data-val="list" aria-label="Только список">${iconSvg('list')}</button>
+        </div>`;
+
+      const globeHtml = state.worldMode !== 'list' ? `
+        <div class="globe-panel">
+          <div class="globe-topline">
+            <span class="renderer-status" id="renderer-status" data-renderer="${state.globeRendererMode}">${state.globeRendererMode === 'webgl' ? '3D GL' : '2D'}</span>
+            <button type="button" class="icon-button globe-add-city" data-action="open-add-city" aria-label="Добавить город">${iconSvg('plus')}</button>
+          </div>
+          <div class="globe-stage"><div class="globe-canvas-wrap" id="globe-canvas-wrap"><div class="globe-overlay" id="globe-overlay"></div></div></div>
+          <div class="globe-footer">
+            <div class="globe-timeline"><div class="globe-time-controls"><input class="range" type="range" min="-720" max="720" step="15" value="${state.globeTimeOffsetMin}" data-action="scrub-globe-time" aria-label="Сдвиг UTC" /><span class="globe-time-label">${offsetLabel}</span></div></div>
+            <div class="globe-actions"><button type="button" class="icon-button" data-action="reset-globe" aria-label="Сброс глобуса">${iconSvg('reset')}</button></div>
+          </div>
+        </div>` : '';
+
+      const listHtml = state.worldMode !== 'globe' ? `
+        <div class="city-list-panel ${state.worldMode === 'combined' ? 'compact-city-strip' : ''}">
+          ${state.worldMode === 'list' ? `<div class="city-list-actions"><button type="button" class="icon-button" data-action="open-add-city" aria-label="Добавить город">${iconSvg('plus')}</button></div>` : ''}
+          <div class="city-list">
+            ${savedCities.map(city => {
+              const td = getCityTimeData(city, simDate);
+              const effStyle = state.cityClockOverrides[city.id] || state.globalClockStyle;
+              let clockHtml = `<div class="city-row-time"><div class="city-time">${td.timeText}</div><div class="city-date">${td.dateText}</div></div>`;
+              if (effStyle === 'analog') clockHtml = `<div class="city-row-time city-clock-presentation analog"><div class="city-analog-wrap">${renderAnalogFace(td.hour, td.minute, td.second)}</div></div>`;
+              else if (effStyle === 'hybrid') clockHtml = `<div class="city-row-time city-clock-presentation hybrid"><div class="city-analog-wrap">${renderAnalogFace(td.hour, td.minute, td.second)}</div><div class="city-clock-details"><div class="city-time">${td.timeText}</div><div class="city-date">${td.dateText}</div></div></div>`;
+              return `
+                <div class="city-row ${city.id === state.selectedCityId ? 'selected' : ''}" data-action="open-city-detail" data-id="${city.id}" role="button" tabindex="0">
+                  <div><div class="city-row-name">${city.city} ${city.home ? '<span class="badge accent">Дом</span>' : ''}</div><div class="city-row-sub">${city.zone}</div></div>
+                  ${clockHtml}
+                </div>`;
+            }).join('')}
+          </div>
+        </div>` : '';
+
+      return `${modeControl}<div class="world-layout ${state.worldMode === 'list' ? 'list-only' : state.worldMode === 'globe' ? 'globe-only' : ''}">${globeHtml}${listHtml}</div>`;
+    }
+
+    function renderTimersScreen() {
+      return `
+        <div class="timer-grid">
+          ${state.timers.map(t => {
+            const pct = t.total > 0 ? Math.max(0, Math.min(100, (t.remaining / t.total) * 100)) : 0;
+            return `
+              <article class="timer-card">
+                <div class="timer-card-top"><span class="timer-card-name">${t.name}</span><button type="button" class="icon-button" data-action="delete-timer" data-id="${t.id}" aria-label="Удалить">${iconSvg('trash')}</button></div>
+                <div class="timer-clock">${formatDuration(t.remaining)}</div>
+                <div class="timer-track"><div class="timer-progress" style="width:${pct.toFixed(1)}%"></div></div>
+                <div class="timer-card-actions">
+                  <span class="muted small">${formatDuration(t.total)}</span>
+                  <div class="button-row">
+                    <button type="button" class="timer-mini-action" data-action="reset-timer" data-id="${t.id}" aria-label="Сбросить">${iconSvg('reset')}</button>
+                    <button type="button" class="primary-button icon-only" data-action="toggle-timer" data-id="${t.id}" aria-label="${t.running ? 'Пауза' : 'Старт'}">${iconSvg(t.running ? 'pause' : 'play')}</button>
+                  </div>
+                </div>
+              </article>`;
+          }).join('')}
+          <button type="button" class="timer-add-tile" data-action="open-timer-editor">${iconSvg('plus')}<span>Добавить таймер</span></button>
+        </div>
+        <div class="preset-section"><div class="preset-grid">${[60, 180, 300, 600].map(sec => `<button type="button" class="preset" data-action="add-preset-timer" data-sec="${sec}"><strong>${sec / 60} мин</strong><span>Быстрый старт</span></button>`).join('')}</div></div>`;
+    }
+
+    function renderStopwatchScreen() {
+      const sw = state.stopwatch;
+      const fmt = formatStopwatch(sw.elapsedMs);
+      const splits = sw.laps.map(l => l.splitMs);
+      const minSplit = splits.length > 1 ? Math.min(...splits) : -1;
+      const maxSplit = splits.length > 1 ? Math.max(...splits) : -1;
+      return `
+        <div class="stopwatch-layout">
+          <div class="stopwatch-main">
+            <div class="stopwatch-time">${fmt.main}<small>${fmt.cs}</small></div>
+            <div class="stopwatch-controls">
+              <button type="button" class="primary-button" data-action="toggle-sw">${sw.running ? 'Пауза' : 'Старт'}</button>
+              <button type="button" class="secondary-button" data-action="lap-sw" ${!sw.running ? 'disabled' : ''}>Круг</button>
+              <button type="button" class="ghost-button" data-action="reset-sw" ${sw.elapsedMs === 0 ? 'disabled' : ''}>Сброс</button>
+            </div>
+          </div>
+          <div class="laps-panel">
+            <div style="margin-bottom:8px"><strong>Круги (${sw.laps.length})</strong></div>
+            <div class="lap-scroll">
+              ${sw.laps.length ? `<table class="lap-table"><thead><tr><th>#</th><th>Интервал</th><th>Общее</th></tr></thead><tbody>${[...sw.laps].reverse().map(lap => {
+                const cls = lap.splitMs === minSplit ? 'lap-best' : lap.splitMs === maxSplit ? 'lap-worst' : '';
+                const sp = formatStopwatch(lap.splitMs), tot = formatStopwatch(lap.totalMs);
+                return `<tr class="${cls}"><td>${lap.index}</td><td>${sp.main}${sp.cs}</td><td>${tot.main}${tot.cs}</td></tr>`;
+              }).join('')}</tbody></table>` : `<p class="muted small" style="text-align:center;margin-top:48px">Нажмите «Круг» во время отсчёта</p>`}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderWakeScreen() {
+      const w = state.wake;
+      const statusText = w.hasPhaseAnchor && w.ediCoverage >= 80 ? 'partially_personalized' : 'provisional_not_personalized';
+      return `
+        <div class="wake-focus-card">
+          <div class="wake-focus-status"><span class="badge warn">${statusText}</span><span class="badge">Демо · 0.3.1</span></div>
+          <div class="wake-time-value">${w.targetTime}</div>
+          <div class="wake-focus-window"><span>${w.windowStart}</span><i></i><span>${w.windowEnd}</span></div>
+          <div class="wake-focus-actions">
+            <button type="button" class="round-fab secondary-fab" data-action="nav" data-route="sleep" aria-label="История сна" title="История сна">${iconSvg('history')}</button>
+            <button type="button" class="round-fab" data-action="toggle-wake-anchor" aria-label="Симуляция фазового якоря" title="Симуляция фазового якоря">${iconSvg('sun')}</button>
+          </div>
+        </div>
+        <div class="wake-prerequisites">
+          <div class="wake-prereq-row"><span class="wake-prereq-mark">${iconSvg('sun')}</span><span><strong>Process C</strong><small>${w.hasPhaseAnchor ? 'Фазовый якорь активен' : 'Отключён (нет якоря)'}</small></span><span class="status-dot" style="background:${w.hasPhaseAnchor ? 'var(--teal)' : 'var(--warning)'}"></span></div>
+          <div class="wake-prereq-row"><span class="wake-prereq-mark">${iconSvg('info')}</span><span><strong>Melanopic EDI</strong><small>Покрытие ${w.ediCoverage}% (порог 80%)</small></span><span class="status-dot" style="background:${w.ediCoverage >= 80 ? 'var(--teal)' : 'var(--warning)'}"></span></div>
+          <div class="wake-prereq-row"><span class="wake-prereq-mark">${iconSvg('alarm-clock')}</span><span><strong>PSG стадии</strong><small>Не подключено (NREM–REM)</small></span><span class="status-dot"></span></div>
+        </div>`;
+    }
+
+    function renderSleepHistoryScreen() {
+      const heights = [76, 75, 74, 76, 70, 82, 78], labels = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+      return `
+        <div class="sleep-toolbar"><button type="button" class="ghost-button" data-action="nav" data-route="wake">${iconSvg('back')} Daylight Wake-up</button><span class="mock-tag"><span class="mock-dot"></span>ДЕМО-ДАННЫЕ · НЕ PSG</span></div>
+        <div class="sleep-metrics">
+          <div class="metric-card"><div class="metric-value">7ч 33м</div><div class="metric-label">Средняя длительность</div></div>
+          <div class="metric-card"><div class="metric-value">23:12</div><div class="metric-label">Среднее засыпание</div></div>
+          <div class="metric-card"><div class="metric-value">35%</div><div class="metric-label">Покрытие EDI</div></div>
+        </div>
+        <div class="sleep-chart-card"><div class="sleep-bars">${heights.map((h, i) => `<div class="sleep-bar-col"><div class="sleep-bar" style="height:${h}%"></div><span class="tiny muted">${labels[i]}</span></div>`).join('')}</div></div>
+        <div class="sleep-session-list">${DEMO_SLEEP_SESSIONS.map(s => `<div class="sleep-session"><div><strong>${s.date}</strong> · <span class="muted small">${s.start} – ${s.end}</span></div><span>${s.duration}</span><span class="badge warn">${s.source}</span></div>`).join('')}</div>`;
+    }
+
+    function renderSettingsScreen() {
+      const sections = [['appearance', 'Внешний вид', 'sun'], ['clock', 'Часы и формат', 'alarm-clock'], ['widgets', 'Галерея виджетов', 'widgets'], ['about', 'О приложении', 'info']];
+      let detailHtml = '';
+      if (state.settingsSection === 'appearance') {
+        detailHtml = `
+          <div class="theme-grid">${Object.entries(PALETTES).map(([id, p]) => `<button type="button" class="theme-swatch ${state.palette === id ? 'selected' : ''}" data-action="set-palette" data-val="${id}"><div class="theme-preview" style="background:${p.vars.bg}"><span style="background:${p.vars.surface2}"></span><span style="background:${p.vars.accent}"></span><span style="background:${p.vars.secondary}"></span></div><div class="theme-name">${p.name}</div></button>`).join('')}</div>
+          <div class="setting-row"><div class="setting-row-title">Радиус скругления (${state.radius} px)</div><div class="setting-control"><input class="range" type="range" min="0" max="48" value="${state.radius}" data-action="set-radius" /></div></div>
+          <div class="setting-row"><div class="setting-row-title">Масштаб карточек (${state.cardScale.toFixed(2)}×)</div><div class="setting-control"><input class="range" type="range" min="0.85" max="1.15" step="0.05" value="${state.cardScale}" data-action="set-card-scale" /></div></div>`;
+      } else if (state.settingsSection === 'clock') {
+        detailHtml = `
+          <div class="setting-row"><div class="setting-row-title">Формат времени</div><div class="setting-control"><div class="segmented"><button type="button" class="${state.clockFormat === '12h' ? 'selected' : ''}" data-action="set-clock-fmt" data-val="12h">12 ч</button><button type="button" class="${state.clockFormat === '24h' ? 'selected' : ''}" data-action="set-clock-fmt" data-val="24h">24 ч</button></div></div></div>
+          <div class="setting-row"><div class="setting-row-title">Стиль мировых часов</div><div class="setting-control"><div class="segmented">${[['digital','Цифры'],['analog','Стрелки'],['hybrid','Гибрид']].map(([k,l]) => `<button type="button" class="${state.globalClockStyle === k ? 'selected' : ''}" data-action="set-global-clock-style" data-val="${k}">${l}</button>`).join('')}</div></div></div>
+          <div class="setting-row"><div class="setting-row-title">Показывать секунды</div><div class="setting-control"><label class="switch"><input type="checkbox" ${state.showSeconds ? 'checked' : ''} data-action="toggle-seconds"><span class="switch-track"><span class="switch-thumb"></span></span></label></div></div>`;
+      } else {
+        detailHtml = `
+          <div class="setting-row"><div class="setting-row-title">Daylight Clock</div><div class="setting-control"><span class="badge accent">Single-file Mockup</span></div></div>
+          <div class="setting-row"><div class="setting-row-title">Модель пробуждения</div><div class="setting-control"><span class="badge">Daylight Wake-up 0.3.1</span></div></div>`;
+      }
+      return `<div class="settings-layout"><div class="settings-menu">${sections.map(([id, label, ic]) => `<button type="button" class="${state.settingsSection === id ? 'selected' : ''}" data-action="set-settings-sec" data-val="${id}">${iconSvg(ic)}<span>${label}</span></button>`).join('')}</div><div class="settings-detail">${detailHtml}</div></div>`;
+    }
+
+    function renderWidgetsScreen() {
+      return `<div class="widget-grid">${state.widgets.map(w => {
+        const cls = w.family === 'alarm' ? 'mini-alarm' : w.family === 'world' ? 'mini-world' : '';
+        const val = w.family === 'world' ? '10:30' : w.family === 'alarm' ? '10:30 AM' : w.family === 'timer' ? '03:04' : w.family === 'stopwatch' ? '00:00' : '08:00';
+        return `<article class="widget-card"><div class="widget-card-top"><strong>${w.title}</strong><span class="badge">Preview</span></div><div class="widget-preview ${cls}"><div class="widget-preview-meta">${w.style.toUpperCase()} · ${w.size.toUpperCase()}</div><div class="widget-preview-time">${val}</div><div class="widget-preview-meta">Виджет рабочего стола</div></div><div class="widget-config-row">${['small', 'medium', 'large'].map(sz => `<button type="button" class="widget-size ${w.size === sz ? 'selected' : ''}" data-action="set-widget-size" data-id="${w.id}" data-val="${sz}">${sz.toUpperCase()}</button>`).join('')}</div></article>`;
+      }).join('')}</div>`;
+    }
+
+    function renderNotificationsScreen() {
+      const list = state.notifFilter === 'unread' ? state.notifications.filter(n => n.unread) : state.notifications;
+      return `
+        <div class="notification-wrap">
+          <div class="notification-tools">
+            <div class="segmented"><button type="button" class="${state.notifFilter === 'all' ? 'selected' : ''}" data-action="set-notif-filter" data-val="all">Все (${state.notifications.length})</button><button type="button" class="${state.notifFilter === 'unread' ? 'selected' : ''}" data-action="set-notif-filter" data-val="unread">Непрочитанные</button></div>
+            <button type="button" class="ghost-button" style="min-height:36px;padding:0 12px" data-action="mark-all-read">Прочитать все</button>
+          </div>
+          <div class="notification-list">${list.map(n => `<div class="notification-card ${n.unread ? 'unread' : ''}" data-action="open-notif" data-id="${n.id}" role="button" tabindex="0"><div class="notification-icon">${iconSvg('bell')}</div><div class="notification-content"><strong>${n.title}</strong><p>${n.message}</p></div><div class="notification-time">${n.time}</div></div>`).join('')}</div>
+        </div>`;
+    }
+
+    /* ===== 7. ОБОЛОЧКА И СОБЫТИЯ ===== */
+    function renderNavigation() {
+      document.getElementById('rail-items').innerHTML = NAV.map(n => `<button type="button" class="nav-item ${state.route === n.id ? 'active' : ''}" data-action="nav" data-route="${n.id}" aria-label="${n.label}">${iconSvg(n.icon)}<span>${n.label}</span></button>`).join('');
+      document.getElementById('bottom-items').innerHTML = NAV.map(n => `<button type="button" class="nav-item ${state.route === n.id ? 'active' : ''}" data-action="nav" data-route="${n.id}" aria-label="${n.short}">${iconSvg(n.icon)}<span>${n.short}</span></button>`).join('');
+      document.getElementById('notification-dot').classList.toggle('hidden', !state.notifications.some(n => n.unread));
+    }
+
+    function renderOverlays() {
+      const root = document.getElementById('overlay-root');
+      if (state.ringingAlarm) {
+        const disp = formatAlarmDisplay(state.ringingAlarm.time);
+        root.innerHTML = `<div class="fullscreen-overlay" role="dialog" aria-modal="true"><div class="ringing-glow"></div><span class="badge warn" style="position:relative;margin-bottom:14px">ДЕМО-ЭКРАН СРАБАТЫВАНИЯ</span><div class="ringing-time">${disp.numerals}</div><div class="ringing-name">${state.ringingAlarm.label}</div><div class="ringing-controls"><button type="button" class="ringing-snooze" data-action="snooze-ringing">Отложить (${state.ringingAlarm.snooze} мин)</button><button type="button" class="ringing-stop" data-action="stop-ringing">Выключить</button></div></div>`;
+        return;
+      }
+      if (state.finishedTimer) {
+        root.innerHTML = `<div class="fullscreen-overlay" role="dialog" aria-modal="true"><div class="ringing-glow"></div><div class="ringing-time">00:00</div><div class="ringing-name">${state.finishedTimer.name}</div><div class="ringing-controls"><button type="button" class="ringing-snooze" data-action="repeat-finished-timer">Повторить</button><button type="button" class="ringing-stop" data-action="dismiss-finished-timer">Готово</button></div></div>`;
+        return;
+      }
+      root.innerHTML = '';
+    }
+
+    function renderApp() {
+      applyTokens();
+      renderNavigation();
+      renderOverlays();
+      const host = document.getElementById('screen-root');
+      globeInstance = null;
+      if (state.route === 'world') { host.innerHTML = renderWorldScreen(); mountGlobe(); }
+      else if (state.route === 'alarms') host.innerHTML = renderAlarmsScreen();
+      else if (state.route === 'timers') host.innerHTML = renderTimersScreen();
+      else if (state.route === 'stopwatch') host.innerHTML = renderStopwatchScreen();
+      else if (state.route === 'wake') host.innerHTML = renderWakeScreen();
+      else if (state.route === 'sleep') host.innerHTML = renderSleepHistoryScreen();
+      else if (state.route === 'settings') host.innerHTML = renderSettingsScreen();
+      else if (state.route === 'widgets') host.innerHTML = renderWidgetsScreen();
+      else if (state.route === 'notifications') host.innerHTML = renderNotificationsScreen();
+    }
+
+    document.addEventListener('click', e => {
+      const target = e.target.closest('[data-action]');
+      if (!target) return;
+      const action = target.dataset.action;
+      const id = target.dataset.id ? Number(target.dataset.id) || target.dataset.id : null;
+      const val = target.dataset.val;
+
+      if (action === 'nav') { state.route = target.dataset.route; renderApp(); }
+      else if (action === 'new-alarm') { activeAlarmDraft = { id: null, time: '09:00', label: 'Будильник', days: ['Пн','Вт','Ср','Чт','Пт'], enabled: true, sound: 'Aurora', snooze: 10 }; openDownMenu({ type: 'alarm-editor' }, target); }
+      else if (action === 'edit-alarm') { const a = state.alarms.find(x => x.id === id); if (a) { activeAlarmDraft = structuredClone(a); closeAllDownMenus(); openDownMenu({ type: 'alarm-editor' }, target); } }
+      else if (action === 'open-alarm-menu') openDownMenu({ type: 'alarm-context', alarmId: id }, target);
+      else if (action === 'toggle-draft-day') { const day = target.dataset.day; activeAlarmDraft.days = activeAlarmDraft.days.includes(day) ? activeAlarmDraft.days.filter(d => d !== day) : [...activeAlarmDraft.days, day]; renderDownMenu(); }
+      else if (action === 'push-sound-picker') openDownMenu({ type: 'sound-picker' }, target);
+      else if (action === 'pick-sound') { activeAlarmDraft.sound = val; popDownMenu(); }
+      else if (action === 'push-snooze-picker') openDownMenu({ type: 'snooze-picker' }, target);
+      else if (action === 'pick-snooze') { activeAlarmDraft.snooze = Number(val); popDownMenu(); }
+      else if (action === 'save-alarm-draft') {
+        if (activeAlarmDraft.id) { const idx = state.alarms.findIndex(a => a.id === activeAlarmDraft.id); if (idx >= 0) state.alarms[idx] = structuredClone(activeAlarmDraft); }
+        else { activeAlarmDraft.id = Date.now(); state.alarms.unshift(structuredClone(activeAlarmDraft)); }
+        closeAllDownMenus(); renderApp(); showToast('Будильник сохранён');
+      }
+      else if (action === 'duplicate-alarm') { const orig = state.alarms.find(a => a.id === id); if (orig) { state.alarms.push({ ...structuredClone(orig), id: Date.now() }); closeAllDownMenus(); renderApp(); showToast('Будильник дублирован'); } }
+      else if (action === 'delete-alarm') { state.alarms = state.alarms.filter(a => a.id !== id); closeAllDownMenus(); renderApp(); showToast('Будильник удалён'); }
+      else if (action === 'demo-ring') { state.ringingAlarm = state.alarms.find(a => a.enabled) || state.alarms[0]; renderOverlays(); }
+      else if (action === 'stop-ringing') { state.ringingAlarm = null; renderOverlays(); }
+      else if (action === 'snooze-ringing') { showToast(`Отложено на ${state.ringingAlarm.snooze} мин`); state.ringingAlarm = null; renderOverlays(); }
+      else if (action === 'set-world-mode') { state.worldMode = val; renderApp(); }
+      else if (action === 'reset-globe') { state.globeRotX = 0.42; state.globeRotY = -0.65; state.globeZoom = 1.0; state.globeTimeOffsetMin = 0; renderApp(); }
+      else if (action === 'open-city-detail' || action === 'select-city') { state.selectedCityId = id; openDownMenu({ type: 'city-detail', cityId: id }, target); if (globeInstance) globeInstance.render(); }
+      else if (action === 'set-city-style') { if (val === 'global') delete state.cityClockOverrides[id]; else state.cityClockOverrides[id] = val; renderDownMenu(); renderApp(); }
+      else if (action === 'open-add-city') openDownMenu({ type: 'add-city' }, target);
+      else if (action === 'add-city-id') { if (!state.savedCityIds.includes(id)) state.savedCityIds.push(id); closeAllDownMenus(); renderApp(); }
+      else if (action === 'toggle-timer') { const t = state.timers.find(x => x.id === id); if (t) { if (t.remaining <= 0) t.remaining = t.total; t.running = !t.running; renderApp(); } }
+      else if (action === 'reset-timer') { const t = state.timers.find(x => x.id === id); if (t) { t.running = false; t.remaining = t.total; renderApp(); } }
+      else if (action === 'delete-timer') { state.timers = state.timers.filter(x => x.id !== id); renderApp(); }
+      else if (action === 'open-timer-editor') openDownMenu({ type: 'timer-editor' }, target);
+      else if (action === 'create-timer') {
+        const name = (document.getElementById('t-name')?.value || 'Таймер').trim();
+        const mins = Math.max(1, Math.min(180, Number(document.getElementById('t-mins')?.value || 5)));
+        state.timers.push({ id: Date.now(), name, total: mins * 60, remaining: mins * 60, running: true });
+        closeAllDownMenus(); renderApp();
+      }
+      else if (action === 'add-preset-timer') { const sec = Number(target.dataset.sec); state.timers.push({ id: Date.now(), name: `${sec / 60} мин`, total: sec, remaining: sec, running: true }); renderApp(); }
+      else if (action === 'dismiss-finished-timer') { state.finishedTimer = null; renderOverlays(); }
+      else if (action === 'repeat-finished-timer') { if (state.finishedTimer) { state.finishedTimer.remaining = state.finishedTimer.total; state.finishedTimer.running = true; } state.finishedTimer = null; renderApp(); }
+      else if (action === 'toggle-sw') {
+        const sw = state.stopwatch;
+        if (sw.running) { sw.elapsedMs += performance.now() - sw.startPerf; sw.running = false; }
+        else { sw.startPerf = performance.now(); sw.running = true; }
+        renderApp();
+      }
+      else if (action === 'lap-sw') {
+        const sw = state.stopwatch; if (!sw.running) return;
+        const nowTotal = sw.elapsedMs + (performance.now() - sw.startPerf);
+        const prevTotal = sw.laps.length ? sw.laps[sw.laps.length - 1].totalMs : 0;
+        sw.laps.push({ index: sw.laps.length + 1, splitMs: nowTotal - prevTotal, totalMs: nowTotal });
+        renderApp();
+      }
+      else if (action === 'reset-sw') { state.stopwatch = { running: false, elapsedMs: 0, startPerf: 0, laps: [] }; renderApp(); }
+      else if (action === 'toggle-wake-anchor') { state.wake.hasPhaseAnchor = !state.wake.hasPhaseAnchor; state.wake.ediCoverage = state.wake.hasPhaseAnchor ? 84 : 35; renderApp(); }
+      else if (action === 'set-settings-sec') { if (val === 'widgets') { state.route = 'widgets'; renderApp(); } else { state.settingsSection = val; renderApp(); } }
+      else if (action === 'set-palette') { state.palette = val; renderApp(); }
+      else if (action === 'set-clock-fmt') { state.clockFormat = val; renderApp(); }
+      else if (action === 'set-global-clock-style') { state.globalClockStyle = val; renderApp(); }
+      else if (action === 'set-widget-size') { const w = state.widgets.find(x => x.id === id); if (w) { w.size = val; renderApp(); } }
+      else if (action === 'set-notif-filter') { state.notifFilter = val; renderApp(); }
+      else if (action === 'mark-all-read') { state.notifications.forEach(n => { n.unread = false; }); renderApp(); }
+      else if (action === 'open-notif') { const n = state.notifications.find(x => x.id === id); if (n) { n.unread = false; state.route = n.target; renderApp(); } }
+      else if (action === 'pop-sheet') popDownMenu();
+      else if (action === 'close-sheet') closeAllDownMenus();
+    });
+
+    document.addEventListener('change', e => {
+      const el = e.target;
+      if (el.dataset.action === 'toggle-alarm') { const a = state.alarms.find(x => x.id === Number(el.dataset.id)); if (a) { a.enabled = el.checked; renderApp(); } }
+      else if (el.dataset.draft) activeAlarmDraft[el.dataset.draft] = el.value;
+      else if (el.dataset.action === 'toggle-seconds') { state.showSeconds = el.checked; renderApp(); }
+    });
+
+    document.addEventListener('input', e => {
+      const el = e.target;
+      if (el.dataset.action === 'scrub-globe-time') { state.globeTimeOffsetMin = Number(el.value); renderApp(); }
+      else if (el.dataset.action === 'set-radius') { state.radius = Number(el.value); renderApp(); }
+      else if (el.dataset.action === 'set-card-scale') { state.cardScale = Number(el.value); renderApp(); }
+    });
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.downMenuStack.length > 0) popDownMenu(); });
+
+    document.getElementById('notifications-btn').addEventListener('click', () => { state.route = 'notifications'; renderApp(); });
+    document.getElementById('settings-btn').addEventListener('click', () => { state.route = 'settings'; renderApp(); });
+    document.getElementById('rail-widgets-btn').addEventListener('click', () => { state.route = 'widgets'; renderApp(); });
+    document.getElementById('rail-wake-btn').addEventListener('click', () => { state.route = 'wake'; renderApp(); });
+    document.querySelectorAll('.icon-slot[data-icon]').forEach(slot => { slot.innerHTML = iconSvg(slot.dataset.icon); });
+
+    setInterval(() => {
+      let dirty = false;
+      for (const t of state.timers) {
+        if (t.running && t.remaining > 0) {
+          t.remaining -= 1; dirty = true;
+          if (t.remaining === 0) { t.running = false; state.finishedTimer = t; }
+        }
+      }
+      if (dirty && state.route === 'timers') renderApp();
+      else if (state.finishedTimer) renderOverlays();
+      if (state.route === 'world' && state.showSeconds) renderApp();
+    }, 1000);
+
+    function rafLoop() {
+      if (state.stopwatch.running && state.route === 'stopwatch') {
+        const readout = document.querySelector('.stopwatch-time');
+        if (readout) {
+          const fmt = formatStopwatch(state.stopwatch.elapsedMs + (performance.now() - state.stopwatch.startPerf));
+          readout.innerHTML = `${fmt.main}<small>${fmt.cs}</small>`;
+        }
+      }
+      requestAnimationFrame(rafLoop);
+    }
+
+    renderApp();
+    requestAnimationFrame(rafLoop);
+  </script>
+</body>
+</html>
