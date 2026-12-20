@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- HTTP is needed for explicitly configured local Home Assistant endpoints only; the repository
-         rejects cleartext URLs whose host is not a private/loopback/link-local endpoint or local name. -->
+    <!-- Android's cleartext policy is app-wide so arbitrary user-configured HA hostnames can use
+         HTTP. In-tree providers only create HTTP calls through the HA repository; fixed providers
+         use HTTPS, and Open-Meteo is explicitly denied cleartext below. The HA UI warns that its
+         bearer token and commands are not encrypted in transit when HTTP is selected. -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />

@@ -452,32 +452,5 @@ data class IntegrationsUiState(
     val calendar: CalendarIntegrationStatus = CalendarIntegrationStatus(),
     val location: LocationIntegrationStatus = LocationIntegrationStatus(),
     val weather: WeatherIntegrationStatus = WeatherIntegrationStatus(),
-    val homeAssistant: HomeAssistantIntegrationStatus = HomeAssistantIntegrationStatus(),
-    val healthConnect: HealthConnectIntegrationStatus = HealthConnectIntegrationStatus()
+    val homeAssistant: HomeAssistantIntegrationStatus = HomeAssistantIntegrationStatus()
 )
-
-@Immutable
-data class HealthConnectIntegrationStatus(
-    val availability: HealthConnectAvailability = HealthConnectAvailability.NOT_SUPPORTED,
-    val grantedPermissions: Set<String> = emptySet(),
-    val sessions: List<HealthSleepSession> = emptyList(),
-    val isLoading: Boolean = false,
-    val lastReadEpochMs: Long? = null,
-    val errorCode: String? = null
-) {
-    val canReadSleep: Boolean
-        get() = androidx.health.connect.client.permission.HealthPermission
-            .getReadPermission(androidx.health.connect.client.records.SleepSessionRecord::class) in grantedPermissions
-
-    val canReadAllRequestedData: Boolean
-        get() = listOf(
-            androidx.health.connect.client.permission.HealthPermission
-                .getReadPermission(androidx.health.connect.client.records.SleepSessionRecord::class),
-            androidx.health.connect.client.permission.HealthPermission
-                .getReadPermission(androidx.health.connect.client.records.HeartRateRecord::class),
-            androidx.health.connect.client.permission.HealthPermission
-                .getReadPermission(androidx.health.connect.client.records.OxygenSaturationRecord::class),
-            androidx.health.connect.client.permission.HealthPermission
-                .getReadPermission(androidx.health.connect.client.records.RespiratoryRateRecord::class)
-        ).all { it in grantedPermissions }
-}

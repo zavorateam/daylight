@@ -2,8 +2,6 @@ package com.example.data.integrations
 
 import com.example.platform.security.CredentialStorage
 import com.example.platform.security.SecureCredentialStore
-import java.net.Inet4Address
-import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
 import java.net.UnknownHostException
@@ -20,14 +18,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Connects to a user-configured Home Assistant instance over HTTPS (or local HTTP when allowed).
+ * Connects to a user-configured Home Assistant instance over HTTPS or explicitly configured HTTP.
  * Access tokens are read exclusively from [CredentialStorage] (Android Keystore) and are never logged.
  */
 class HomeAssistantIntegrationRepository(
     private val credentialStore: CredentialStorage,
     private val bindingsStore: HaBindingsStorage = InMemoryHaBindingsStore(),
     client: OkHttpClient = defaultClient(),
-    private val localDns: Dns = Dns.SYSTEM
+    private val dnsResolver: Dns = Dns.SYSTEM
 ) {
     // HA credentials must never be forwarded through an unvalidated redirect.
     private val client = client.newBuilder()
@@ -229,13 +227,14 @@ class HomeAssistantIntegrationRepository(
 
     private fun clientFor(baseUrl: String): OkHttpClient {
         if (!baseUrl.startsWith("http://", ignoreCase = true)) return client
-        // A .local/.home.arpa suffix is not proof that DNS resolves to a private address. Validate
-        // the exact address list OkHttp will use so cleartext DNS rebinding cannot target the WAN.
+        // Resolve once per call and return the exact answer set to OkHttp. This keeps the endpoint
+        // bound to the addresses that were validated here, while allowing public HTTP HA URLs
+        // when explicitly configured by the user. HTTP remains unencrypted; the UI warns about it.
         return client.newBuilder().dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
-                val addresses = localDns.lookup(hostname)
-                if (addresses.isEmpty() || addresses.any { !isLocalAddress(it) }) {
-                    throw UnknownHostException("non_local_cleartext_target")
+                val addresses = dnsResolver.lookup(hostname)
+                if (addresses.isEmpty() || addresses.any { it.isAnyLocalAddress || it.isMulticastAddress }) {
+                    throw UnknownHostException("invalid_cleartext_dns_answer")
                 }
                 return addresses
             }
@@ -307,9 +306,9 @@ class HomeAssistantIntegrationRepository(
         }
 
         /**
-         * Validates and normalizes a Home Assistant base URL.
-         * HTTPS is allowed for any host. Cleartext HTTP is restricted to local endpoints so a
-         * bearer token cannot be sent to an arbitrary public host without transport encryption.
+         * Validates and normalizes a Home Assistant base URL. HTTP and HTTPS are both accepted.
+         * HTTP is explicitly unencrypted and can expose the bearer token to network observers;
+         * the settings screen displays a warning whenever an HTTP URL is configured.
          */
         fun normalizeBaseUrl(raw: String): String? {
             val trimmed = raw.trim().trimEnd('/')
@@ -320,61 +319,7 @@ class HomeAssistantIntegrationRepository(
             val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
             if (uri.rawUserInfo != null) return null
             if (!uri.query.isNullOrEmpty() || !uri.fragment.isNullOrEmpty()) return null
-            if (scheme == "http" && !isLocalHttpHost(host)) return null
             return trimmed
-        }
-
-        private fun isLocalHttpHost(rawHost: String): Boolean {
-            val host = rawHost.removePrefix("[").removeSuffix("]")
-                .trimEnd('.').lowercase(java.util.Locale.ROOT)
-            if (host == "localhost" || host.endsWith(".localhost") ||
-                host.endsWith(".local") || host.endsWith(".home.arpa")
-            ) return true
-
-            val ipv4Parts = host.split('.')
-            if (ipv4Parts.size == 4 && ipv4Parts.all { part ->
-                    part.isNotEmpty() && part.all { it in '0'..'9' } &&
-                        part.toIntOrNull()?.let { it in 0..255 && it.toString() == part } == true
-                }
-            ) {
-                val octets = ipv4Parts.map(String::toInt)
-                val first = octets[0]
-                val second = octets[1]
-                return first == 10 ||
-                    first == 172 && second in 16..31 ||
-                    first == 192 && second == 168 ||
-                    first == 127 ||
-                    first == 169 && second == 254
-            }
-
-            // Only parse IPv6 literals here. Never resolve arbitrary hostnames during validation.
-            if (':' in host) {
-                val address = runCatching { InetAddress.getByName(host) }.getOrNull()
-                    as? Inet6Address ?: return false
-                return isLocalAddress(address)
-            }
-            return false
-        }
-
-        private fun isLocalAddress(address: InetAddress): Boolean {
-            if (address is Inet4Address) {
-                val octets = address.address.map { it.toInt() and 0xFF }
-                val first = octets[0]
-                val second = octets[1]
-                return first == 10 || first == 127 || first == 169 && second == 254 ||
-                    first == 172 && second in 16..31 || first == 192 && second == 168
-            }
-            if (address is Inet6Address) {
-                if (address.isLoopbackAddress || address.isLinkLocalAddress) return true
-                val bytes = address.address
-                if ((bytes[0].toInt() and 0xFE) == 0xFC) return true // Unique-local fc00::/7.
-                val mappedIpv4 = bytes.take(10).all { it == 0.toByte() } &&
-                    bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
-                if (mappedIpv4) {
-                    return isLocalAddress(InetAddress.getByAddress(bytes.copyOfRange(12, 16)))
-                }
-            }
-            return false
         }
 
         private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()

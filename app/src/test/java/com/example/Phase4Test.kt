@@ -435,59 +435,52 @@ class Phase4Test {
     }
 
     @Test
-    fun localCleartextHostnameMustResolveOnlyToPrivateAddresses() = runBlocking {
+    fun publicHttpHomeAssistantHostCanConnectWhenExplicitlyConfigured() = runBlocking {
+        val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 3_000 }
         val dnsLookups = AtomicInteger()
-        val networkRequests = AtomicInteger()
         val dns = object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
                 dnsLookups.incrementAndGet()
-                return listOf(InetAddress.getByName("8.8.8.8"))
+                // Simulate a DNS answer set containing both a private and a public IP.
+                return listOf(
+                    InetAddress.getByName("127.0.0.1"),
+                    InetAddress.getByName("8.8.8.8")
+                )
             }
         }
-        val client = OkHttpClient.Builder()
-            .addNetworkInterceptor { chain ->
-                networkRequests.incrementAndGet()
-                chain.proceed(chain.request())
+        val serverThread = thread {
+            server.accept().use { socket ->
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                }
+                val response = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                socket.getOutputStream().write(response.toByteArray(Charsets.US_ASCII))
+                socket.getOutputStream().flush()
             }
-            .build()
-        val credentials = FakeCredentialStorage()
-        val repo = HomeAssistantIntegrationRepository(credentials, client = client, localDns = dns)
-        assertTrue(repo.saveToken("test-token"))
-
-        val status = repo.testConnection(optIn = true, offlineMode = false, rawUrl = "http://ha.local")
-
-        assertEquals(IntegrationState.ERROR, status.state)
-        assertEquals("non_local_cleartext_target", status.errorDetail)
-        assertTrue(dnsLookups.get() > 0)
-        assertEquals(0, networkRequests.get())
-    }
-
-    @Test
-    fun localCleartextHostnameRejectsMixedPrivateAndPublicDnsAnswers() = runBlocking {
-        val networkRequests = AtomicInteger()
-        val dns = object : Dns {
-            override fun lookup(hostname: String): List<InetAddress> = listOf(
-                InetAddress.getByName("10.0.0.10"),
-                InetAddress.getByName("8.8.8.8")
+        }
+        try {
+            val repo = HomeAssistantIntegrationRepository(FakeCredentialStorage(), dnsResolver = dns)
+            assertTrue(repo.saveToken("test-token"))
+            val status = repo.testConnection(
+                optIn = true,
+                offlineMode = false,
+                rawUrl = "http://ha.example.com:${server.localPort}"
             )
+            serverThread.join(2_000)
+
+            assertEquals("HTTP 401", status.errorDetail)
+            assertTrue(dnsLookups.get() > 0)
+            assertFalse(serverThread.isAlive)
+        } finally {
+            server.close()
+            serverThread.join(1_000)
         }
-        val client = OkHttpClient.Builder()
-            .addNetworkInterceptor { chain ->
-                networkRequests.incrementAndGet()
-                chain.proceed(chain.request())
-            }
-            .build()
-        val repo = HomeAssistantIntegrationRepository(FakeCredentialStorage(), client = client, localDns = dns)
-        assertTrue(repo.saveToken("test-token"))
-
-        val status = repo.testConnection(optIn = true, offlineMode = false, rawUrl = "http://ha.local")
-
-        assertEquals("non_local_cleartext_target", status.errorDetail)
-        assertEquals(0, networkRequests.get())
     }
 
     @Test
-    fun localCleartextHostnameUsesTheValidatedPrivateDnsAnswer() = runBlocking {
+    fun httpHostnameUsesTheResolvedDnsAnswerSet() = runBlocking {
         val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 3_000 }
         val dnsLookups = AtomicInteger()
         val dns = object : Dns {
@@ -509,7 +502,7 @@ class Phase4Test {
             }
         }
         try {
-            val repo = HomeAssistantIntegrationRepository(FakeCredentialStorage(), localDns = dns)
+            val repo = HomeAssistantIntegrationRepository(FakeCredentialStorage(), dnsResolver = dns)
             assertTrue(repo.saveToken("test-token"))
             val status = repo.testConnection(
                 optIn = true,
@@ -746,8 +739,11 @@ class Phase4Test {
     }
 
     @Test
-    fun homeAssistantRequiresHttpsForPublicHosts() {
-        assertNull(HomeAssistantIntegrationRepository.normalizeBaseUrl("http://ha.example.com/"))
+    fun homeAssistantAllowsHttpAndHttpsForPublicHosts() {
+        assertEquals(
+            "http://ha.example.com",
+            HomeAssistantIntegrationRepository.normalizeBaseUrl("http://ha.example.com/")
+        )
         assertEquals(
             "https://ha.example.com",
             HomeAssistantIntegrationRepository.normalizeBaseUrl("https://ha.example.com/")

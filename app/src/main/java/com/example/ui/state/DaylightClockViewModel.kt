@@ -71,7 +71,6 @@ class DaylightClockViewModel(
     private val locationRepository: com.example.data.integrations.LocationIntegrationRepository? = null,
     private val weatherRepository: com.example.data.integrations.WeatherIntegrationRepository? = null,
     private val homeAssistantRepository: com.example.data.integrations.HomeAssistantIntegrationRepository? = null,
-    private val healthConnectRepository: com.example.data.integrations.HealthConnectSleepRepository? = null,
     private val widgetStateStore: com.example.platform.widgets.WidgetStateStore? = null,
     private val onRefreshWidgets: () -> Unit = {}
 ) : ViewModel() {
@@ -95,7 +94,6 @@ class DaylightClockViewModel(
     private var cachedCityEntities: Map<String, SavedCityEntity> = emptyMap()
     private var cachedWakeConfig: WakeConfigEntity = WakeConfigEntity.createDefault()
     private var wakeComputeJob: Job? = null
-    private var healthConnectImportJob: Job? = null
     private var initialLaunchRouteApplied: Boolean = false
     private val navigationRevision = AtomicLong(0L)
     private val weatherRequestRevision = AtomicLong(0L)
@@ -1841,9 +1839,6 @@ class DaylightClockViewModel(
         ) {
             testHomeAssistantConnection()
         }
-        if (healthConnectRepository != null && shouldAutomaticallyRefresh("health_connect", 30 * 60_000L)) {
-            refreshHealthConnectStatus()
-        }
     }
 
     private fun shouldAutomaticallyRefresh(source: String, minimumIntervalMs: Long): Boolean {
@@ -2086,107 +2081,6 @@ class DaylightClockViewModel(
         }
     }
 
-    fun healthConnectRequiredPermissions(): Set<String> =
-        healthConnectRepository?.requiredPermissions().orEmpty()
-
-    fun refreshHealthConnectStatus() {
-        val repo = healthConnectRepository ?: return
-        val availability = repo.availability()
-        _uiState.update { state ->
-            state.copy(integrations = state.integrations.copy(
-                healthConnect = state.integrations.healthConnect.copy(
-                    availability = availability,
-                    errorCode = null
-                )
-            ))
-        }
-        if (availability != com.example.data.integrations.HealthConnectAvailability.AVAILABLE) return
-        viewModelScope.launch {
-            val granted = repo.grantedPermissions()
-            _uiState.update { state ->
-                state.copy(integrations = state.integrations.copy(
-                    healthConnect = state.integrations.healthConnect.copy(
-                        grantedPermissions = granted,
-                        errorCode = null
-                    )
-                ))
-            }
-            val sleepPermission = androidx.health.connect.client.permission.HealthPermission
-                .getReadPermission(androidx.health.connect.client.records.SleepSessionRecord::class)
-            if (sleepPermission in granted) importHealthConnectSleep()
-        }
-    }
-
-    fun onHealthConnectPermissionResult(grantedPermissions: Set<String>) {
-        val repo = healthConnectRepository ?: return
-        automaticRefreshEpochMs.remove("health_connect")
-        viewModelScope.launch {
-            val currentGranted = repo.grantedPermissions()
-            _uiState.update { state ->
-                state.copy(integrations = state.integrations.copy(
-                    healthConnect = state.integrations.healthConnect.copy(
-                        grantedPermissions = currentGranted,
-                        errorCode = null
-                    )
-                ))
-            }
-            val sleepPermission = androidx.health.connect.client.permission.HealthPermission
-                .getReadPermission(androidx.health.connect.client.records.SleepSessionRecord::class)
-            if (sleepPermission in currentGranted && sleepPermission in grantedPermissions) {
-                importHealthConnectSleep()
-            }
-        }
-    }
-
-    fun importHealthConnectSleep() {
-        val repo = healthConnectRepository ?: return
-        if (healthConnectImportJob?.isActive == true) return
-        healthConnectImportJob = viewModelScope.launch {
-            _uiState.update { state ->
-                state.copy(integrations = state.integrations.copy(
-                    healthConnect = state.integrations.healthConnect.copy(isLoading = true, errorCode = null)
-                ))
-            }
-            runCatching {
-                val end = java.time.Instant.ofEpochMilli(wallClockProvider())
-                val start = end.minus(java.time.Duration.ofDays(30))
-                repo.readSleepSessions(start, end).also { result ->
-                    repository?.replaceHealthConnectSessions(result.sessions)
-                }
-            }.onSuccess { result ->
-                val grantedNow = healthConnectRepository.grantedPermissions()
-                _uiState.update { state ->
-                    state.copy(
-                        integrations = state.integrations.copy(
-                            healthConnect = state.integrations.healthConnect.copy(
-                                sessions = result.sessions,
-                                isLoading = false,
-                                lastReadEpochMs = result.readAt.toEpochMilli(),
-                                grantedPermissions = grantedNow
-                            )
-                        )
-                    )
-                }
-            }.onFailure { error ->
-                val grantedNow = repo.grantedPermissions()
-                val code = when (error) {
-                    is SecurityException -> "permission_required"
-                    is java.io.IOException -> "io_error"
-                    else -> error.javaClass.simpleName
-                }
-                _uiState.update { state ->
-                    state.copy(integrations = state.integrations.copy(
-                        healthConnect = state.integrations.healthConnect.copy(
-                            isLoading = false,
-                            errorCode = code,
-                            grantedPermissions = grantedNow
-                        )
-                    ))
-                }
-            }
-        }
-    }
-
     fun bindHomeAssistantEntity(role: com.example.data.integrations.HaEntityRole, entityId: String?) {
         val repo = homeAssistantRepository
         _uiState.update { state ->
@@ -2329,7 +2223,6 @@ class DaylightClockViewModel(
         private val locationRepository: com.example.data.integrations.LocationIntegrationRepository? = null,
         private val weatherRepository: com.example.data.integrations.WeatherIntegrationRepository? = null,
         private val homeAssistantRepository: com.example.data.integrations.HomeAssistantIntegrationRepository? = null,
-        private val healthConnectRepository: com.example.data.integrations.HealthConnectSleepRepository? = null,
         private val widgetStateStore: com.example.platform.widgets.WidgetStateStore? = null,
         private val onRefreshWidgets: () -> Unit = {}
     ) : ViewModelProvider.Factory {
@@ -2346,7 +2239,6 @@ class DaylightClockViewModel(
                 locationRepository = locationRepository,
                 weatherRepository = weatherRepository,
                 homeAssistantRepository = homeAssistantRepository,
-                healthConnectRepository = healthConnectRepository,
                 widgetStateStore = widgetStateStore,
                 onRefreshWidgets = onRefreshWidgets
             ) as T

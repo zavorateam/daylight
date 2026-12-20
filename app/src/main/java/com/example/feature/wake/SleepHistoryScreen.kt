@@ -48,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.integrations.HealthSleepSession
 import com.example.design.ActionButton
 import com.example.design.ActionVariant
 import com.example.design.BadgeTone
@@ -66,7 +65,6 @@ import kotlin.math.roundToInt
 @Composable
 fun SleepHistoryScreen(
     sessions: List<ModelSleepSession>,
-    healthConnectSessions: List<HealthSleepSession> = emptyList(),
     timezone: String,
     historyCoverageDays: Double,
     onAddSession: () -> Unit,
@@ -191,76 +189,6 @@ fun SleepHistoryScreen(
             }
         }
 
-        if (healthConnectSessions.isNotEmpty()) {
-            Column(
-                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.health_connect_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = c.text
-                )
-                Text(
-                    text = stringResource(R.string.health_connect_read_only_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.muted
-                )
-                healthConnectSessions.sortedByDescending { it.start }.forEach { session ->
-                    val formatter = SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).apply {
-                        timeZone = TimeZone.getDefault()
-                    }
-                    val startMs = session.start.toEpochMilli()
-                    val endMs = session.end.toEpochMilli()
-                    val durationMinutes = ((endMs - startMs) / 60_000L).coerceAtLeast(0L)
-                    Surface(
-                        shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
-                        color = c.surface,
-                        border = BorderStroke(1.dp, c.border),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = session.title?.takeIf { it.isNotBlank() }
-                                    ?: formatter.format(Date(startMs)),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = c.text
-                            )
-                            Text(
-                                text = "${formatter.format(Date(startMs))} – ${formatter.format(Date(endMs))} · " +
-                                    stringResource(
-                                        R.string.sleep_duration_hm,
-                                        (durationMinutes / 60L).toInt(),
-                                        String.format(Locale.ROOT, "%02d", durationMinutes % 60L)
-                                    ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.muted
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.health_connect_data_summary,
-                                    1,
-                                    session.stages.size,
-                                    session.heartRate.size,
-                                    session.oxygenSaturation.size,
-                                    session.respiratoryRate.size
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.text
-                            )
-                            Text(
-                                text = session.dataOrigin,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = c.muted
-                            )
-                        }
-                    }
-                }
-            }
-        }
         Spacer(modifier = Modifier.height(12.dp))
     }
 
@@ -406,14 +334,12 @@ private fun SleepSessionRow(
     val badgeTone = when {
         session.source.equals("PSG", ignoreCase = true) -> BadgeTone.TEAL
         session.source.equals("manual_sleep_onset", ignoreCase = true) ||
-            session.source.equals("manual_session", ignoreCase = true) ||
-            session.source.equals("health_connect", ignoreCase = true) -> BadgeTone.ACCENT
+            session.source.equals("manual_session", ignoreCase = true) -> BadgeTone.ACCENT
         else -> BadgeTone.WARNING
     }
     val sourceLabel = when (session.source) {
         "PSG" -> "PSG"
         "manual_sleep_onset", "manual_session" -> stringResource(R.string.sleep_source_manual)
-        "health_connect" -> stringResource(R.string.sleep_source_health_connect)
         else -> stringResource(R.string.sleep_source_estimate)
     }
 

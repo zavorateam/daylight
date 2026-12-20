@@ -16,7 +16,7 @@ class HomeAssistantUrlSecurityTest {
     }
 
     @Test
-    fun httpAllowsOnlyLocalNetworkEndpoints() {
+    fun httpAllowsExplicitPublicAndLocalHomeAssistantEndpoints() {
         listOf(
             "http://10.0.0.20:8123",
             "http://10.0.0.8:8123",
@@ -27,22 +27,24 @@ class HomeAssistantUrlSecurityTest {
             "http://ha.home.arpa:8123",
             "http://localhost:8123",
             "http://[::1]:8123",
-            "http://[fd12:3456:789a::1]:8123"
+            "http://[fd12:3456:789a::1]:8123",
+            "http://ha.example.com:8123",
+            "http://8.8.8.8:8123",
+            "http://172.32.0.1:8123",
+            "http://192.0.2.10:8123"
         ).forEach { url ->
             assertEquals(url, HomeAssistantIntegrationRepository.normalizeBaseUrl(url))
         }
     }
 
     @Test
-    fun httpRejectsPublicHostsAndMalformedOrCredentialBearingUrls() {
+    fun httpStillRejectsMalformedOrCredentialBearingUrls() {
         listOf(
-            "http://ha.example.com:8123",
-            "http://8.8.8.8:8123",
-            "http://172.32.0.1:8123",
-            "http://192.0.2.10:8123",
             "http://user:password@10.0.0.20:8123",
             "http://10.0.0.20:8123/?token=secret",
-            "ftp://10.0.0.20:8123"
+            "ftp://10.0.0.20:8123",
+            "file:///etc/passwd",
+            "http://"
         ).forEach { url ->
             assertNull("Unexpectedly accepted $url", HomeAssistantIntegrationRepository.normalizeBaseUrl(url))
         }

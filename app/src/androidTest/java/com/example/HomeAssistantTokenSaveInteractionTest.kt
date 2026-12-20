@@ -35,7 +35,10 @@ class HomeAssistantTokenSaveInteractionTest {
                 SettingsScreen(
                     windowClass = WindowWidthClass.COMPACT,
                     selectedSection = SettingsSection.CONNECTIVITY,
-                    preferences = AppPreferences(homeAssistantOptIn = true),
+                    preferences = AppPreferences(
+                        homeAssistantOptIn = true,
+                        homeAssistantUrl = "http://ha.example.com:8123"
+                    ),
                     deliveryStatus = PlatformDeliveryStatus(),
                     onRequestNotifications = {},
                     onOpenNotificationSettings = {},
@@ -46,8 +49,6 @@ class HomeAssistantTokenSaveInteractionTest {
                     onRefreshLocation = {},
                     onSetManualLocation = { _, _ -> },
                     onRefreshWeather = {},
-                    onConnectHealthConnect = {},
-                    onRefreshHealthConnect = {},
                     onSaveHomeAssistantToken = { saveCalls++; false },
                     onClearHomeAssistantToken = { true },
                     onTestHomeAssistant = {},
@@ -62,6 +63,7 @@ class HomeAssistantTokenSaveInteractionTest {
             }
         }
 
+        composeRule.onNodeWithTag("ha_http_warning").assertIsDisplayed()
         val tokenField = composeRule.onNodeWithTag("ha_token_input")
         tokenField.performScrollTo()
         tokenField.performTextInput("failed-token-draft")
@@ -94,8 +96,6 @@ class HomeAssistantTokenSaveInteractionTest {
                     onRefreshLocation = {},
                     onSetManualLocation = { _, _ -> },
                     onRefreshWeather = {},
-                    onConnectHealthConnect = {},
-                    onRefreshHealthConnect = {},
                     onSaveHomeAssistantToken = { token -> savedToken = token; true },
                     onClearHomeAssistantToken = { true },
                     onTestHomeAssistant = {},
@@ -141,8 +141,6 @@ class HomeAssistantTokenSaveInteractionTest {
                     onRefreshLocation = {},
                     onSetManualLocation = { _, _ -> },
                     onRefreshWeather = {},
-                    onConnectHealthConnect = {},
-                    onRefreshHealthConnect = {},
                     onSaveHomeAssistantToken = { true },
                     onClearHomeAssistantToken = { clearCalls++; false },
                     onTestHomeAssistant = {},

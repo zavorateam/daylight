@@ -79,8 +79,6 @@ import com.example.design.SheetOptionRow
 import com.example.design.StatusBadge
 import com.example.design.SwitchControl
 import com.example.data.integrations.HaSleepSignalKind
-import com.example.data.integrations.HealthConnectIntegrationStatus
-import com.example.data.integrations.HealthConnectAvailability
 import com.example.domain.AnalogDial
 import com.example.domain.AppPreferences
 import com.example.domain.ClockFormat
@@ -128,9 +126,6 @@ fun SettingsScreen(
     onRefreshLocation: () -> Unit,
     onSetManualLocation: (Double, Double) -> Unit,
     onRefreshWeather: () -> Unit,
-    healthConnect: HealthConnectIntegrationStatus = HealthConnectIntegrationStatus(),
-    onConnectHealthConnect: () -> Unit,
-    onRefreshHealthConnect: () -> Unit,
     onSaveHomeAssistantToken: (String) -> Boolean,
     onClearHomeAssistantToken: () -> Boolean,
     onTestHomeAssistant: () -> Unit,
@@ -181,9 +176,6 @@ fun SettingsScreen(
                     onRefreshLocation = onRefreshLocation,
                     onSetManualLocation = onSetManualLocation,
                     onRefreshWeather = onRefreshWeather,
-                    healthConnect = healthConnect,
-                    onConnectHealthConnect = onConnectHealthConnect,
-                    onRefreshHealthConnect = onRefreshHealthConnect,
                     onSaveHomeAssistantToken = onSaveHomeAssistantToken,
                     onClearHomeAssistantToken = onClearHomeAssistantToken,
                     onTestHomeAssistant = onTestHomeAssistant,
@@ -221,9 +213,6 @@ fun SettingsScreen(
                     onRefreshLocation = onRefreshLocation,
                     onSetManualLocation = onSetManualLocation,
                     onRefreshWeather = onRefreshWeather,
-                    healthConnect = healthConnect,
-                    onConnectHealthConnect = onConnectHealthConnect,
-                    onRefreshHealthConnect = onRefreshHealthConnect,
                     onSaveHomeAssistantToken = onSaveHomeAssistantToken,
                     onClearHomeAssistantToken = onClearHomeAssistantToken,
                     onTestHomeAssistant = onTestHomeAssistant,
@@ -317,9 +306,6 @@ fun SettingsDetail(
     onRefreshLocation: () -> Unit,
     onSetManualLocation: (Double, Double) -> Unit,
     onRefreshWeather: () -> Unit,
-    healthConnect: HealthConnectIntegrationStatus = HealthConnectIntegrationStatus(),
-    onConnectHealthConnect: () -> Unit,
-    onRefreshHealthConnect: () -> Unit,
     onSaveHomeAssistantToken: (String) -> Boolean,
     onClearHomeAssistantToken: () -> Boolean,
     onTestHomeAssistant: () -> Unit,
@@ -899,87 +885,6 @@ fun SettingsDetail(
                         SectionDivider()
                     }
 
-                    val healthConnectSubtitle = when {
-                        healthConnect.availability == HealthConnectAvailability.NOT_SUPPORTED ->
-                            stringResource(R.string.health_connect_not_available)
-                        healthConnect.availability == HealthConnectAvailability.INSTALL_OR_UPDATE_REQUIRED ->
-                            stringResource(R.string.health_connect_provider_update_required)
-                        !healthConnect.canReadSleep -> stringResource(R.string.health_connect_permission_required)
-                        healthConnect.isLoading -> stringResource(R.string.health_connect_loading)
-                        healthConnect.lastReadEpochMs != null -> stringResource(
-                            R.string.health_connect_imported,
-                            healthConnect.sessions.size
-                        )
-                        else -> stringResource(R.string.health_connect_permission_granted)
-                    }
-                    SettingRow(
-                        title = stringResource(R.string.health_connect_title),
-                        subtitle = healthConnectSubtitle,
-                        showDivider = false
-                    ) { }
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.health_connect_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DaylightTheme.colors.muted
-                        )
-                        ActionButton(
-                            text = when {
-                                healthConnect.availability != HealthConnectAvailability.AVAILABLE ->
-                                    stringResource(R.string.health_connect_not_available)
-                                healthConnect.isLoading -> stringResource(R.string.health_connect_loading)
-                                healthConnect.canReadAllRequestedData -> stringResource(R.string.health_connect_refresh)
-                                else -> stringResource(R.string.health_connect_request_permissions)
-                            },
-                            variant = ActionVariant.SECONDARY,
-                            onClick = if (healthConnect.canReadAllRequestedData) onRefreshHealthConnect else onConnectHealthConnect,
-                            enabled = healthConnect.availability == HealthConnectAvailability.AVAILABLE && !healthConnect.isLoading,
-                            modifier = Modifier.fillMaxWidth(),
-                            testTag = "health_connect_action"
-                        )
-                        Text(
-                            text = stringResource(R.string.health_connect_read_only_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DaylightTheme.colors.muted
-                        )
-                        if (healthConnect.sessions.isNotEmpty()) {
-                            val stages = healthConnect.sessions.sumOf { it.stages.size }
-                            val heartRate = healthConnect.sessions.sumOf { it.heartRate.size }
-                            val spo2 = healthConnect.sessions.sumOf { it.oxygenSaturation.size }
-                            val respiration = healthConnect.sessions.sumOf { it.respiratoryRate.size }
-                            Text(
-                                text = stringResource(
-                                    R.string.health_connect_data_summary,
-                                    healthConnect.sessions.size,
-                                    stages,
-                                    heartRate,
-                                    spo2,
-                                    respiration
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DaylightTheme.colors.text,
-                                modifier = Modifier.testTag("health_connect_data_summary")
-                            )
-                        } else if (healthConnect.lastReadEpochMs != null) {
-                            Text(
-                                text = stringResource(R.string.health_connect_no_data),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DaylightTheme.colors.muted
-                            )
-                        }
-                        healthConnect.errorCode?.let {
-                            Text(
-                                text = stringResource(R.string.health_connect_read_error),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DaylightTheme.colors.warning
-                            )
-                        }
-                    }
-                    SectionDivider()
-
                     // Home Assistant (Keystore-encrypted token)
                     val haStatus = integrationStatusLabel(
                         integrations.homeAssistant.state,
@@ -1013,6 +918,14 @@ fun SettingsDetail(
                                 label = stringResource(R.string.setting_ha_url),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                             )
+                            if (preferences.homeAssistantUrl.trim().startsWith("http://", ignoreCase = true)) {
+                                Text(
+                                    text = stringResource(R.string.ha_http_warning),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaylightTheme.colors.warning,
+                                    modifier = Modifier.testTag("ha_http_warning")
+                                )
+                            }
                             DaylightTextField(
                                 value = haTokenInput.value,
                                 onValueChange = { next ->

@@ -4,7 +4,6 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.health.connect.client.PermissionController
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -134,10 +133,6 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ -> viewModel.onLocationPermissionResult() }
-
-    val healthConnectPermissionLauncher = rememberLauncherForActivityResult(
-        contract = PermissionController.createRequestPermissionResultContract()
-    ) { granted -> viewModel.onHealthConnectPermissionResult(granted) }
 
     DaylightClockTheme(
         paletteId = prefs.paletteId,
@@ -283,7 +278,6 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
 
                                 AppRoute.SLEEP -> SleepHistoryScreen(
                                     sessions = state.wake.loggedSessions,
-                                    healthConnectSessions = state.integrations.healthConnect.sessions,
                                     timezone = state.wake.timezone,
                                     historyCoverageDays = state.wake.recommendation?.meta?.historyCoverageDays ?: 0.0,
                                     onAddSession = { viewModel.pushDownMenu(DownMenuRoute.LogSleepSession) },
@@ -312,11 +306,6 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                         viewModel.refreshLocationIntegration(manualLat = lat, manualLon = lon)
                                     },
                                     onRefreshWeather = viewModel::refreshWeatherIntegration,
-                                    healthConnect = state.integrations.healthConnect,
-                                    onConnectHealthConnect = {
-                                        healthConnectPermissionLauncher.launch(viewModel.healthConnectRequiredPermissions())
-                                    },
-                                    onRefreshHealthConnect = viewModel::importHealthConnectSleep,
                                     onSaveHomeAssistantToken = viewModel::saveHomeAssistantToken,
                                     onClearHomeAssistantToken = viewModel::clearHomeAssistantToken,
                                     onTestHomeAssistant = viewModel::testHomeAssistantConnection,

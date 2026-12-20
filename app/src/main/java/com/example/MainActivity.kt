@@ -61,9 +61,6 @@ class MainActivity : ComponentActivity() {
             locationRepository = LocationIntegrationRepository(applicationContext),
             weatherRepository = WeatherIntegrationRepository(),
             homeAssistantRepository = HomeAssistantIntegrationRepository(credStore, haBindingsStore),
-            healthConnectRepository = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                com.example.data.integrations.HealthConnectSleepRepository(applicationContext)
-            } else null,
             widgetStateStore = widgetStore,
             onRefreshWidgets = { WidgetUpdateCoordinator.refreshAll(applicationContext) }
         )
