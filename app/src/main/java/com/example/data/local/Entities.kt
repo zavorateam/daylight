@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 import com.example.domain.AlarmItem
 import com.example.domain.AnalogDial
@@ -227,7 +228,8 @@ data class PreferenceEntity(
     val timerKeepScreenOn: Boolean,
     val timerSoundName: String,
     val showAlarmLabel: Boolean = true,
-    val showAlarmRepeatDays: Boolean = true
+    val showAlarmRepeatDays: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val legacyDemoPolicyVersion: Int = 0
 ) {
     fun toDomain(): AppPreferences = AppPreferences(
         paletteId = runCatching { ThemePaletteId.valueOf(paletteId) }.getOrDefault(ThemePaletteId.MIDNIGHT_PLUM),

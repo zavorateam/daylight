@@ -140,16 +140,20 @@ fun HaSleepSignalPickerSheet(
                 )
             }
             entities.isEmpty() -> Text(
-                text = stringResource(R.string.ha_picker_empty_hint),
+                text = stringResource(R.string.ha_picker_connected_empty_inventory),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.muted,
-                modifier = Modifier.padding(vertical = 14.dp)
+                modifier = Modifier
+                    .padding(vertical = 14.dp)
+                    .testTag("ha_sleep_signal_empty_inventory_${kind.name.lowercase()}")
             )
             eligible.isEmpty() -> Text(
                 text = stringResource(R.string.ha_picker_no_compatible_entities),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.muted,
-                modifier = Modifier.padding(vertical = 14.dp)
+                modifier = Modifier
+                    .padding(vertical = 14.dp)
+                    .testTag("ha_sleep_signal_incompatible_inventory_${kind.name.lowercase()}")
             )
             filtered.isEmpty() -> Text(
                 text = stringResource(R.string.ha_picker_no_matches),

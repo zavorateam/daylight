@@ -19,12 +19,14 @@ import com.example.domain.TimerItem
 import com.example.domain.WorldMode
 import com.example.platform.AndroidAlarmScheduler
 import com.example.platform.NotificationChannels
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.awaitAll
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,6 +100,9 @@ class Phase2PersistenceRobolectricTest {
         repo.savePreferences(preferences)
 
         repo.ensureConfigurationInitialized()
+        repo.savePreferences(preferences)
+        assertEquals(1, db.preferenceDao().get()?.legacyDemoPolicyVersion)
+        repo.ensureConfigurationInitialized()
 
         val loaded = repo.observePreferences().first()
         assertEquals("content://user/alarm-tone", loaded.defaultAlarmSound)
@@ -105,7 +110,7 @@ class Phase2PersistenceRobolectricTest {
     }
 
     @Test
-    fun removesExactLegacySeedFingerprintsAndKeepsModifiedAlarm() = runBlocking {
+    fun preservesRowsMatchingExactLegacySeedFingerprintsForManualReview() = runBlocking {
         db.alarmDao().upsert(
             AlarmEntity.fromDomain(
                 AlarmItem(
@@ -157,12 +162,86 @@ class Phase2PersistenceRobolectricTest {
         repo.ensureConfigurationInitialized()
 
         assertNotNull(db.alarmDao().getById(1L))
-        assertNull(db.alarmDao().getById(2L))
-        assertEquals(0, db.timerDao().getAll().size)
-        assertNull(db.timerDao().getHistoryById(101L))
-        assertNull(db.timerDao().getHistoryById(102L))
-        assertNull(db.notificationDao().getById(1L))
-        assertEquals(emptyList<SavedCityEntity>(), db.cityDao().getAll())
+        assertNotNull(db.alarmDao().getById(2L))
+        assertEquals(2, db.timerDao().getAll().size)
+        assertNotNull(db.timerDao().getHistoryById(101L))
+        assertNotNull(db.timerDao().getHistoryById(102L))
+        assertNotNull(db.notificationDao().getById(1L))
+        assertEquals(5, db.cityDao().getAll().size)
+        assertEquals(1, db.preferenceDao().get()?.legacyDemoPolicyVersion)
+    }
+
+    @Test
+    fun concurrentConfigurationInitializationSerializesPolicyVersionAndDefaults() = runBlocking {
+        (1..16).map {
+            async(Dispatchers.IO) { repo.ensureConfigurationInitialized() }
+        }.awaitAll()
+
+        assertNotNull(db.preferenceDao().get())
+        assertNotNull(db.wakeDao().getConfig())
+        assertEquals(1, db.preferenceDao().get()?.legacyDemoPolicyVersion)
+    }
+
+    @Test
+    fun configurationInitializationPreservesPolicyVersionAcrossReopenAndRepeatedStartup() = runBlocking {
+        val databaseName = "dl073-reopen-test.db"
+        context.deleteDatabase(databaseName)
+        val firstDb = Room.databaseBuilder(context, DaylightDatabase::class.java, databaseName)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val firstRepo = DaylightLocalRepository(firstDb)
+            firstRepo.ensureConfigurationInitialized()
+            firstRepo.savePreferences(AppPreferences(paletteId = ThemePaletteId.OCEAN))
+            firstDb.alarmDao().upsert(
+                AlarmEntity.fromDomain(
+                    AlarmItem(
+                        id = 2L, hour24 = 7, minute = 20, label = "Weekend", repeatDays = setOf(6, 7),
+                        enabled = false, soundName = "Soft rise", volume = 62, fadeIn = true,
+                        vibration = true, snoozeMinutes = 10, autoStopMinutes = 15, smartWake = false
+                    )
+                )
+            )
+        } finally {
+            firstDb.close()
+        }
+
+        val reopenedDb = Room.databaseBuilder(context, DaylightDatabase::class.java, databaseName)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val reopenedRepo = DaylightLocalRepository(reopenedDb)
+            reopenedRepo.ensureConfigurationInitialized()
+            reopenedRepo.ensureConfigurationInitialized()
+
+            assertEquals(1, reopenedDb.preferenceDao().get()?.legacyDemoPolicyVersion)
+            assertEquals(ThemePaletteId.OCEAN.name, reopenedDb.preferenceDao().get()?.paletteId)
+            assertNotNull(reopenedDb.alarmDao().getById(2L))
+        } finally {
+            reopenedDb.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun legacyDemoPolicyVersionAdvancesOnceAndNeverDeletesUserRows() = runBlocking {
+        repo.ensureConfigurationInitialized()
+        val initialPolicyVersion = db.preferenceDao().get()?.legacyDemoPolicyVersion
+        assertEquals(1, initialPolicyVersion)
+
+        db.alarmDao().upsert(
+            AlarmEntity.fromDomain(
+                AlarmItem(
+                    id = 2L, hour24 = 7, minute = 20, label = "Weekend", repeatDays = setOf(6, 7),
+                    enabled = false, soundName = "Soft rise", volume = 62, fadeIn = true,
+                    vibration = true, snoozeMinutes = 10, autoStopMinutes = 15, smartWake = false
+                )
+            )
+        )
+        repo.ensureConfigurationInitialized()
+
+        assertNotNull(db.alarmDao().getById(2L))
+        assertEquals(1, db.preferenceDao().get()?.legacyDemoPolicyVersion)
     }
 
     @Test

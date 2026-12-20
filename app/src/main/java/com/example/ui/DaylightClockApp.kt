@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,16 +74,37 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = state.preferences
     val context = LocalContext.current
-    var pendingAlarmToggle by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
+    var pendingAlarmEnableIds by rememberSaveable { mutableStateOf(emptyList<Long>()) }
+    var notificationPermissionRequestInFlight by rememberSaveable { mutableStateOf(false) }
+    var timerCreationInFlight by remember { mutableStateOf(false) }
+
+    // Keep external app widgets synchronized with the live product state, not only with
+    // widget configuration changes or the next Activity resume. Ignore per-tick countdown
+    // changes for running timers; their persisted deadline is the authoritative clock.
+    LaunchedEffect(
+        state.alarms,
+        state.timers.map { timer -> if (timer.running) timer.copy(remainingSeconds = 0) else timer },
+        state.stopwatch,
+        state.wake.recommendation,
+        state.wake.targetTime,
+        state.wake.windowStart,
+        state.wake.windowEnd,
+        state.savedCities,
+        state.homeCityId,
+        state.widgets
+    ) {
+        viewModel.syncWidgetsSnapshot()
+    }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        notificationPermissionRequestInFlight = false
         viewModel.updateDeliveryStatus(PlatformCapabilities.inspect(context))
-        val pending = pendingAlarmToggle
-        pendingAlarmToggle = null
-        if (pending != null) {
-            if (granted) viewModel.toggleAlarm(pending.first, pending.second)
+        val pending = pendingAlarmEnableIds
+        pendingAlarmEnableIds = emptyList()
+        if (pending.isNotEmpty()) {
+            if (granted) pending.forEach { id -> viewModel.toggleAlarm(id, true) }
             else viewModel.showToast(context.getString(R.string.delivery_notif_note))
         }
     }
@@ -166,9 +189,15 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     showLabel = prefs.showAlarmLabel,
                                     showRepeatDays = prefs.showAlarmRepeatDays,
                                     onToggleAlarm = { id, enabled ->
-                                        if (enabled && state.deliveryStatus.needsNotificationPermissionRequest) {
-                                            if (pendingAlarmToggle == null) {
-                                                pendingAlarmToggle = id to enabled
+                                        if (!enabled) {
+                                            pendingAlarmEnableIds = pendingAlarmEnableIds - id
+                                            viewModel.toggleAlarm(id, false)
+                                        } else if (id in pendingAlarmEnableIds) {
+                                            pendingAlarmEnableIds = pendingAlarmEnableIds + id
+                                        } else if (state.deliveryStatus.needsNotificationPermissionRequest) {
+                                            pendingAlarmEnableIds = pendingAlarmEnableIds + id
+                                            if (!notificationPermissionRequestInFlight) {
+                                                notificationPermissionRequestInFlight = true
                                                 requestNotifications()
                                             }
                                         } else {
@@ -213,11 +242,16 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     onResetTimer = viewModel::resetTimer,
                                     onDeleteTimer = viewModel::deleteTimer,
                                     onOpenEditor = { viewModel.pushDownMenu(DownMenuRoute.TimerEditor) },
+                                    isAddingTimer = timerCreationInFlight,
                                     onAddPreset = { sec ->
-                                        viewModel.createTimer(
-                                            context.getString(R.string.timer_preset_label, sec / 60),
-                                            sec
-                                        )
+                                        if (!timerCreationInFlight) {
+                                            timerCreationInFlight = true
+                                            val started = viewModel.createTimer(
+                                                context.getString(R.string.timer_preset_label, sec / 60),
+                                                sec
+                                            ) { timerCreationInFlight = false }
+                                            if (!started) timerCreationInFlight = false
+                                        }
                                     }
                                 )
 
@@ -463,11 +497,15 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                             text = stringResource(R.string.action_start),
                             variant = ActionVariant.PRIMARY,
                             onClick = {
-                                parsedTimerMinutes?.takeIf { timerEditorValid }?.let { mins ->
-                                    viewModel.createTimer(newTimerName.trim(), mins * 60)
+                                parsedTimerMinutes?.takeIf { timerEditorValid && !timerCreationInFlight }?.let { mins ->
+                                    timerCreationInFlight = true
+                                    val started = viewModel.createTimer(newTimerName.trim(), mins * 60) {
+                                        timerCreationInFlight = false
+                                    }
+                                    if (!started) timerCreationInFlight = false
                                 }
                             },
-                            enabled = timerEditorValid,
+                            enabled = timerEditorValid && !timerCreationInFlight,
                             testTag = "timer_create_button"
                         )
                     }

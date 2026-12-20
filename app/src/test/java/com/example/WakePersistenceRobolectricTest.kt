@@ -214,4 +214,48 @@ class WakePersistenceRobolectricTest {
             helper.close()
         }
     }
+
+    @Test
+    fun migration7To8PreservesExistingPreferenceColumnsAndAddsPolicyVersionWithZeroDefault() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(7) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+        try {
+            val db = helper.writableDatabase
+            db.execSQL(
+                "CREATE TABLE preferences (id INTEGER NOT NULL PRIMARY KEY, paletteId TEXT NOT NULL, themeMode TEXT NOT NULL)"
+            )
+            db.execSQL("INSERT INTO preferences (id, paletteId, themeMode) VALUES (1, 'OCEAN', 'DARK')")
+            DaylightDatabase.MIGRATION_7_8.migrate(db)
+            val marker = db.query(
+                "SELECT paletteId, themeMode, legacyDemoPolicyVersion FROM preferences WHERE id = 1"
+            )
+            assertTrue(marker.moveToFirst())
+            assertEquals("OCEAN", marker.getString(0))
+            assertEquals("DARK", marker.getString(1))
+            assertEquals(0, marker.getInt(2))
+            marker.close()
+
+            val columns = db.query("PRAGMA table_info(preferences)")
+            var markerDefault: String? = null
+            var markerNotNull = false
+            while (columns.moveToNext()) {
+                if (columns.getString(1) == "legacyDemoPolicyVersion") {
+                    markerNotNull = columns.getInt(3) == 1
+                    markerDefault = columns.getString(4)
+                }
+            }
+            columns.close()
+            assertTrue(markerNotNull)
+            assertEquals("0", markerDefault)
+        } finally {
+            helper.close()
+        }
+    }
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +33,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -218,19 +222,23 @@ fun WidgetInstance(
                         WidgetSize.LARGE -> stringResource(R.string.widget_size_large)
                     }
                     Surface(
-                        onClick = { onSizeChange(sz) },
                         shape = RoundedCornerShape(11.dp),
                         color = if (isSelected) c.accent.copy(alpha = 0.14f) else c.surface2,
                         border = BorderStroke(1.dp, if (isSelected) c.accent else c.border),
                         modifier = Modifier
                             .weight(1f)
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onSizeChange(sz) }
+                            )
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("widget_size_${config.id}_${sz.name.lowercase()}")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = label,
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isSelected) c.accent else c.muted
                             )
@@ -270,6 +278,16 @@ fun WidgetPreview(
         WidgetSize.MEDIUM -> 132.dp
         WidgetSize.LARGE -> 158.dp
     }
+    val styleLabel = when (config.style) {
+        ClockStyle.DIGITAL -> stringResource(R.string.style_digital)
+        ClockStyle.ANALOG -> stringResource(R.string.style_analog)
+        ClockStyle.HYBRID -> stringResource(R.string.style_hybrid)
+    }
+    val sizeLabel = when (config.size) {
+        WidgetSize.SMALL -> stringResource(R.string.widget_size_small)
+        WidgetSize.MEDIUM -> stringResource(R.string.widget_size_medium)
+        WidgetSize.LARGE -> stringResource(R.string.widget_size_large)
+    }
 
     val bgModifier = when (config.family) {
         WidgetFamily.ALARM -> Modifier.background(c.accent.copy(alpha = alpha))
@@ -289,6 +307,9 @@ fun WidgetPreview(
             .height(boxHeight)
             .clip(RoundedCornerShape(18.dp))
             .then(bgModifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$styleLabel, $sizeLabel"
+            }
             .padding(14.dp)
     ) {
         Column(
@@ -296,8 +317,8 @@ fun WidgetPreview(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "${config.style.name} · ${config.size.name}",
-                fontSize = 9.sp,
+                text = "$styleLabel · $sizeLabel",
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = textColor.copy(alpha = 0.78f)
             )
@@ -319,7 +340,7 @@ fun WidgetPreview(
             if (config.showSecondaryField) {
                 Text(
                     text = stringResource(R.string.widget_home_label),
-                    fontSize = 9.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = textColor.copy(alpha = 0.78f)
                 )
             } else {

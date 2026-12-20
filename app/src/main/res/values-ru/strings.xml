@@ -19,6 +19,13 @@
     <string name="action_save">Сохранить</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_delete">Удалить</string>
+    <string name="timer_delete_confirm_title">Удалить таймер?</string>
+    <string name="timer_delete_confirm_message">Удалить «%1$s»? Таймер будет удалён.</string>
+    <string name="timer_persist_failed">Не удалось сохранить таймер. Повторите попытку.</string>
+    <string name="sleep_delete_confirm_title">Удалить запись сна?</string>
+    <string name="sleep_delete_confirm_message">Эта запись сна будет удалена без возможности восстановления.</string>
+    <string name="history_clear_confirm_title">Очистить историю уведомлений и таймеров?</string>
+    <string name="history_clear_confirm_message">Будут удалены уведомления и завершённые таймеры. Записи сна и будильники останутся.</string>
     <string name="action_edit">Редактировать</string>
     <string name="action_duplicate">Дублировать</string>
     <string name="action_add">Добавить</string>
@@ -117,6 +124,8 @@
     <string name="timer_default_name">Фокус</string>
     <string name="timer_quick_start">Быстрый старт</string>
     <string name="timer_delete_cd">Удалить таймер %1$s</string>
+    <string name="timer_start_named_cd">Запустить таймер «%1$s»</string>
+    <string name="timer_pause_named_cd">Приостановить таймер «%1$s»</string>
     <string name="timer_reset_cd">Сбросить таймер %1$s</string>
     <string name="timer_finished_badge">ТАЙМЕР ЗАВЕРШЁН</string>
     <string name="timer_history_title">История</string>
@@ -256,6 +265,7 @@
     <string name="sleep_log_source_title">Источник данных</string>
     <string name="sleep_saved_toast">Ночь сна сохранена</string>
     <string name="sleep_delete_cd">Удалить запись сна</string>
+    <string name="sleep_delete_named_cd">Удалить запись сна за %1$s</string>
     <string name="settings_appearance">Внешний вид</string>
     <string name="settings_navigation">Навигация</string>
     <string name="settings_connectivity">Интеграции</string>
@@ -303,7 +313,7 @@
     <string name="world_mode_combined_short">Совмещённый</string>
     <string name="world_mode_list_short">Список</string>
     <string name="setting_nav_visible_sections">Видимые разделы</string>
-    <string name="setting_nav_note">Скрытый раздел остаётся доступен из меню</string>
+    <string name="setting_nav_note">Скрытые разделы доступны из меню. Необходимо оставить видимыми хотя бы два раздела.</string>
     <string name="setting_offline_mode">Автономный режим приложения</string>
     <string name="setting_connectivity_note">Управляет только источниками приложения, не системным Wi-Fi/сотовой сетью</string>
     <string name="setting_data_saver">Экономия трафика</string>
@@ -334,10 +344,10 @@
     <string name="setting_ha_url">URL сервера (локально)</string>
     <string name="setting_ha_note">Токены не хранятся в коде; защищённое хранилище — фаза 04</string>
     <string name="setting_privacy_export">Экспорт данных</string>
-    <string name="setting_privacy_delete">Очистить историю</string>
+    <string name="setting_privacy_delete">Очистить историю уведомлений и таймеров</string>
     <string name="setting_privacy_toast_export">Экспорт готов к отправке</string>
-    <string name="setting_privacy_toast_clear">История уведомлений и сна очищена</string>
-    <string name="history_cleared_toast">История уведомлений и сна очищена</string>
+    <string name="setting_privacy_toast_clear">История уведомлений и таймеров очищена</string>
+    <string name="history_cleared_toast">История уведомлений и таймеров очищена</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">Фаза 03 · Wake-up 0.3.1 + Room</string>
     <string name="setting_about_model">Модель пробуждения</string>
@@ -569,6 +579,7 @@
     <string name="ha_token_saved_toast">Токен зашифрован в Android Keystore.</string>
     <string name="ha_token_error_toast">Не удалось сохранить токен в Keystore.</string>
     <string name="ha_token_cleared_toast">Токен удалён из Keystore.</string>
+    <string name="ha_token_clear_error_toast">Не удалось удалить сохранённый токен. Повторите попытку.</string>
     <string name="integration_status_disabled">Выключено</string>
     <string name="integration_status_permission">Нужно разрешение</string>
     <string name="integration_status_offline">Остановлено офлайн-режимом</string>
@@ -577,6 +588,8 @@
     <string name="integration_status_connecting">Подключение…</string>
     <string name="integration_status_connected">Подключено</string>
     <string name="integration_status_error">Ошибка: %1$s</string>
+    <string name="integration_credential_unavailable">Не удалось расшифровать сохранённые учётные данные. Очистите их и введите заново.</string>
+    <string name="integration_cleartext_target_not_local">Незашифрованный HTTP разрешён только если адрес узла локальный или частный.</string>
     <string name="ha_bindings_title">Устройства и датчики</string>
     <string name="ha_role_light_sensor">Датчик освещённости</string>
     <string name="ha_role_sleep_sensor">Датчик сна / присутствия</string>
@@ -588,6 +601,7 @@
     <string name="ha_picker_result_count">%1$d из %2$d объектов</string>
     <string name="ha_picker_clear">Сбросить</string>
     <string name="ha_picker_empty_hint">Список ещё не загружен. Нажмите «Проверить подключение», чтобы получить сущности с сервера.</string>
+    <string name="ha_picker_connected_empty_inventory">Home Assistant подключён, но сервер не вернул ни одной сущности.</string>
     <string name="ha_picker_load_error">Не удалось загрузить сущности. Проверьте подключение и повторите попытку.</string>
     <string name="ha_picker_no_matches">Ничего не найдено по фильтру.</string>
     <string name="ha_picker_no_compatible_entities">Для этого назначения нет совместимых сущностей. Проверьте домен и тип объекта в Home Assistant.</string>

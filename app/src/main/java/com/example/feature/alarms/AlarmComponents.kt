@@ -13,7 +13,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,9 +28,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -343,6 +344,14 @@ fun AlarmCard(
     val repeatSummary = formatRepeatDaysLabel(alarm.repeatDays)
     val showLabelLine = showLabel && alarm.label.isNotBlank()
     val showMeta = showLabelLine || showRepeatDays
+    val smartWakeLabel = if (alarm.smartWake) stringResource(R.string.alarm_field_smart) else null
+    val cardAccessibilityDescription = buildList {
+        add(parts.accessibilityText)
+        if (showLabelLine) add(alarm.label)
+        if (showRepeatDays) add(repeatSummary)
+        add(stateWord)
+        if (showMeta) smartWakeLabel?.let { add(it) }
+    }.joinToString(", ")
 
     Surface(
         shape = RoundedCornerShape(cardRadius),
@@ -350,8 +359,8 @@ fun AlarmCard(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .height(cardHeight)
-            .semantics {
-                contentDescription = "${parts.accessibilityText}, ${alarm.label}, $repeatSummary, $stateWord"
+            .semantics(mergeDescendants = true) {
+                contentDescription = cardAccessibilityDescription
             }
             .testTag("alarm_card_${alarm.id}")
     ) {
@@ -382,7 +391,7 @@ fun AlarmCard(
                             if (alarm.smartWake) {
                                 Icon(
                                     imageVector = Icons.Outlined.WbSunny,
-                                    contentDescription = stringResource(R.string.nav_wake),
+                                    contentDescription = null,
                                     tint = labelColor,
                                     modifier = Modifier.size(13.dp)
                                 )
@@ -530,13 +539,13 @@ fun AlarmSwitch(
     Box(
         modifier = tagMod
             .minimumInteractiveComponentSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+            .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
+            .toggleable(
+                value = checked,
                 role = Role.Switch,
-                onClick = {
+                onValueChange = { next ->
                     if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCheckedChange(!checked)
+                    onCheckedChange(next)
                 }
             )
             .semantics {
@@ -585,7 +594,7 @@ fun AlarmEditorSheet(
         TimeFormatting.formatAlarmDisplay(draft.hour24, draft.minute, clockFormat)
     }
     val formattedTime = remember(displayParts) {
-        if (displayParts.period != null) "${displayParts.numerals} ${displayParts.period}" else displayParts.numerals
+        if (displayParts.period.isNotBlank()) "${displayParts.numerals} ${displayParts.period}" else displayParts.numerals
     }
 
     if (showTimePicker) {
@@ -651,12 +660,6 @@ fun AlarmEditorSheet(
             AppReferenceData.weekdayResIds.forEach { (dayNum, dayLabelRes) ->
                 val isSelected = dayNum in draft.repeatDays
                 Surface(
-                    onClick = {
-                        onUpdateDraft { cur ->
-                            val next = if (dayNum in cur.repeatDays) cur.repeatDays - dayNum else cur.repeatDays + dayNum
-                            cur.copy(repeatDays = next)
-                        }
-                    },
                     shape = CircleShape,
                     color = if (isSelected) c.accent.copy(alpha = 0.18f) else c.surface2,
                     border = BorderStroke(
@@ -665,6 +668,16 @@ fun AlarmEditorSheet(
                     ),
                     modifier = Modifier
                         .weight(1f)
+                        .toggleable(
+                            value = isSelected,
+                            role = Role.Checkbox,
+                            onValueChange = {
+                                onUpdateDraft { cur ->
+                                    val next = if (dayNum in cur.repeatDays) cur.repeatDays - dayNum else cur.repeatDays + dayNum
+                                    cur.copy(repeatDays = next)
+                                }
+                            }
+                        )
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("alarm_day_chip_$dayNum")
                 ) {
@@ -732,12 +745,13 @@ fun AlarmEditorSheet(
         SettingRow(
             title = "${stringResource(R.string.alarm_field_volume)} (${draft.volume}%)"
         ) {
+            val volumeLabel = stringResource(R.string.alarm_field_volume)
             Slider(
                 value = draft.volume.toFloat(),
                 onValueChange = { v -> onUpdateDraft { it.copy(volume = v.toInt()) } },
                 valueRange = 0f..100f,
                 colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent),
-                modifier = Modifier.width(160.dp)
+                modifier = Modifier.width(160.dp).semantics { contentDescription = volumeLabel }
             )
         }
 

@@ -42,6 +42,7 @@ import com.example.design.DaylightTheme
 import com.example.design.DaylightTimePickerDialog
 import com.example.domain.ClockFormat
 import com.example.domain.WakeUiState
+import com.example.domain.wake.WakeConfigGeometryValidation
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -94,6 +95,19 @@ fun WakeConfigSheet(
             style = MaterialTheme.typography.titleSmall,
             color = c.accent
         )
+        WakeConfigGeometryValidation.errorFeedbackText(
+            localizedError = wake.errorUiText?.asString(),
+            fallbackError = wake.errorMessage
+        )?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.warning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wake_cfg_geometry_error")
+            )
+        }
 
         var addressDraft by remember { mutableStateOf(wake.addressLabel) }
         var latitudeEdited by remember { mutableStateOf(false) }
@@ -202,7 +216,10 @@ fun WakeConfigSheet(
             DecimalParamField(
                 label = stringResource(R.string.wake_cfg_room_height_label),
                 value = wake.roomHeightM,
-                range = 1.8..8.0,
+                range = WakeConfigGeometryValidation.minimumRoomHeightM(
+                    wake.windowSillHeightM,
+                    wake.windowHeightM
+                ).coerceIn(1.8, 8.0)..8.0,
                 modifier = Modifier.weight(1f),
                 testTag = "wake_cfg_room_height_input",
                 onValidValue = { v -> onUpdateConfig { it.copy(roomHeightM = v) } }
@@ -224,7 +241,10 @@ fun WakeConfigSheet(
             DecimalParamField(
                 label = stringResource(R.string.wake_cfg_window_height_label),
                 value = wake.windowHeightM,
-                range = 0.2..6.0,
+                range = 0.2..WakeConfigGeometryValidation.maxWindowHeightM(
+                    wake.roomHeightM,
+                    wake.windowSillHeightM
+                ).coerceIn(0.2, 6.0),
                 modifier = Modifier.weight(1f),
                 testTag = "wake_cfg_window_height_input",
                 onValidValue = { v -> onUpdateConfig { it.copy(windowHeightM = v) } }
@@ -232,7 +252,10 @@ fun WakeConfigSheet(
             DecimalParamField(
                 label = stringResource(R.string.wake_cfg_window_sill_label),
                 value = wake.windowSillHeightM,
-                range = 0.0..3.0,
+                range = 0.0..WakeConfigGeometryValidation.maxWindowSillHeightM(
+                    wake.roomHeightM,
+                    wake.windowHeightM
+                ).coerceIn(0.0, 3.0),
                 modifier = Modifier.weight(1f),
                 testTag = "wake_cfg_window_sill_input",
                 onValidValue = { v -> onUpdateConfig { it.copy(windowSillHeightM = v) } }
@@ -837,6 +860,7 @@ fun LogSleepSessionSheet(
     var bedMin by remember { mutableIntStateOf(23 * 60 + 10) }
     var wakeMin by remember { mutableIntStateOf(7 * 60 + 30) }
     var daysAgo by remember { mutableIntStateOf(1) }
+    var saveInFlight by remember { mutableStateOf(false) }
 
     fun fmtMin(m: Int): String {
         val norm = ((m % 1440) + 1440) % 1440
@@ -879,7 +903,13 @@ fun LogSleepSessionSheet(
             text = stringResource(R.string.action_save),
             variant = ActionVariant.PRIMARY,
             // Values entered in this form are manual observations, never activity-derived or PSG.
-            onClick = { onSave(bedMin, wakeMin, "manual_session", daysAgo) },
+            onClick = {
+                if (!saveInFlight) {
+                    saveInFlight = true
+                    onSave(bedMin, wakeMin, "manual_session", daysAgo)
+                }
+            },
+            enabled = !saveInFlight,
             testTag = "log_sleep_save_button"
         )
     }

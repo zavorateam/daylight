@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -244,7 +246,11 @@ fun StopwatchReadout(
     val c = DaylightTheme.colors
     val parts = remember(displayMs / 10L) { TimeFormatting.formatStopwatch(displayMs) }
     Row(
-        modifier = modifier,
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${parts.main}${parts.centiseconds}"
+            }
+            .testTag("stopwatch_readout"),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -363,7 +369,7 @@ private fun MetricMiniCard(
                 letterSpacing = (-0.5).sp
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(text = label, fontSize = 10.sp, color = c.muted)
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = c.muted)
         }
     }
 }

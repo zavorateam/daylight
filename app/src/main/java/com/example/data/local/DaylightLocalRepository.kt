@@ -65,96 +65,38 @@ class DaylightLocalRepository(
         }
 
     suspend fun ensureConfigurationInitialized() {
-        val existingPreferences = preferenceDao.get()
-        if (existingPreferences == null) {
-            preferenceDao.upsert(PreferenceEntity.fromDomain(AppPreferences()))
-        } else {
-            val legacySoundNames = setOf("Aurora", "Soft rise", "Morning glass", "Sunrise", "Nocturne Bell")
-            val normalized = existingPreferences.copy(
-                defaultAlarmSound = existingPreferences.defaultAlarmSound.takeUnless { it in legacySoundNames }
-                    ?: SYSTEM_DEFAULT_ALARM_SOUND,
-                timerSoundName = existingPreferences.timerSoundName.takeUnless { it in legacySoundNames }
-                    ?: SYSTEM_DEFAULT_ALARM_SOUND
-            )
-            if (normalized != existingPreferences) preferenceDao.upsert(normalized)
+        db.withTransaction {
+            val existingPreferences = preferenceDao.get()
+            if (existingPreferences == null) {
+                preferenceDao.upsert(PreferenceEntity.fromDomain(AppPreferences()))
+            } else {
+                val legacySoundNames = setOf("Aurora", "Soft rise", "Morning glass", "Sunrise", "Nocturne Bell")
+                val normalized = existingPreferences.copy(
+                    defaultAlarmSound = existingPreferences.defaultAlarmSound.takeUnless { it in legacySoundNames }
+                        ?: SYSTEM_DEFAULT_ALARM_SOUND,
+                    timerSoundName = existingPreferences.timerSoundName.takeUnless { it in legacySoundNames }
+                        ?: SYSTEM_DEFAULT_ALARM_SOUND
+                )
+                if (normalized != existingPreferences) preferenceDao.upsert(normalized)
+            }
+
+            val existingWakeConfig = wakeDao.getConfig()
+            if (existingWakeConfig == null) {
+                wakeDao.upsertConfig(WakeConfigEntity.createDefault())
+            } else if (!existingWakeConfig.observerLocationConfirmed &&
+                existingWakeConfig.addressLabel == DaylightLocationConfig.DEFAULT_ADDRESS
+            ) {
+                wakeDao.upsertConfig(existingWakeConfig.copy(addressLabel = ""))
+            }
+
+            // Row values and fingerprints cannot establish ownership. Preserve legacy candidates
+            // for explicit user review, then persist the review-policy version atomically with
+            // initialization so concurrent startups cannot race this marker.
+            val currentPreferences = checkNotNull(preferenceDao.get())
+            if (currentPreferences.legacyDemoPolicyVersion < 1) {
+                preferenceDao.upsert(currentPreferences.copy(legacyDemoPolicyVersion = 1))
+            }
         }
-        val existingWakeConfig = wakeDao.getConfig()
-        if (existingWakeConfig == null) {
-            wakeDao.upsertConfig(WakeConfigEntity.createDefault())
-        } else if (!existingWakeConfig.observerLocationConfirmed &&
-            existingWakeConfig.addressLabel == DaylightLocationConfig.DEFAULT_ADDRESS
-        ) {
-            wakeDao.upsertConfig(existingWakeConfig.copy(addressLabel = ""))
-        }
-        // Alarms, timers, history, saved cities, widgets and notifications are user-owned
-        // records. Fresh installs start empty; only exact fingerprints of known legacy demo
-        // seeds are removed from older databases. Any edited or unmatched row is retained.
-        removeKnownLegacyDemoRecords()
-    }
-
-    private suspend fun removeKnownLegacyDemoRecords() = db.withTransaction {
-        val weekdayLabels = setOf("Weekdays", "Будни", "Días laborables", "Jours de semaine", "أيام الأسبوع", "सप्ताह के दिन", "工作日")
-        val weekendLabels = setOf("Weekend", "Выходные", "Fin de semana", "Week-end", "عطلة نهاية الأسبوع", "सप्ताहांत", "周末")
-        val unrushedLabels = setOf("Unrushed", "Без спешки", "Sin prisas", "En douceur", "بلا عجلة", "आराम से", "悠然醒来")
-        val teaNames = setOf("Tea", "Чай", "Té", "Thé", "شاي", "चाय", "茶")
-        val breakNames = setOf("Break", "Перерыв", "Descanso", "Pause", "استراحة", "ब्रेक", "休息")
-        val pomodoroNames = setOf("Pomodoro", "Помодоро", "بومодورو", "पोमोडोरो", "番茄钟")
-
-        data class AlarmSeed(
-            val hour: Int, val minute: Int, val repeatDays: String, val enabled: Boolean,
-            val volume: Int, val fadeIn: Boolean, val vibration: Boolean,
-            val snoozeMinutes: Int, val autoStopMinutes: Int, val smartWake: Boolean, val soundName: String
-        )
-        val alarmSeeds = listOf(
-            Triple(1L, weekdayLabels, AlarmSeed(10, 30, "1,2,3,4,5", true, 72, true, true, 8, 15, false, "Aurora")),
-            Triple(2L, weekendLabels, AlarmSeed(7, 20, "6,7", false, 62, true, true, 10, 15, false, "Soft rise")),
-            Triple(3L, unrushedLabels, AlarmSeed(8, 30, "", false, 58, false, false, 10, 10, false, "Morning glass")),
-            Triple(4L, setOf("Daylight Wake-up"), AlarmSeed(7, 0, "1,3,5", false, 68, true, true, 5, 15, true, "Sunrise"))
-        )
-        alarmSeeds.forEach { (id, labels, seed) ->
-            val row = alarmDao.getById(id) ?: return@forEach
-            if (row.label in labels && row.hour24 == seed.hour && row.minute == seed.minute &&
-                row.repeatDaysCsv == seed.repeatDays && row.enabled == seed.enabled &&
-                row.soundName == seed.soundName && row.volume == seed.volume &&
-                row.fadeIn == seed.fadeIn && row.vibration == seed.vibration &&
-                row.snoozeMinutes == seed.snoozeMinutes && row.autoStopMinutes == seed.autoStopMinutes &&
-                row.smartWake == seed.smartWake
-            ) alarmDao.deleteById(id)
-        }
-
-        data class TimerSeed(val names: Set<String>, val totalSeconds: Int, val remainingSeconds: Int)
-        val timerSeeds = mapOf(
-            1L to TimerSeed(teaNames, 300, 184),
-            2L to TimerSeed(breakNames, 900, 624)
-        )
-        timerSeeds.forEach { (id, seed) ->
-            val row = timerDao.getById(id) ?: return@forEach
-            if (row.name in seed.names && row.totalSeconds == seed.totalSeconds &&
-                row.remainingSeconds == seed.remainingSeconds && !row.running &&
-                row.deadlineEpochMs == null && row.firedDeadlineEpochMs == null
-            ) timerDao.deleteById(id)
-        }
-
-        val historySeeds = mapOf(101L to (pomodoroNames to 1500), 102L to (teaNames to 300))
-        historySeeds.forEach { (id, seed) ->
-            val row = timerDao.getHistoryById(id) ?: return@forEach
-            if (row.name in seed.first && row.totalSeconds == seed.second) timerDao.deleteHistoryById(id)
-        }
-
-        val legacyNotification = notificationDao.getById(1L)
-        if (legacyNotification?.categoryName == "WAKE" && legacyNotification.targetRouteName == "WAKE" &&
-            legacyNotification.title.contains("Wake-up", ignoreCase = true) &&
-            legacyNotification.message.contains("PSG") && legacyNotification.message.contains("melanopic EDI")
-        ) notificationDao.deleteById(1L)
-
-        val exactSeedCities = listOf(
-            SavedCityEntity("moscow", 0, true, true),
-            SavedCityEntity("london", 1, false, false),
-            SavedCityEntity("new-york", 2, false, false),
-            SavedCityEntity("tokyo", 3, false, false),
-            SavedCityEntity("sydney", 4, false, false)
-        )
-        if (cityDao.getAll() == exactSeedCities) cityDao.clearAll()
     }
 
     // ===== Alarms =====
@@ -261,7 +203,12 @@ class DaylightLocalRepository(
 
     // ===== Preferences =====
     suspend fun savePreferences(preferences: AppPreferences) {
-        preferenceDao.upsert(PreferenceEntity.fromDomain(preferences))
+        db.withTransaction {
+            val policyVersion = preferenceDao.get()?.legacyDemoPolicyVersion ?: 0
+            preferenceDao.upsert(
+                PreferenceEntity.fromDomain(preferences).copy(legacyDemoPolicyVersion = policyVersion)
+            )
+        }
     }
 
     // ===== Daylight Wake-up 0.3.1 =====

@@ -25,13 +25,13 @@ class HomeAssistantSleepCatalogTest {
     fun parsesSafeSleepMetadataAndPreservesRawState() {
         val entities = HomeAssistantIntegrationRepository.parseEntitiesJson(
             """[
-              {"entity_id":"sensor.rmx3710_sleep_confidence","state":"87.5","last_changed":"2026-12-19T10:00:00Z","attributes":{"friendly_name":"RMX3710 Sleep confidence","unit_of_measurement":"%","device_class":"","state_class":"measurement","confidence":87.5,"confidence_scale":"percent","sleep_stage":"REM"}},
-              {"entity_id":"sensor.rmx3710_sleep_duration","state":"432","attributes":{"friendly_name":"RMX3710 Sleep duration","unit_of_measurement":"min","device_class":"duration","state_class":"total_increasing"}},
-              {"entity_id":"sensor.rmx3710_sleep_segment","state":"259200000.0","attributes":{"friendly_name":"RMX3710 Sleep segment","unit_of_measurement":"ms","state_class":"measurement"}}
+              {"entity_id":"sensor.sleep_confidence","state":"87.5","last_changed":"2026-12-19T10:00:00Z","attributes":{"friendly_name":"Sleep confidence","unit_of_measurement":"%","device_class":"","state_class":"measurement","confidence":87.5,"confidence_scale":"percent","sleep_stage":"REM"}},
+              {"entity_id":"sensor.sleep_duration","state":"432","attributes":{"friendly_name":"Sleep duration","unit_of_measurement":"min","device_class":"duration","state_class":"total_increasing"}},
+              {"entity_id":"sensor.sleep_segment","state":"259200000.0","attributes":{"friendly_name":"Sleep segment","unit_of_measurement":"ms","state_class":"measurement"}}
             ]""".trimIndent()
         )
 
-        val confidence = entities.single { it.entityId == "sensor.rmx3710_sleep_confidence" }
+        val confidence = entities.single { it.entityId == "sensor.sleep_confidence" }
         assertEquals("87.5", confidence.state)
         assertEquals("measurement", confidence.stateClass)
         assertEquals(87.5, confidence.confidenceValue!!, 0.0)
@@ -39,7 +39,7 @@ class HomeAssistantSleepCatalogTest {
         assertEquals(0.875, confidence.normalizedConfidenceOrNull!!, 0.000001)
         assertEquals("2026-12-19T10:00:00Z", confidence.lastChanged)
 
-        val duration = entities.single { it.entityId == "sensor.rmx3710_sleep_duration" }
+        val duration = entities.single { it.entityId == "sensor.sleep_duration" }
         assertEquals(25_920.0, duration.durationSecondsOrNull!!, 0.0)
         assertEquals(HaSleepSignalKind.CONFIDENCE, HaSleepSignalCatalog.classify(confidence))
         assertEquals(HaSleepSignalKind.DURATION, HaSleepSignalCatalog.classify(duration))
@@ -70,11 +70,12 @@ class HomeAssistantSleepCatalogTest {
             confidenceScale: String? = null,
             stageValue: String? = null,
             segmentValue: String? = null,
-            confidenceValue: Double? = null
+            confidenceValue: Double? = null,
+            domain: String = id.substringBefore('.')
         ) = HomeAssistantEntitySummary(
             entityId = id,
             friendlyName = name,
-            domain = id.substringBefore('.'),
+            domain = domain,
             state = state,
             unit = unit,
             deviceClass = deviceClass,
@@ -84,9 +85,9 @@ class HomeAssistantSleepCatalogTest {
             confidenceValue = confidenceValue
         )
 
-        assertNull(HaSleepSignalCatalog.classify(entity("sensor.rmx3710_sleep_confidence", "RMX Sleep confidence", "87", unit = "°C")))
-        assertNull(HaSleepSignalCatalog.classify(entity("sensor.rmx3710_sleep_duration", "RMX Sleep duration", "8", unit = "km")))
-        assertNull(HaSleepSignalCatalog.classify(entity("sensor.rmx3710_sleep_confidence", "RMX Sleep confidence", "2", confidenceScale = "0-1")))
+        assertNull(HaSleepSignalCatalog.classify(entity("sensor.sleep_confidence", "Sleep confidence", "87", unit = "°C")))
+        assertNull(HaSleepSignalCatalog.classify(entity("sensor.sleep_duration", "Sleep duration", "8", unit = "km")))
+        assertNull(HaSleepSignalCatalog.classify(entity("sensor.sleep_confidence", "Sleep confidence", "2", confidenceScale = "0-1")))
         assertNull(HaSleepSignalCatalog.classify(entity("sensor.bedroom_temperature", "Bedroom temperature", "21", unit = "°C", deviceClass = "temperature")))
         assertNull(HaSleepSignalCatalog.classify(entity("binary_sensor.bedroom_motion", "Bedroom motion", "on", deviceClass = "motion")))
         assertEquals(
@@ -101,6 +102,14 @@ class HomeAssistantSleepCatalogTest {
         )
         assertEquals(0.87, percentageUnit.normalizedConfidenceOrNull!!, 0.000001)
         assertEquals(HaSleepSignalKind.CONFIDENCE, HaSleepSignalCatalog.classify(percentageUnit))
+        val paddedPercentUnit = entity(
+            "sensor.sleep_confidence",
+            "Sleep confidence",
+            "87.5",
+            unit = " % "
+        )
+        assertEquals(0.875, paddedPercentUnit.normalizedConfidenceOrNull!!, 0.000001)
+        assertEquals(HaSleepSignalKind.CONFIDENCE, HaSleepSignalCatalog.classify(paddedPercentUnit))
         assertNull(
             HaSleepSignalCatalog.classify(
                 entity("sensor.sleep_confidence", "Sleep confidence", "50", unit = "lux")
@@ -125,6 +134,26 @@ class HomeAssistantSleepCatalogTest {
         assertNull(
             HaSleepSignalCatalog.classify(
                 entity("sensor.sleep_stage", "Sleep stage", "light", unit = "lux", stageValue = "light")
+            )
+        )
+        assertNull(
+            HaSleepSignalCatalog.classify(
+                entity("sensor.sleep_stage", "Sleep stage", "REM", stageValue = "REM", segmentValue = "lux")
+            )
+        )
+        assertNull(
+            HaSleepSignalCatalog.classify(
+                entity("sensor.sleep_segment", "Sleep segment", "1", segmentValue = "1", stageValue = "illuminance")
+            )
+        )
+        assertNull(
+            HaSleepSignalCatalog.classify(
+                entity("sensor.sleep_stage", "Sleep stage", "REM", deviceClass = "illuminance", stageValue = "REM")
+            )
+        )
+        assertNull(
+            HaSleepSignalCatalog.classify(
+                entity("light.sleep_stage", "Sleep stage", "on", domain = "sensor", stageValue = "REM")
             )
         )
         assertNull(
@@ -196,38 +225,89 @@ class HomeAssistantSleepCatalogTest {
     fun typedBindingsSupportMultipleSignalsExplicitClearAndLegacyMigration() {
         val entities = listOf(
             HomeAssistantEntitySummary(
-                entityId = "sensor.rmx3710_sleep_duration",
-                friendlyName = "RMX3710 Sleep duration",
+                entityId = "sensor.sleep_duration",
+                friendlyName = "Sleep duration",
                 domain = "sensor",
                 state = "432",
                 unit = "min",
                 deviceClass = "duration"
             ),
             HomeAssistantEntitySummary(
-                entityId = "sensor.rmx3710_sleep_confidence",
-                friendlyName = "RMX3710 Sleep confidence",
+                entityId = "sensor.sleep_confidence",
+                friendlyName = "Sleep confidence",
                 domain = "sensor",
                 state = "87.5",
                 unit = "%"
             )
         )
-        val legacy = HomeAssistantBindings(sleepSensorEntityId = "sensor.rmx3710_sleep_duration")
+        val legacy = HomeAssistantBindings(sleepSensorEntityId = "sensor.sleep_duration")
         val migrated = legacy.migrateLegacySleepBinding(entities)
         assertNull(migrated.sleepSensorEntityId)
-        assertEquals("sensor.rmx3710_sleep_duration", migrated.get(HaSleepSignalKind.DURATION))
-        assertEquals("sensor.rmx3710_sleep_duration", migrated.get(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR))
+        assertEquals("sensor.sleep_duration", migrated.get(HaSleepSignalKind.DURATION))
+        assertEquals("sensor.sleep_duration", migrated.get(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR))
 
-        val multi = migrated.withSleepSignal(HaSleepSignalKind.CONFIDENCE, "sensor.rmx3710_sleep_confidence")
+        val multi = migrated.withSleepSignal(HaSleepSignalKind.CONFIDENCE, "sensor.sleep_confidence")
             .addSleepSignal(HaSleepSignalKind.DURATION, "sensor.other_sleep_duration")
         assertEquals(2, multi.sleepSignalEntityIds.size)
-        assertEquals(setOf("sensor.rmx3710_sleep_duration", "sensor.other_sleep_duration"), multi.getAll(HaSleepSignalKind.DURATION))
+        assertEquals(setOf("sensor.sleep_duration", "sensor.other_sleep_duration"), multi.getAll(HaSleepSignalKind.DURATION))
         val cleared = multi.withSleepSignal(HaSleepSignalKind.DURATION, null)
         assertNull(cleared.get(HaSleepSignalKind.DURATION))
-        assertEquals("sensor.rmx3710_sleep_confidence", cleared.get(HaSleepSignalKind.CONFIDENCE))
+        assertEquals("sensor.sleep_confidence", cleared.get(HaSleepSignalKind.CONFIDENCE))
         assertFalse(cleared.sleepSignalEntityIds.containsKey(HaSleepSignalKind.DURATION))
         val fullyCleared = cleared.withRole(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR, null)
         assertNull(fullyCleared.get(com.example.data.integrations.HaEntityRole.SLEEP_SENSOR))
         assertTrue(fullyCleared.sleepSignalEntityIds.isEmpty())
+    }
+
+    @Test
+    fun wakeLightActuatorCannotAlsoBeBoundAsSleepSignal() {
+        val sleepEntityId = "light.wake_light"
+        val bindings = HomeAssistantBindings()
+            .withSleepSignal(HaSleepSignalKind.CONFIDENCE, "sensor.sleep_confidence")
+            .withRole(com.example.data.integrations.HaEntityRole.WAKE_LIGHT, sleepEntityId)
+
+        assertEquals(sleepEntityId, bindings.wakeLightEntityId)
+        assertEquals(setOf("sensor.sleep_confidence"), bindings.getAll(HaSleepSignalKind.CONFIDENCE))
+        assertEquals(
+            bindings,
+            bindings.withRole(com.example.data.integrations.HaEntityRole.WAKE_LIGHT, "sensor.sleep_confidence")
+        )
+        assertEquals(
+            bindings,
+            bindings.withSleepSignal(HaSleepSignalKind.CONFIDENCE, sleepEntityId)
+        )
+        assertEquals(
+            bindings,
+            bindings.addSleepSignal(HaSleepSignalKind.CONFIDENCE, sleepEntityId)
+        )
+        assertEquals(
+            bindings,
+            bindings.withSleepSignals(HaSleepSignalKind.CONFIDENCE, listOf(sleepEntityId))
+        )
+        assertEquals(
+            bindings,
+            bindings.addSleepSignal(HaSleepSignalKind.CONFIDENCE, "light.other_actuator")
+        )
+        val legacyCollision = HomeAssistantBindings(
+            sleepSensorEntityId = sleepEntityId,
+            sleepSignalEntityIds = mapOf(HaSleepSignalKind.STAGE to setOf(sleepEntityId))
+        ).withRole(com.example.data.integrations.HaEntityRole.WAKE_LIGHT, sleepEntityId)
+        assertNull(legacyCollision.sleepSensorEntityId)
+        assertTrue(legacyCollision.sleepSignalEntityIds.isEmpty())
+        val unrelatedLegacyBinding = HomeAssistantBindings(
+            sleepSensorEntityId = "sensor.legacy_sleep"
+        ).withRole(com.example.data.integrations.HaEntityRole.WAKE_LIGHT, sleepEntityId)
+        assertEquals("sensor.legacy_sleep", unrelatedLegacyBinding.sleepSensorEntityId)
+        assertFalse(
+            com.example.data.integrations.HaEntityRole.WAKE_LIGHT.accepts(
+                HomeAssistantEntitySummary(
+                    entityId = "sensor.mismatched_actuator",
+                    friendlyName = "Wake light",
+                    domain = "light",
+                    state = "on"
+                )
+            )
+        )
     }
 
     @Test
@@ -236,14 +316,13 @@ class HomeAssistantSleepCatalogTest {
         context.getSharedPreferences("daylight_ha_bindings", Context.MODE_PRIVATE).edit().clear().apply()
         val store = HomeAssistantBindingsStore(context)
         val bindings = HomeAssistantBindings(sleepSensorEntityId = "sensor.legacy_sleep")
-            .withSleepSignal(HaSleepSignalKind.CONFIDENCE, "sensor.rmx3710_sleep_confidence")
-            .withSleepSignal(HaSleepSignalKind.DURATION, "sensor.rmx3710_sleep_duration")
+            .withSleepSignal(HaSleepSignalKind.CONFIDENCE, "sensor.sleep_confidence")
+            .withSleepSignal(HaSleepSignalKind.DURATION, "sensor.sleep_duration")
             .addSleepSignal(HaSleepSignalKind.DURATION, "sensor.other_sleep_duration")
         store.save(bindings)
         val loaded = store.load()
         assertEquals("sensor.legacy_sleep", loaded.sleepSensorEntityId)
-        assertEquals("sensor.rmx3710_sleep_confidence", loaded.get(HaSleepSignalKind.CONFIDENCE))
-        assertEquals("sensor.rmx3710_sleep_duration", loaded.get(HaSleepSignalKind.DURATION))
-        assertEquals(setOf("sensor.rmx3710_sleep_duration", "sensor.other_sleep_duration"), loaded.getAll(HaSleepSignalKind.DURATION))
+        assertEquals("sensor.sleep_confidence", loaded.get(HaSleepSignalKind.CONFIDENCE))
+        assertEquals(setOf("sensor.sleep_duration", "sensor.other_sleep_duration"), loaded.getAll(HaSleepSignalKind.DURATION))
     }
 }

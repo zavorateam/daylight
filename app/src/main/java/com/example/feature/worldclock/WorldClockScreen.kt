@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -423,6 +425,7 @@ fun CityStrip(
                 )
             }
             val isSelected = city.id == selectedCityId
+            val favoriteState = if (city.isFavorite) stringResource(R.string.world_favorite) else null
 
             val cardWidth = if (isHome) lerp(expandedWidth, baseWidth, collapse) else baseWidth
             val cardHeight = if (isHome) lerp(expandedHeight, baseHeight, collapse) else baseHeight
@@ -450,6 +453,7 @@ fun CityStrip(
                 modifier = Modifier
                     .width(cardWidth)
                     .height(cardHeight)
+                    .semantics { favoriteState?.let { stateDescription = it } }
                     .testTag("city_strip_${city.id}")
             ) {
                 if (isHome && expandFactor > 0.35f) {
@@ -479,7 +483,7 @@ fun CityStrip(
                             if (city.isFavorite) {
                                 Icon(
                                     imageVector = Icons.Rounded.Star,
-                                    contentDescription = stringResource(R.string.world_favorite),
+                                    contentDescription = null,
                                     tint = c.warning,
                                     modifier = Modifier.size(17.dp)
                                 )
@@ -555,7 +559,7 @@ fun CityStrip(
                                 if (city.isFavorite) {
                                     Icon(
                                         imageVector = Icons.Rounded.Star,
-                                        contentDescription = stringResource(R.string.world_favorite),
+                                        contentDescription = null,
                                         tint = c.warning,
                                         modifier = Modifier.size(12.dp)
                                     )
@@ -799,6 +803,7 @@ fun CityRow(
     }
     val clockFontSp = (26f + 22f * heroExpandFactor).sp
     val analogSize = lerp(50.dp, 88.dp, heroExpandFactor)
+    val favoriteState = if (city.isFavorite) stringResource(R.string.world_favorite) else null
 
     val cardShape = RoundedCornerShape(DaylightTheme.shapes.cardRadius)
     Row(
@@ -821,6 +826,7 @@ fun CityRow(
                 shape = cardShape
             )
             .clickable(role = Role.Button, onClick = onClick)
+            .semantics { favoriteState?.let { stateDescription = it } }
             .testTag("city_row_${city.id}")
             .padding(horizontal = lerp(12.dp, 18.dp, heroExpandFactor), vertical = lerp(10.dp, 14.dp, heroExpandFactor)),
         verticalAlignment = Alignment.CenterVertically,
@@ -849,7 +855,7 @@ fun CityRow(
                 if (city.isFavorite) {
                     Icon(
                         imageVector = Icons.Rounded.Star,
-                        contentDescription = stringResource(R.string.world_favorite),
+                        contentDescription = null,
                         tint = c.warning,
                         modifier = Modifier.size(if (isHome && heroExpandFactor > 0.35f) 17.dp else 13.dp)
                     )
@@ -994,8 +1000,9 @@ fun CityDetailSheet(
                     testTag = "city_set_home_button"
                 )
             }
-            IconButton(
-                onClick = onToggleFavorite,
+            IconToggleButton(
+                checked = city.isFavorite,
+                onCheckedChange = { onToggleFavorite() },
                 modifier = Modifier.testTag("city_favorite_button")
             ) {
                 Icon(

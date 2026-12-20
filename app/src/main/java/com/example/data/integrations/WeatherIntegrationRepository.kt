@@ -2,8 +2,7 @@ package com.example.data.integrations
 
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -16,8 +15,13 @@ import org.json.JSONObject
  * Radiation remains in W/m² and is never silently converted to photopic lux or melanopic EDI.
  */
 class WeatherIntegrationRepository(
-    private val client: OkHttpClient = defaultClient()
+    client: OkHttpClient = defaultClient()
 ) {
+    // The Open-Meteo endpoint is HTTPS; do not follow a server redirect that downgrades to HTTP.
+    private val client = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     suspend fun fetchCurrentWeather(
         enabled: Boolean,
@@ -26,18 +30,18 @@ class WeatherIntegrationRepository(
         longitude: Double,
         dataSaverMode: Boolean = false,
         observerLocationConfirmed: Boolean = false
-    ): WeatherIntegrationStatus = withContext(Dispatchers.IO) {
-        if (!enabled) return@withContext WeatherIntegrationStatus(state = IntegrationState.DISABLED)
-        if (offlineMode) return@withContext WeatherIntegrationStatus(state = IntegrationState.OFFLINE_BLOCKED)
-        if (dataSaverMode) return@withContext WeatherIntegrationStatus(state = IntegrationState.DATA_SAVER_BLOCKED)
+    ): WeatherIntegrationStatus {
+        if (!enabled) return WeatherIntegrationStatus(state = IntegrationState.DISABLED)
+        if (offlineMode) return WeatherIntegrationStatus(state = IntegrationState.OFFLINE_BLOCKED)
+        if (dataSaverMode) return WeatherIntegrationStatus(state = IntegrationState.DATA_SAVER_BLOCKED)
         if (!LocationIntegrationRepository.isValidCoordinates(latitude, longitude)) {
-            return@withContext WeatherIntegrationStatus(
+            return WeatherIntegrationStatus(
                 state = IntegrationState.ERROR,
                 errorDetail = "invalid_coordinates"
             )
         }
         if (!observerLocationConfirmed) {
-            return@withContext WeatherIntegrationStatus(
+            return WeatherIntegrationStatus(
                 state = IntegrationState.LOCATION_REQUIRED,
                 requestedLatitude = latitude,
                 requestedLongitude = longitude
@@ -54,23 +58,27 @@ class WeatherIntegrationRepository(
             longitude
         )
 
-        runCatching {
+        return try {
             val req = Request.Builder().url(url).get().build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return@withContext WeatherIntegrationStatus(
-                        state = IntegrationState.ERROR,
-                        errorDetail = "HTTP ${resp.code}",
-                        requestedLatitude = latitude,
-                        requestedLongitude = longitude
-                    )
-                }
-                val body = resp.body?.string().orEmpty()
-                // Stamp successful completion, not request start, so the age shown in Settings
-                // reflects when the full response was received and validated.
-                parseOpenMeteoResponse(body, System.currentTimeMillis(), latitude, longitude)
+            val response = client.newCall(req).awaitCancellableResponse()
+            if (!response.isSuccessful) {
+                WeatherIntegrationStatus(
+                    state = IntegrationState.ERROR,
+                    errorDetail = "HTTP ${response.code}",
+                    requestedLatitude = latitude,
+                    requestedLongitude = longitude
+                )
+            } else {
+                // Stamp completion, not request start, after the full response body is read.
+                parseOpenMeteoResponse(
+                    response.body.orEmpty(),
+                    System.currentTimeMillis(),
+                    latitude,
+                    longitude
+                )
             }
-        }.getOrElse { err ->
+        } catch (err: Exception) {
+            if (err is CancellationException) throw err
             WeatherIntegrationStatus(
                 state = IntegrationState.ERROR,
                 errorDetail = err.message ?: err.javaClass.simpleName,

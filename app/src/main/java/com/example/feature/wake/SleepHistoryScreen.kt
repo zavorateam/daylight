@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,16 +26,24 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +75,7 @@ fun SleepHistoryScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackToWake)
+    var pendingDeleteNightId by remember { mutableStateOf<String?>(null) }
     val c = DaylightTheme.colors
     val tz = TimeZone.getTimeZone(timezone)
     val completed = sessions.filter { it.wakeEpochMs != null && it.wakeEpochMs > it.bedEntryEpochMs }
@@ -111,25 +121,21 @@ fun SleepHistoryScreen(
             )
         }
 
-        Row(
-            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SleepMetricCard(
-                value = avgDurationText,
-                label = stringResource(R.string.sleep_avg_duration),
-                modifier = Modifier.weight(1f)
-            )
-            SleepMetricCard(
-                value = avgBedText,
-                label = stringResource(R.string.sleep_avg_onset),
-                modifier = Modifier.weight(1f)
-            )
-            SleepMetricCard(
-                value = coverageText,
-                label = stringResource(R.string.sleep_edi_coverage),
-                modifier = Modifier.weight(1f)
-            )
+        BoxWithConstraints(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+            val compactMetrics = maxWidth < 480.dp
+            if (compactMetrics) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SleepMetricCard(avgDurationText, stringResource(R.string.sleep_avg_duration), Modifier.fillMaxWidth())
+                    SleepMetricCard(avgBedText, stringResource(R.string.sleep_avg_onset), Modifier.fillMaxWidth())
+                    SleepMetricCard(coverageText, stringResource(R.string.sleep_edi_coverage), Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SleepMetricCard(avgDurationText, stringResource(R.string.sleep_avg_duration), Modifier.weight(1f))
+                    SleepMetricCard(avgBedText, stringResource(R.string.sleep_avg_onset), Modifier.weight(1f))
+                    SleepMetricCard(coverageText, stringResource(R.string.sleep_edi_coverage), Modifier.weight(1f))
+                }
+            }
         }
 
         Row(
@@ -178,7 +184,7 @@ fun SleepHistoryScreen(
                             session = s,
                             tz = tz,
                             showDivider = idx < completed.lastIndex,
-                            onDelete = { onDeleteSession(s.nightId) }
+                            onDelete = { pendingDeleteNightId = s.nightId }
                         )
                     }
                 }
@@ -257,6 +263,28 @@ fun SleepHistoryScreen(
         }
         Spacer(modifier = Modifier.height(12.dp))
     }
+
+    pendingDeleteNightId?.let { nightId ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteNightId = null },
+            title = { Text(stringResource(R.string.sleep_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.sleep_delete_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteNightId = null
+                        onDeleteSession(nightId)
+                    },
+                    modifier = Modifier.testTag("sleep_delete_confirm_button")
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteNightId = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -281,7 +309,7 @@ private fun SleepMetricCard(
                 letterSpacing = (-0.5).sp
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(text = label, fontSize = 10.sp, color = c.muted, maxLines = 2)
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 2)
         }
     }
 }
@@ -315,8 +343,21 @@ private fun SleepChart(
             sessions.asReversed().forEach { s ->
                 val hours = (s.wakeEpochMs!! - s.bedEntryEpochMs) / 3_600_000.0
                 val frac = (hours / maxHours).toFloat().coerceIn(0.15f, 1f)
+                val wakeMs = requireNotNull(s.wakeEpochMs)
+                val dayLabel = dayFmt.format(Date(wakeMs))
+                val durationMinutes = ((wakeMs - s.bedEntryEpochMs) / 60_000L).coerceAtLeast(0L)
+                val durationLabel = stringResource(
+                    R.string.sleep_duration_hm,
+                    (durationMinutes / 60L).toInt(),
+                    String.format(Locale.ROOT, "%02d", durationMinutes % 60L)
+                )
                 Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "$dayLabel, $durationLabel"
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom
                 ) {
@@ -338,8 +379,8 @@ private fun SleepChart(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = dayFmt.format(Date(s.wakeEpochMs)),
-                        fontSize = 10.sp,
+                        text = dayLabel,
+                        style = MaterialTheme.typography.labelSmall,
                         color = c.muted
                     )
                 }
@@ -404,10 +445,16 @@ private fun SleepSessionRow(
                 color = c.text
             )
             StatusBadge(text = sourceLabel, tone = badgeTone)
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("sleep_delete_${session.nightId}")
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = stringResource(R.string.sleep_delete_cd),
+                    contentDescription = stringResource(
+                        R.string.sleep_delete_named_cd,
+                        dateFmt.format(Date(wakeMs))
+                    ),
                     tint = c.muted,
                     modifier = Modifier.size(18.dp)
                 )

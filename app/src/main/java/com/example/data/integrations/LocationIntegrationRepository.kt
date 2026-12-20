@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
@@ -89,6 +90,9 @@ class LocationIntegrationRepository(private val context: Context) {
                 runCatching { mgr.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER) }.getOrNull(),
                 runCatching { mgr.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
             )
+            if (!hasLocationPermission()) {
+                return@withContext LocationIntegrationStatus(state = IntegrationState.PERMISSION_REQUIRED)
+            }
             val best: Location? = candidates.maxByOrNull { it.time }
             if (best != null) {
                 if (best.time > nowEpochMs + MAX_FUTURE_CLOCK_SKEW_MS ||
@@ -117,6 +121,10 @@ class LocationIntegrationRepository(private val context: Context) {
                 )
             }
         }.getOrElse { err ->
+            if (err is CancellationException) throw err
+            if (err is SecurityException && !hasLocationPermission()) {
+                return@withContext LocationIntegrationStatus(state = IntegrationState.PERMISSION_REQUIRED)
+            }
             LocationIntegrationStatus(
                 state = IntegrationState.ERROR,
                 errorDetail = err.message ?: err.javaClass.simpleName

@@ -38,14 +38,19 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +91,7 @@ fun TimersScreen(
     onDeleteTimer: (Long) -> Unit,
     onOpenEditor: () -> Unit,
     onAddPreset: (Int) -> Unit,
+    isAddingTimer: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
@@ -113,6 +119,7 @@ fun TimersScreen(
             AppReferenceData.timerPresetsSeconds.forEach { sec ->
                 Surface(
                     onClick = { onAddPreset(sec) },
+                    enabled = !isAddingTimer,
                     shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
                     color = c.surface2,
                     border = BorderStroke(1.dp, c.border),
@@ -214,6 +221,7 @@ fun TimerCard(
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
+    var showDeleteConfirmation by remember(timer.id) { mutableStateOf(false) }
     val progress = if (timer.totalSeconds > 0) {
         (timer.remainingSeconds.toFloat() / timer.totalSeconds.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -246,7 +254,7 @@ fun TimerCard(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(
-                    onClick = onDelete,
+                    onClick = { showDeleteConfirmation = true },
                     modifier = Modifier.testTag("timer_delete_${timer.id}")
                 ) {
                     Icon(
@@ -277,6 +285,28 @@ fun TimerCard(
                 onToggle = onToggle
             )
         }
+    }
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text(stringResource(R.string.timer_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.timer_delete_confirm_message, timer.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDelete()
+                    },
+                    modifier = Modifier.testTag("timer_delete_confirm_button")
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 
@@ -470,7 +500,10 @@ fun TimerControls(
                 ) {
                     Icon(
                         imageVector = if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(if (running) R.string.action_pause else R.string.action_start),
+                        contentDescription = stringResource(
+                            if (running) R.string.timer_pause_named_cd else R.string.timer_start_named_cd,
+                            timerName
+                        ),
                         tint = c.accentText,
                         modifier = Modifier.size(20.dp)
                     )

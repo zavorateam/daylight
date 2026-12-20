@@ -88,7 +88,7 @@ enum class HaEntityRole(val preferredDomains: List<String>) {
     ROUTINE_SWITCH(listOf("switch", "script", "scene", "automation"));
 
     fun accepts(entity: HomeAssistantEntitySummary): Boolean {
-        if (entity.domain !in preferredDomains) return false
+        if (entity.domain !in preferredDomains || entity.entityId.substringBefore('.') != entity.domain) return false
         val searchable = "${entity.entityId} ${entity.friendlyName}".lowercase(java.util.Locale.ROOT)
         val tokens = Regex("[\\p{L}\\p{N}]+")
             .findAll(searchable.replace('_', ' '))
@@ -259,9 +259,13 @@ object HaSleepSignalCatalog {
             .map { it.value }.toList()
         fun has(vararg words: String) = words.any { it in tokens }
         fun hasPhrase(vararg words: String) = words.isNotEmpty() && tokens.windowed(words.size).any { it == words.toList() }
+        if (entity.entityId.substringBefore('.') != entity.domain) return null
         val unit = entity.unit?.trim()?.lowercase(java.util.Locale.ROOT)
         val deviceClass = entity.deviceClass?.trim()?.lowercase(java.util.Locale.ROOT)
-        val isIlluminance = deviceClass == "illuminance" || unit in setOf("lx", "lux", "fc", "foot-candle")
+        val illuminanceMetadata = setOf("lx", "lux", "illuminance", "illuminance_lux", "fc", "foot_candle", "foot-candle")
+        val isIlluminance = deviceClass in illuminanceMetadata || unit in illuminanceMetadata ||
+            entity.stageValue?.trim()?.lowercase(java.util.Locale.ROOT) in illuminanceMetadata ||
+            entity.segmentValue?.trim()?.lowercase(java.util.Locale.ROOT) in illuminanceMetadata
         val state = entity.state.trim()
         val numeric = entity.numericStateOrNull
         val scalarAvailable = state.isNotEmpty() && state !in setOf("unknown", "unavailable", "none")
@@ -346,7 +350,10 @@ data class HomeAssistantBindings(
 
     fun withSleepSignal(kind: HaSleepSignalKind, entityId: String?): HomeAssistantBindings {
         val clean = entityId?.trim()?.takeIf { it.isNotEmpty() }
-        if (clean != null && !HA_ENTITY_ID_PATTERN.matches(clean)) return this
+        if (clean != null && (
+                !HA_ENTITY_ID_PATTERN.matches(clean) || clean.substringBefore('.') !in SLEEP_SIGNAL_DOMAINS ||
+                    clean == wakeLightEntityId
+            )) return this
         return copy(sleepSignalEntityIds = sleepSignalEntityIds.toMutableMap().apply {
             if (clean == null) remove(kind) else put(kind, setOf(clean))
         }.toMap())
@@ -354,12 +361,19 @@ data class HomeAssistantBindings(
 
     fun addSleepSignal(kind: HaSleepSignalKind, entityId: String): HomeAssistantBindings {
         val clean = entityId.trim().takeIf { it.isNotEmpty() } ?: return this
-        if (!HA_ENTITY_ID_PATTERN.matches(clean)) return this
+        if (!HA_ENTITY_ID_PATTERN.matches(clean) || clean.substringBefore('.') !in SLEEP_SIGNAL_DOMAINS ||
+            clean == wakeLightEntityId
+        ) return this
         return copy(sleepSignalEntityIds = sleepSignalEntityIds + (kind to (getAll(kind) + clean)))
     }
 
     fun withSleepSignals(kind: HaSleepSignalKind, entityIds: Collection<String>): HomeAssistantBindings {
-        val clean = entityIds.map { it.trim() }.filter { HA_ENTITY_ID_PATTERN.matches(it) }.toSet()
+        val candidates = entityIds.map { it.trim() }.filter { it.isNotEmpty() }
+        if (candidates.any {
+                !HA_ENTITY_ID_PATTERN.matches(it) || it.substringBefore('.') !in SLEEP_SIGNAL_DOMAINS ||
+                    it == wakeLightEntityId
+            }) return this
+        val clean = candidates.toSet()
         return copy(sleepSignalEntityIds = sleepSignalEntityIds.toMutableMap().apply {
             if (clean.isEmpty()) remove(kind) else put(kind, clean)
         }.toMap())
@@ -395,9 +409,23 @@ data class HomeAssistantBindings(
         return when (role) {
             HaEntityRole.LIGHT_SENSOR -> copy(lightSensorEntityId = clean)
             HaEntityRole.SLEEP_SENSOR -> copy(sleepSensorEntityId = clean, sleepSignalEntityIds = emptyMap())
-            HaEntityRole.WAKE_LIGHT -> copy(wakeLightEntityId = clean)
+            HaEntityRole.WAKE_LIGHT -> {
+                if (clean != null &&
+                    (!HA_ENTITY_ID_PATTERN.matches(clean) || clean.substringBefore('.') != "light")
+                ) return this
+                copy(
+                    wakeLightEntityId = clean,
+                    sleepSensorEntityId = if (clean != null && sleepSensorEntityId == clean) null else sleepSensorEntityId,
+                    sleepSignalEntityIds = if (clean == null) sleepSignalEntityIds else
+                        sleepSignalEntityIds.mapValues { (_, ids) -> ids - clean }.filterValues { it.isNotEmpty() }
+                )
+            }
             HaEntityRole.ROUTINE_SWITCH -> copy(routineSwitchEntityId = clean)
         }
+    }
+
+    companion object {
+        private val SLEEP_SIGNAL_DOMAINS = setOf("sensor", "binary_sensor")
     }
 }
 

@@ -19,6 +19,13 @@
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
+    <string name="timer_delete_confirm_title">Delete timer?</string>
+    <string name="timer_delete_confirm_message">Delete “%1$s”? This timer will be removed.</string>
+    <string name="timer_persist_failed">Timer could not be saved. Please try again.</string>
+    <string name="sleep_delete_confirm_title">Delete sleep entry?</string>
+    <string name="sleep_delete_confirm_message">This sleep record will be permanently removed.</string>
+    <string name="history_clear_confirm_title">Clear notification and timer history?</string>
+    <string name="history_clear_confirm_message">Notification records and completed timer history will be removed. Sleep sessions and alarms will be kept.</string>
     <string name="action_edit">Edit</string>
     <string name="action_duplicate">Duplicate</string>
     <string name="action_add">Add</string>
@@ -117,6 +124,8 @@
     <string name="timer_default_name">Focus</string>
     <string name="timer_quick_start">Quick start</string>
     <string name="timer_delete_cd">Delete timer %1$s</string>
+    <string name="timer_start_named_cd">Start timer %1$s</string>
+    <string name="timer_pause_named_cd">Pause timer %1$s</string>
     <string name="timer_reset_cd">Reset timer %1$s</string>
     <string name="timer_finished_badge">TIMER FINISHED</string>
     <string name="timer_history_title">History</string>
@@ -256,6 +265,7 @@
     <string name="sleep_log_source_title">Data source</string>
     <string name="sleep_saved_toast">Sleep night saved</string>
     <string name="sleep_delete_cd">Delete sleep entry</string>
+    <string name="sleep_delete_named_cd">Delete sleep entry for %1$s</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_navigation">Navigation</string>
     <string name="settings_connectivity">Integrations</string>
@@ -303,7 +313,7 @@
     <string name="world_mode_combined_short">Combined</string>
     <string name="world_mode_list_short">List</string>
     <string name="setting_nav_visible_sections">Visible sections</string>
-    <string name="setting_nav_note">Hidden sections remain accessible from the menu</string>
+    <string name="setting_nav_note">Hidden sections remain accessible from the menu. At least two sections must remain visible.</string>
     <string name="setting_offline_mode">App offline mode</string>
     <string name="setting_connectivity_note">Controls only app sources, not system Wi-Fi or mobile data</string>
     <string name="setting_data_saver">Data saver</string>
@@ -334,10 +344,10 @@
     <string name="setting_ha_url">Server URL (local)</string>
     <string name="setting_ha_note">Tokens are not stored in code; secure storage in Phase 04</string>
     <string name="setting_privacy_export">Export local data</string>
-    <string name="setting_privacy_delete">Clear history</string>
+    <string name="setting_privacy_delete">Clear notification and timer history</string>
     <string name="setting_privacy_toast_export">Export ready to share</string>
-    <string name="setting_privacy_toast_clear">Notification and sleep history cleared</string>
-    <string name="history_cleared_toast">Notification and sleep history cleared</string>
+    <string name="setting_privacy_toast_clear">Notification and timer history cleared</string>
+    <string name="history_cleared_toast">Notification and timer history cleared</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">Phase 03 · Wake-up 0.3.1 + Room</string>
     <string name="setting_about_model">Wake-up model</string>
@@ -569,6 +579,7 @@
     <string name="ha_token_saved_toast">Token encrypted in Android Keystore.</string>
     <string name="ha_token_error_toast">Could not encrypt token in Keystore.</string>
     <string name="ha_token_cleared_toast">Token removed from Keystore.</string>
+    <string name="ha_token_clear_error_toast">Could not remove the stored token. Try again.</string>
     <string name="integration_status_disabled">Disabled</string>
     <string name="integration_status_permission">Permission required</string>
     <string name="integration_status_offline">Blocked by offline mode</string>
@@ -577,6 +588,8 @@
     <string name="integration_status_connecting">Connecting…</string>
     <string name="integration_status_connected">Connected</string>
     <string name="integration_status_error">Error: %1$s</string>
+    <string name="integration_credential_unavailable">Stored credential cannot be decrypted. Clear it and enter it again.</string>
+    <string name="integration_cleartext_target_not_local">Cleartext HTTP is allowed only when the host resolves to a private or local address.</string>
     <string name="ha_bindings_title">Devices &amp; sensors</string>
     <string name="ha_role_light_sensor">Illuminance sensor</string>
     <string name="ha_role_sleep_sensor">Sleep / presence sensor</string>
@@ -588,6 +601,7 @@
     <string name="ha_picker_result_count">%1$d of %2$d entities</string>
     <string name="ha_picker_clear">Clear</string>
     <string name="ha_picker_empty_hint">No entities loaded yet. Test connection to fetch entities from your server.</string>
+    <string name="ha_picker_connected_empty_inventory">Home Assistant is connected, but the server returned no entities.</string>
     <string name="ha_picker_load_error">Could not load entities. Check the connection and try again.</string>
     <string name="ha_picker_no_matches">No entities match your filter.</string>
     <string name="ha_picker_no_compatible_entities">No compatible entities found for this role. Check the entity domain and type in Home Assistant.</string>

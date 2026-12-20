@@ -19,6 +19,13 @@
     <string name="action_save">Guardar</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_delete">Eliminar</string>
+    <string name="timer_delete_confirm_title">¿Eliminar temporizador?</string>
+    <string name="timer_delete_confirm_message">¿Eliminar «%1$s»? Se quitará este temporizador.</string>
+    <string name="timer_persist_failed">No se pudo guardar el temporizador. Inténtalo de nuevo.</string>
+    <string name="sleep_delete_confirm_title">¿Eliminar registro de sueño?</string>
+    <string name="sleep_delete_confirm_message">Este registro de sueño se eliminará permanentemente.</string>
+    <string name="history_clear_confirm_title">¿Borrar el historial de notificaciones y temporizadores?</string>
+    <string name="history_clear_confirm_message">Se eliminarán las notificaciones y el historial de temporizadores completados. Se conservarán las sesiones de sueño y las alarmas.</string>
     <string name="action_edit">Editar</string>
     <string name="action_duplicate">Duplicar</string>
     <string name="action_add">Añadir</string>
@@ -117,6 +124,8 @@
     <string name="timer_default_name">Enfoque</string>
     <string name="timer_quick_start">Inicio rápido</string>
     <string name="timer_delete_cd">Eliminar temporizador %1$s</string>
+    <string name="timer_start_named_cd">Iniciar temporizador %1$s</string>
+    <string name="timer_pause_named_cd">Pausar temporizador %1$s</string>
     <string name="timer_reset_cd">Reiniciar temporizador %1$s</string>
     <string name="timer_finished_badge">TEMPORIZADOR FINALIZADO</string>
     <string name="timer_history_title">Historial</string>
@@ -225,6 +234,7 @@
     <string name="sleep_log_source_title">Origen de datos</string>
     <string name="sleep_saved_toast">Noche guardada</string>
     <string name="sleep_delete_cd">Eliminar registro de sueño</string>
+    <string name="sleep_delete_named_cd">Eliminar registro de sueño del %1$s</string>
     <string name="settings_appearance">Apariencia</string>
     <string name="settings_navigation">Navegación</string>
     <string name="settings_connectivity">Integraciones</string>
@@ -272,7 +282,7 @@
     <string name="world_mode_combined_short">Combinado</string>
     <string name="world_mode_list_short">Lista</string>
     <string name="setting_nav_visible_sections">Secciones visibles</string>
-    <string name="setting_nav_note">Las secciones ocultas siguen accesibles desde el menú</string>
+    <string name="setting_nav_note">Las secciones ocultas siguen accesibles desde el menú. Deben quedar visibles al menos dos secciones.</string>
     <string name="setting_offline_mode">Modo sin conexión</string>
     <string name="setting_connectivity_note">Solo controla fuentes de la app, no el Wi-Fi ni los datos móviles</string>
     <string name="setting_data_saver">Ahorro de datos</string>
@@ -297,10 +307,10 @@
     <string name="setting_ha_url">URL del servidor (local)</string>
     <string name="setting_ha_note">Los tokens no se guardan en código; almacenamiento seguro en Fase 04</string>
     <string name="setting_privacy_export">Exportar datos locales</string>
-    <string name="setting_privacy_delete">Borrar historial</string>
+    <string name="setting_privacy_delete">Borrar historial de notificaciones y temporizadores</string>
     <string name="setting_privacy_toast_export">Exportación lista para compartir</string>
-    <string name="setting_privacy_toast_clear">Historial de notificaciones y sueño borrado</string>
-    <string name="history_cleared_toast">Historial de notificaciones y sueño borrado</string>
+    <string name="setting_privacy_toast_clear">Historial de notificaciones y temporizadores borrado</string>
+    <string name="history_cleared_toast">Historial de notificaciones y temporizadores borrado</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">Fase 03 · Wake-up 0.3.1 + Room</string>
     <string name="setting_about_model">Modelo de despertar</string>
@@ -532,6 +542,7 @@
     <string name="ha_token_saved_toast">Token cifrado en Android Keystore.</string>
     <string name="ha_token_error_toast">No se pudo cifrar el token en Keystore.</string>
     <string name="ha_token_cleared_toast">Token eliminado de Keystore.</string>
+    <string name="ha_token_clear_error_toast">No se pudo eliminar el token guardado. Inténtelo de nuevo.</string>
     <string name="integration_status_disabled">Desactivado</string>
     <string name="integration_status_permission">Permiso necesario</string>
     <string name="integration_status_offline">Bloqueado por modo sin conexión</string>
@@ -540,6 +551,8 @@
     <string name="integration_status_connecting">Conectando…</string>
     <string name="integration_status_connected">Conectado</string>
     <string name="integration_status_error">Error: %1$s</string>
+    <string name="integration_credential_unavailable">No se puede descifrar la credencial guardada. Bórrela e introdúzcala de nuevo.</string>
+    <string name="integration_cleartext_target_not_local">HTTP sin cifrar solo se permite si el host se resuelve a una dirección privada o local.</string>
     <string name="ha_bindings_title">Dispositivos y sensores</string>
     <string name="ha_role_light_sensor">Sensor de iluminación</string>
     <string name="ha_role_sleep_sensor">Sensor de sueño / presencia</string>
@@ -551,6 +564,7 @@
     <string name="ha_picker_result_count">%1$d de %2$d entidades</string>
     <string name="ha_picker_clear">Limpiar</string>
     <string name="ha_picker_empty_hint">Sin entidades cargadas. Prueba la conexión para obtenerlas.</string>
+    <string name="ha_picker_connected_empty_inventory">Home Assistant está conectado, pero el servidor no devolvió ninguna entidad.</string>
     <string name="ha_picker_load_error">No se pudieron cargar las entidades. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="ha_picker_no_matches">No hay coincidencias.</string>
     <string name="ha_picker_no_compatible_entities">No hay entidades compatibles con esta función. Comprueba el dominio y el tipo en Home Assistant.</string>

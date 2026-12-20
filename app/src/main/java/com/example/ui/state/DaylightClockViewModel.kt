@@ -46,6 +46,8 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -74,12 +76,22 @@ class DaylightClockViewModel(
     private val onRefreshWidgets: () -> Unit = {}
 ) : ViewModel() {
 
+    private data class WeatherRequestKey(
+        val enabled: Boolean,
+        val offlineMode: Boolean,
+        val dataSaverMode: Boolean,
+        val latitude: Double,
+        val longitude: Double,
+        val observerLocationConfirmed: Boolean
+    )
+
     private val _uiState = MutableStateFlow(
         DaylightClockUiState(nowEpochMs = wallClockProvider())
     )
     val uiState: StateFlow<DaylightClockUiState> = _uiState.asStateFlow()
 
     private var nextId: Long = 1000L
+    private var timerCreationInFlight = false
     private var cachedCityEntities: Map<String, SavedCityEntity> = emptyMap()
     private var cachedWakeConfig: WakeConfigEntity = WakeConfigEntity.createDefault()
     private var wakeComputeJob: Job? = null
@@ -94,6 +106,10 @@ class DaylightClockViewModel(
     private var homeAssistantConnectionJob: Job? = null
     private var calendarRefreshJob: Job? = null
     private var locationRefreshJob: Job? = null
+    private var weatherRefreshJob: Job? = null
+    private var weatherRefreshKey: WeatherRequestKey? = null
+    private var weatherRefreshRevision: Long = 0L
+    private var weatherRefreshPending = false
 
     init {
         if (repository != null) {
@@ -933,7 +949,14 @@ class DaylightClockViewModel(
         }
     }
 
-    fun createTimer(name: String, totalSeconds: Int) {
+    private fun rollbackCreatedTimer(id: Long) {
+        _uiState.update { state -> state.copy(timers = state.timers.filterNot { it.id == id }) }
+        runCatching { scheduler.cancelTimer(id) }
+    }
+
+    fun createTimer(name: String, totalSeconds: Int, onComplete: () -> Unit = {}): Boolean {
+        if (timerCreationInFlight) return false
+        timerCreationInFlight = true
         val safeSec = totalSeconds.coerceIn(10, 10800)
         val nowMono = elapsedRealtimeProvider()
         val nowWall = wallClockProvider()
@@ -959,11 +982,37 @@ class DaylightClockViewModel(
         }
 
         createdItem?.let { created ->
-            scheduler.scheduleTimer(created)
-            repository?.let { repo ->
-                viewModelScope.launch { repo.upsertTimer(created) }
+            try {
+                scheduler.scheduleTimer(created)
+            } catch (error: Exception) {
+                rollbackCreatedTimer(created.id)
+                timerCreationInFlight = false
+                showToast(UiText.Resource(R.string.timer_persist_failed))
+                onComplete()
+                return false
+            }
+            val repo = repository
+            if (repo == null) {
+                timerCreationInFlight = false
+                onComplete()
+            } else {
+                viewModelScope.launch {
+                    try {
+                        repo.upsertTimer(created)
+                    } catch (cancelled: CancellationException) {
+                        rollbackCreatedTimer(created.id)
+                        throw cancelled
+                    } catch (error: Exception) {
+                        rollbackCreatedTimer(created.id)
+                        showToast(UiText.Resource(R.string.timer_persist_failed))
+                    } finally {
+                        timerCreationInFlight = false
+                        onComplete()
+                    }
+                }
             }
         }
+        return createdItem != null
     }
 
     fun dismissFinishedTimer() {
@@ -1891,17 +1940,20 @@ class DaylightClockViewModel(
 
     fun refreshWeatherIntegration() {
         val repo = weatherRepository ?: return
-        val state = _uiState.value
-        val prefs = state.preferences
-        // Weather forcing must use the same explicitly configured observer location as the
-        // bedroom geometry/CIE model. Manual or freshly requested location updates already
-        // persist into WakeUiState; do not silently substitute a different home-city point.
-        val observerConfig = cachedWakeConfig
-        val lat = observerConfig.latitudeDeg
-        val lon = observerConfig.longitudeDeg
-        val locationConfirmed = observerConfig.observerLocationConfirmed
-        val requestRevision = weatherRequestRevision.incrementAndGet()
-        viewModelScope.launch {
+        val requestKey = currentWeatherRequestKey()
+        val requestRevision = weatherRequestRevision.get()
+        if (weatherRefreshJob?.isActive == true) {
+            // Ignore duplicate taps for the same request. If the observer point or source gates
+            // changed during a blocking OkHttp call, queue one fresh request after it completes.
+            if (requestKey != weatherRefreshKey || requestRevision != weatherRefreshRevision) {
+                weatherRefreshPending = true
+            }
+            return
+        }
+
+        weatherRefreshKey = requestKey
+        weatherRefreshRevision = requestRevision
+        val refreshJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             _uiState.update {
                 it.copy(
                     integrations = it.integrations.copy(
@@ -1909,37 +1961,58 @@ class DaylightClockViewModel(
                     )
                 )
             }
-            val result = repo.fetchCurrentWeather(
-                enabled = prefs.weatherSourceEnabled,
-                offlineMode = prefs.appOfflineMode,
-                latitude = lat,
-                longitude = lon,
-                dataSaverMode = prefs.dataSaver,
-                observerLocationConfirmed = locationConfirmed
-            )
-            val latestPreferences = _uiState.value.preferences
-            val latestConfig = cachedWakeConfig
-            val requestStillCurrent = requestRevision == weatherRequestRevision.get() &&
-                latestPreferences.weatherSourceEnabled == prefs.weatherSourceEnabled &&
-                latestPreferences.appOfflineMode == prefs.appOfflineMode &&
-                latestPreferences.dataSaver == prefs.dataSaver &&
-                latestConfig.latitudeDeg == lat && latestConfig.longitudeDeg == lon &&
-                latestConfig.observerLocationConfirmed == locationConfirmed
-            if (requestStillCurrent) {
-                _uiState.update { it.copy(integrations = it.integrations.copy(weather = result)) }
+            try {
+                val result = repo.fetchCurrentWeather(
+                    enabled = requestKey.enabled,
+                    offlineMode = requestKey.offlineMode,
+                    latitude = requestKey.latitude,
+                    longitude = requestKey.longitude,
+                    dataSaverMode = requestKey.dataSaverMode,
+                    observerLocationConfirmed = requestKey.observerLocationConfirmed
+                )
+                val requestStillCurrent = requestRevision == weatherRequestRevision.get() &&
+                    requestKey == currentWeatherRequestKey()
+                if (requestStillCurrent) {
+                    weatherRefreshPending = false
+                    _uiState.update { it.copy(integrations = it.integrations.copy(weather = result)) }
+                } else {
+                    weatherRefreshPending = true
+                }
+            } finally {
+                weatherRefreshJob = null
+                weatherRefreshKey = null
+                if (weatherRefreshPending) {
+                    weatherRefreshPending = false
+                    refreshWeatherIntegration()
+                }
             }
         }
+        weatherRefreshJob = refreshJob
+        refreshJob.start()
     }
 
-    fun saveHomeAssistantToken(token: String) {
-        val repo = homeAssistantRepository ?: return
-        val saved = repo.saveToken(token)
+    private fun currentWeatherRequestKey(): WeatherRequestKey {
+        val preferences = _uiState.value.preferences
+        // Weather uses the explicitly confirmed observer point, never a city or guessed location.
+        return WeatherRequestKey(
+            enabled = preferences.weatherSourceEnabled,
+            offlineMode = preferences.appOfflineMode,
+            dataSaverMode = preferences.dataSaver,
+            latitude = cachedWakeConfig.latitudeDeg,
+            longitude = cachedWakeConfig.longitudeDeg,
+            observerLocationConfirmed = cachedWakeConfig.observerLocationConfirmed
+        )
+    }
+
+    fun saveHomeAssistantToken(token: String): Boolean {
+        val repo = homeAssistantRepository
+        val saved = repo?.saveToken(token) ?: false
         homeAssistantRequestRevision.incrementAndGet()
         homeAssistantConnectionJob?.cancel()
         if (saved) automaticRefreshEpochMs.remove("home_assistant")
         val prefs = _uiState.value.preferences
         val prev = _uiState.value.integrations.homeAssistant
-        val base = repo.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode)
+        val base = repo?.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode) ?: prev
         _uiState.update {
             it.copy(
                 integrations = it.integrations.copy(
@@ -1956,23 +2029,28 @@ class DaylightClockViewModel(
             )
         }
         if (saved && prefs.homeAssistantOptIn && !prefs.appOfflineMode) testHomeAssistantConnection()
+        return saved
     }
 
-    fun clearHomeAssistantToken() {
-        val repo = homeAssistantRepository ?: return
+    fun clearHomeAssistantToken(): Boolean {
+        val repo = homeAssistantRepository
         homeAssistantRequestRevision.incrementAndGet()
         homeAssistantConnectionJob?.cancel()
-        automaticRefreshEpochMs.remove("home_assistant")
-        repo.clearToken()
+        val cleared = repo?.clearToken() ?: false
+        if (cleared) automaticRefreshEpochMs.remove("home_assistant")
         val prefs = _uiState.value.preferences
-        val base = repo.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode)
+        val base = repo?.currentStatus(prefs.homeAssistantOptIn, prefs.appOfflineMode)
+            ?: _uiState.value.integrations.homeAssistant
         _uiState.update {
             it.copy(
                 integrations = it.integrations.copy(homeAssistant = base),
-                toast = UiText.Resource(R.string.ha_token_cleared_toast),
+                toast = UiText.Resource(
+                    if (cleared) R.string.ha_token_cleared_toast else R.string.ha_token_clear_error_toast
+                ),
                 toastMessage = null
             )
         }
+        return cleared
     }
 
     fun testHomeAssistantConnection() {

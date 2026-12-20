@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Allow HTTP for user-configured self-hosted Home Assistant servers (LAN, DuckDNS, local reverse proxies). -->
+    <!-- HTTP is needed for explicitly configured local Home Assistant endpoints only; the repository
+         rejects cleartext URLs whose host is not a private/loopback/link-local endpoint or local name. -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />

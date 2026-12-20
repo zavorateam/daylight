@@ -19,6 +19,13 @@
     <string name="action_save">حفظ</string>
     <string name="action_cancel">إلغاء</string>
     <string name="action_delete">حذف</string>
+    <string name="timer_delete_confirm_title">حذف المؤقت؟</string>
+    <string name="timer_delete_confirm_message">هل تريد حذف «%1$s»؟ ستتم إزالة هذا المؤقت.</string>
+    <string name="timer_persist_failed">تعذر حفظ المؤقت. يُرجى المحاولة مرة أخرى.</string>
+    <string name="sleep_delete_confirm_title">حذف سجل النوم؟</string>
+    <string name="sleep_delete_confirm_message">ستتم إزالة سجل النوم هذا نهائيًا.</string>
+    <string name="history_clear_confirm_title">مسح سجل الإشعارات والمؤقتات؟</string>
+    <string name="history_clear_confirm_message">ستتم إزالة سجلات الإشعارات والمؤقتات المكتملة. ستبقى جلسات النوم والمنبهات.</string>
     <string name="action_edit">تعديل</string>
     <string name="action_duplicate">تكرار</string>
     <string name="action_add">إضافة</string>
@@ -117,6 +124,8 @@
     <string name="timer_default_name">تركيز</string>
     <string name="timer_quick_start">بدء سريع</string>
     <string name="timer_delete_cd">حذف المؤقت %1$s</string>
+    <string name="timer_start_named_cd">بدء المؤقت %1$s</string>
+    <string name="timer_pause_named_cd">إيقاف المؤقت مؤقتًا %1$s</string>
     <string name="timer_reset_cd">إعادة ضبط المؤقت %1$s</string>
     <string name="timer_finished_badge">انتهى المؤقت</string>
     <string name="timer_history_title">السجل</string>
@@ -225,6 +234,7 @@
     <string name="sleep_log_source_title">مصدر البيانات</string>
     <string name="sleep_saved_toast">تم حفظ ليلة النوم</string>
     <string name="sleep_delete_cd">حذف سجل النوم</string>
+    <string name="sleep_delete_named_cd">حذف سجل النوم لـ %1$s</string>
     <string name="settings_appearance">المظهر</string>
     <string name="settings_navigation">التنقل</string>
     <string name="settings_connectivity">التكاملات</string>
@@ -272,7 +282,7 @@
     <string name="world_mode_combined_short">مدمج</string>
     <string name="world_mode_list_short">قائمة</string>
     <string name="setting_nav_visible_sections">الأقسام المرئية</string>
-    <string name="setting_nav_note">تبقى الأقسام المخفية متاحة من القائمة</string>
+    <string name="setting_nav_note">تبقى الأقسام المخفية متاحة من القائمة. يجب إبقاء قسمين على الأقل مرئيين.</string>
     <string name="setting_offline_mode">الوضع دون اتصال</string>
     <string name="setting_connectivity_note">يتحكم فقط بمصادر التطبيق وليس بشبكة النظام</string>
     <string name="setting_data_saver">توفير البيانات</string>
@@ -297,10 +307,10 @@
     <string name="setting_ha_url">عنوان الخادم (محلي)</string>
     <string name="setting_ha_note">لا تُخزن الرموز في الشفرة؛ التخزين الآمن في المرحلة 04</string>
     <string name="setting_privacy_export">تصدير البيانات المحلية</string>
-    <string name="setting_privacy_delete">مسح السجل</string>
+    <string name="setting_privacy_delete">مسح سجل الإشعارات والمؤقتات</string>
     <string name="setting_privacy_toast_export">التصدير جاهز للمشاركة</string>
-    <string name="setting_privacy_toast_clear">تم مسح سجل الإشعارات والنوم</string>
-    <string name="history_cleared_toast">تم مسح سجل الإشعارات والنوم</string>
+    <string name="setting_privacy_toast_clear">تم مسح سجل الإشعارات والمؤقتات</string>
+    <string name="history_cleared_toast">تم مسح سجل الإشعارات والمؤقتات</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">المرحلة 03 · Wake-up 0.3.1 + Room</string>
     <string name="setting_about_model">نموذج الاستيقاظ</string>
@@ -532,6 +542,7 @@
     <string name="ha_token_saved_toast">تم تشفير الرمز في Android Keystore.</string>
     <string name="ha_token_error_toast">تعذّر تشفير الرمز في Keystore.</string>
     <string name="ha_token_cleared_toast">تمت إزالة الرمز من Keystore.</string>
+    <string name="ha_token_clear_error_toast">تعذّر حذف الرمز المحفوظ. حاول مرة أخرى.</string>
     <string name="integration_status_disabled">معطّل</string>
     <string name="integration_status_permission">الإذن مطلوب</string>
     <string name="integration_status_offline">محظور بواسطة الوضع دون اتصال</string>
@@ -540,6 +551,8 @@
     <string name="integration_status_connecting">جارٍ الاتصال…</string>
     <string name="integration_status_connected">متصل</string>
     <string name="integration_status_error">خطأ: %1$s</string>
+    <string name="integration_credential_unavailable">تعذّر فك تشفير بيانات الاعتماد المحفوظة. امسحها وأدخلها مجددًا.</string>
+    <string name="integration_cleartext_target_not_local">يُسمح بـ HTTP غير المشفر فقط إذا كان المضيف يُحل إلى عنوان خاص أو محلي.</string>
     <string name="ha_bindings_title">الأجهزة والمستشعرات</string>
     <string name="ha_role_light_sensor">مستشعر الإضاءة</string>
     <string name="ha_role_sleep_sensor">مستشعر النوم / التواجد</string>
@@ -551,6 +564,7 @@
     <string name="ha_picker_result_count">%1$d من %2$d عنصر</string>
     <string name="ha_picker_clear">مسح</string>
     <string name="ha_picker_empty_hint">لم يتم تحميل العناصر بعد. اختبر الاتصال لجلبها.</string>
+    <string name="ha_picker_connected_empty_inventory">تم الاتصال بـ Home Assistant، لكن الخادم لم يُرجع أي كيانات.</string>
     <string name="ha_picker_load_error">تعذر تحميل العناصر. تحقق من الاتصال ثم أعد المحاولة.</string>
     <string name="ha_picker_no_matches">لا توجد نتائج مطابقة.</string>
     <string name="ha_picker_no_compatible_entities">لا توجد كيانات متوافقة مع هذا الدور. تحقق من المجال والنوع في Home Assistant.</string>

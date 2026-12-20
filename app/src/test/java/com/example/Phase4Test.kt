@@ -6,6 +6,7 @@ import com.example.data.integrations.HomeAssistantIntegrationRepository
 import com.example.data.integrations.IntegrationState
 import com.example.data.integrations.LocationIntegrationRepository
 import com.example.data.integrations.WeatherIntegrationRepository
+import com.example.data.integrations.awaitCancellableResponse
 import com.example.domain.ClockStyle
 import com.example.domain.WidgetFamily
 import com.example.domain.WidgetInstanceConfig
@@ -14,7 +15,29 @@ import com.example.platform.security.CredentialStorage
 import com.example.platform.widgets.WidgetSnapshot
 import com.example.platform.widgets.WidgetStateStore
 import com.example.platform.widgets.WidgetTimeMath
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,9 +61,18 @@ class Phase4Test {
         }
         override fun readSecret(alias: String): String? = map[alias]
         override fun hasSecret(alias: String): Boolean = map.containsKey(alias)
-        override fun clearSecret(alias: String) {
+        override fun clearSecret(alias: String): Boolean {
             map.remove(alias)
+            return true
         }
+    }
+
+    private class UndecryptableCredentialStorage : CredentialStorage {
+        override fun saveSecret(alias: String, secret: String): Boolean = false
+        override fun readSecret(alias: String): String? = null
+        override fun hasSecret(alias: String): Boolean = true
+        override fun clearSecret(alias: String): Boolean = false
+        override fun isSecureBackendAvailable(): Boolean = true
     }
 
     @Test
@@ -238,9 +270,112 @@ class Phase4Test {
     }
 
     @Test
+    fun weatherRefreshCancellationCancelsInFlightOkHttpCall() = runBlocking {
+        val requestStarted = CountDownLatch(1)
+        val callCancelled = CountDownLatch(1)
+        lateinit var capturedCall: okhttp3.Call
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                capturedCall = chain.call()
+                requestStarted.countDown()
+                val cancellationDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+                while (!chain.call().isCanceled() && System.nanoTime() < cancellationDeadline) {
+                    Thread.sleep(5)
+                }
+                callCancelled.countDown()
+                if (!chain.call().isCanceled()) throw IOException("call cancellation was not observed")
+                throw IOException("call cancelled")
+            }
+            .build()
+        val repo = WeatherIntegrationRepository(client)
+        val request = launch(start = CoroutineStart.UNDISPATCHED) {
+            repo.fetchCurrentWeather(
+                enabled = true,
+                offlineMode = false,
+                latitude = 51.5,
+                longitude = -0.12,
+                observerLocationConfirmed = true
+            )
+        }
+
+        val started = requestStarted.await(5, TimeUnit.SECONDS)
+        request.cancelAndJoin()
+        assertTrue("request must enter OkHttp before cancellation", started)
+        assertTrue("coroutine cancellation must cancel the OkHttp Call", capturedCall.isCanceled())
+        assertTrue("OkHttp interceptor must observe call cancellation", callCancelled.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun homeAssistantConnectionCancellationCancelsInFlightOkHttpCall() = runBlocking {
+        val requestStarted = CountDownLatch(1)
+        val callCancelled = CountDownLatch(1)
+        lateinit var capturedCall: okhttp3.Call
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                capturedCall = chain.call()
+                requestStarted.countDown()
+                val cancellationDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+                while (!chain.call().isCanceled() && System.nanoTime() < cancellationDeadline) {
+                    Thread.sleep(5)
+                }
+                callCancelled.countDown()
+                if (!chain.call().isCanceled()) throw IOException("call cancellation was not observed")
+                throw IOException("call cancelled")
+            }
+            .build()
+        val repo = HomeAssistantIntegrationRepository(FakeCredentialStorage(), client = client)
+        assertTrue(repo.saveToken("non-sensitive-test-token"))
+        val request = launch(start = CoroutineStart.UNDISPATCHED) {
+            repo.testConnection(optIn = true, offlineMode = false, rawUrl = "https://ha.local")
+        }
+
+        val started = requestStarted.await(5, TimeUnit.SECONDS)
+        request.cancelAndJoin()
+        assertTrue("request must enter OkHttp before cancellation", started)
+        assertTrue("coroutine cancellation must cancel the Home Assistant Call", capturedCall.isCanceled())
+        assertTrue("OkHttp interceptor must observe call cancellation", callCancelled.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun cancellableHttpCallRejectsDeclaredAndStreamedBodiesOverLimit() = runBlocking {
+        fun clientFor(body: ResponseBody) = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body)
+                    .build()
+            }
+            .build()
+
+        val declaredLengthFailure = runCatching {
+            clientFor("1234".toResponseBody()).newCall(
+                Request.Builder().url("https://example.test/declared").build()
+            ).awaitCancellableResponse(maxBodyBytes = 3L)
+        }.exceptionOrNull()
+        assertTrue(declaredLengthFailure is IOException)
+        assertEquals("response_too_large", declaredLengthFailure?.message)
+
+        val streamedBody = object : ResponseBody() {
+            override fun contentType() = null
+            override fun contentLength() = -1L
+            override fun source() = Buffer().writeUtf8("1234")
+        }
+        val streamedLengthFailure = runCatching {
+            clientFor(streamedBody).newCall(
+                Request.Builder().url("https://example.test/streamed").build()
+            ).awaitCancellableResponse(maxBodyBytes = 3L)
+        }.exceptionOrNull()
+        assertTrue(streamedLengthFailure is IOException)
+        assertEquals("response_too_large", streamedLengthFailure?.message)
+    }
+
+    @Test
     fun homeAssistantValidatesUrlsAndGatesSecrets() = runBlocking {
         assertEquals("https://ha.local:8123", HomeAssistantIntegrationRepository.normalizeBaseUrl("  https://ha.local:8123/  "))
-        assertEquals("http://192.168.1.5:8123", HomeAssistantIntegrationRepository.normalizeBaseUrl("http://192.168.1.5:8123"))
+        assertEquals("http://10.0.0.1:8123", HomeAssistantIntegrationRepository.normalizeBaseUrl("http://10.0.0.1:8123"))
         assertNull(HomeAssistantIntegrationRepository.normalizeBaseUrl(""))
         assertNull(HomeAssistantIntegrationRepository.normalizeBaseUrl("ftp://ha.local"))
         assertNull(HomeAssistantIntegrationRepository.normalizeBaseUrl("https://ha.local/api?token=abc"))
@@ -271,6 +406,252 @@ class Phase4Test {
         assertTrue(repo.currentStatus(optIn = true, offlineMode = false).hasStoredToken)
         repo.clearToken()
         assertFalse(repo.currentStatus(optIn = true, offlineMode = false).hasStoredToken)
+    }
+
+    @Test
+    fun unreadableStoredCredentialRemainsClearableAndReportsUnavailableKeystore() = runBlocking {
+        val repo = HomeAssistantIntegrationRepository(UndecryptableCredentialStorage())
+
+        val current = repo.currentStatus(optIn = true, offlineMode = false)
+        assertTrue(current.hasStoredToken)
+        assertFalse(current.keystoreAvailable)
+        assertEquals("credential_unavailable", current.errorDetail)
+
+        val result = repo.testConnection(optIn = true, offlineMode = false, rawUrl = "https://ha.local")
+        assertEquals(IntegrationState.ERROR, result.state)
+        assertTrue(result.hasStoredToken)
+        assertFalse(result.keystoreAvailable)
+        assertEquals("credential_unavailable", result.errorDetail)
+    }
+
+    @Test
+    fun failedCredentialClearIsReportedAndStoredEnvelopeRemainsVisible() {
+        val repo = HomeAssistantIntegrationRepository(UndecryptableCredentialStorage())
+
+        assertFalse(repo.clearToken())
+        val status = repo.currentStatus(optIn = true, offlineMode = false)
+        assertTrue(status.hasStoredToken)
+        assertFalse(status.keystoreAvailable)
+    }
+
+    @Test
+    fun localCleartextHostnameMustResolveOnlyToPrivateAddresses() = runBlocking {
+        val dnsLookups = AtomicInteger()
+        val networkRequests = AtomicInteger()
+        val dns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                dnsLookups.incrementAndGet()
+                return listOf(InetAddress.getByName("8.8.8.8"))
+            }
+        }
+        val client = OkHttpClient.Builder()
+            .addNetworkInterceptor { chain ->
+                networkRequests.incrementAndGet()
+                chain.proceed(chain.request())
+            }
+            .build()
+        val credentials = FakeCredentialStorage()
+        val repo = HomeAssistantIntegrationRepository(credentials, client = client, localDns = dns)
+        assertTrue(repo.saveToken("test-token"))
+
+        val status = repo.testConnection(optIn = true, offlineMode = false, rawUrl = "http://ha.local")
+
+        assertEquals(IntegrationState.ERROR, status.state)
+        assertEquals("non_local_cleartext_target", status.errorDetail)
+        assertTrue(dnsLookups.get() > 0)
+        assertEquals(0, networkRequests.get())
+    }
+
+    @Test
+    fun localCleartextHostnameRejectsMixedPrivateAndPublicDnsAnswers() = runBlocking {
+        val networkRequests = AtomicInteger()
+        val dns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> = listOf(
+                InetAddress.getByName("10.0.0.10"),
+                InetAddress.getByName("8.8.8.8")
+            )
+        }
+        val client = OkHttpClient.Builder()
+            .addNetworkInterceptor { chain ->
+                networkRequests.incrementAndGet()
+                chain.proceed(chain.request())
+            }
+            .build()
+        val repo = HomeAssistantIntegrationRepository(FakeCredentialStorage(), client = client, localDns = dns)
+        assertTrue(repo.saveToken("test-token"))
+
+        val status = repo.testConnection(optIn = true, offlineMode = false, rawUrl = "http://ha.local")
+
+        assertEquals("non_local_cleartext_target", status.errorDetail)
+        assertEquals(0, networkRequests.get())
+    }
+
+    @Test
+    fun localCleartextHostnameUsesTheValidatedPrivateDnsAnswer() = runBlocking {
+        val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 3_000 }
+        val dnsLookups = AtomicInteger()
+        val dns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                dnsLookups.incrementAndGet()
+                return listOf(InetAddress.getByName("127.0.0.1"))
+            }
+        }
+        val serverThread = thread {
+            server.accept().use { socket ->
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                }
+                val response = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                socket.getOutputStream().write(response.toByteArray(Charsets.US_ASCII))
+                socket.getOutputStream().flush()
+            }
+        }
+        try {
+            val repo = HomeAssistantIntegrationRepository(FakeCredentialStorage(), localDns = dns)
+            assertTrue(repo.saveToken("test-token"))
+            val status = repo.testConnection(
+                optIn = true,
+                offlineMode = false,
+                rawUrl = "http://ha.local:${server.localPort}"
+            )
+            serverThread.join(2_000)
+
+            assertEquals("HTTP 401", status.errorDetail)
+            assertTrue(dnsLookups.get() > 0)
+            assertFalse(serverThread.isAlive)
+        } finally {
+            server.close()
+            serverThread.join(1_000)
+        }
+    }
+
+    @Test
+    fun homeAssistantClientDoesNotFollowRedirects() = runBlocking {
+        val origin = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val redirectTarget = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply {
+            soTimeout = 500
+        }
+        val redirectFollowed = AtomicBoolean(false)
+        val targetThread = thread {
+            try {
+                redirectTarget.accept().use { redirectFollowed.set(true) }
+            } catch (_: SocketTimeoutException) {
+                // Expected when redirects are disabled.
+            }
+        }
+        val originThread = thread {
+            origin.accept().use { socket ->
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                }
+                val response = "HTTP/1.1 302 Found\r\n" +
+                    "Location: http://127.0.0.1:${redirectTarget.localPort}/api/\r\n" +
+                    "Content-Length: 0\r\nConnection: close\r\n\r\n"
+                socket.getOutputStream().write(response.toByteArray(Charsets.US_ASCII))
+                socket.getOutputStream().flush()
+            }
+        }
+        try {
+            val credentials = FakeCredentialStorage()
+            val repo = HomeAssistantIntegrationRepository(credentials)
+            assertTrue(repo.saveToken("test-token"))
+            val status = repo.testConnection(
+                optIn = true,
+                offlineMode = false,
+                rawUrl = "http://127.0.0.1:${origin.localPort}"
+            )
+            originThread.join(2_000)
+            targetThread.join(1_000)
+
+            assertEquals(IntegrationState.ERROR, status.state)
+            assertEquals("HTTP 302", status.errorDetail)
+            assertFalse(redirectFollowed.get())
+        } finally {
+            origin.close()
+            redirectTarget.close()
+            originThread.join(1_000)
+            targetThread.join(1_000)
+        }
+    }
+
+    @Test
+    fun weatherClientDoesNotFollowHttpsToHttpRedirect() = runBlocking {
+        val dnsLookups = mutableListOf<String>()
+        val dns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                synchronized(dnsLookups) { dnsLookups.add(hostname) }
+                return listOf(InetAddress.getByName("127.0.0.1"))
+            }
+        }
+        val client = OkHttpClient.Builder()
+            .dns(dns)
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(302)
+                    .message("Found")
+                    .header("Location", "http://evil.example/redirect")
+                    .body(ByteArray(0).toResponseBody())
+                    .build()
+            }
+            .build()
+        val repo = WeatherIntegrationRepository(client)
+
+        val status = repo.fetchCurrentWeather(
+            enabled = true,
+            offlineMode = false,
+            dataSaverMode = false,
+            latitude = 51.5,
+            longitude = -0.1,
+            observerLocationConfirmed = true
+        )
+
+        assertEquals(IntegrationState.ERROR, status.state)
+        assertEquals("HTTP 302", status.errorDetail)
+        assertFalse(synchronized(dnsLookups) { "evil.example" in dnsLookups })
+    }
+
+    @Test
+    fun weatherClientDoesNotFollowHttpsToHttpsRedirect() = runBlocking {
+        val dnsLookups = mutableListOf<String>()
+        val dns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                synchronized(dnsLookups) { dnsLookups.add(hostname) }
+                return listOf(InetAddress.getByName("127.0.0.1"))
+            }
+        }
+        val client = OkHttpClient.Builder()
+            .dns(dns)
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(302)
+                    .message("Found")
+                    .header("Location", "https://evil.example/redirect")
+                    .body(ByteArray(0).toResponseBody())
+                    .build()
+            }
+            .build()
+        val repo = WeatherIntegrationRepository(client)
+
+        val status = repo.fetchCurrentWeather(
+            enabled = true,
+            offlineMode = false,
+            dataSaverMode = false,
+            latitude = 51.5,
+            longitude = -0.1,
+            observerLocationConfirmed = true
+        )
+
+        assertEquals(IntegrationState.ERROR, status.state)
+        assertEquals("HTTP 302", status.errorDetail)
+        assertFalse(synchronized(dnsLookups) { "evil.example" in dnsLookups })
     }
 
     @Test
@@ -365,10 +746,11 @@ class Phase4Test {
     }
 
     @Test
-    fun homeAssistantAcceptsSelfHostedDuckDnsHttpUrl() {
+    fun homeAssistantRequiresHttpsForPublicHosts() {
+        assertNull(HomeAssistantIntegrationRepository.normalizeBaseUrl("http://ha.example.com/"))
         assertEquals(
-            "http://ha.vltkhub.duckdns.org",
-            HomeAssistantIntegrationRepository.normalizeBaseUrl("http://ha.vltkhub.duckdns.org/")
+            "https://ha.example.com",
+            HomeAssistantIntegrationRepository.normalizeBaseUrl("https://ha.example.com/")
         )
     }
 

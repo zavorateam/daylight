@@ -19,6 +19,13 @@
     <string name="action_save">Enregistrer</string>
     <string name="action_cancel">Annuler</string>
     <string name="action_delete">Supprimer</string>
+    <string name="timer_delete_confirm_title">Supprimer le minuteur ?</string>
+    <string name="timer_delete_confirm_message">Supprimer « %1$s » ? Ce minuteur sera retiré.</string>
+    <string name="timer_persist_failed">Impossible d’enregistrer le minuteur. Réessayez.</string>
+    <string name="sleep_delete_confirm_title">Supprimer l’entrée de sommeil ?</string>
+    <string name="sleep_delete_confirm_message">Cet enregistrement de sommeil sera définitivement supprimé.</string>
+    <string name="history_clear_confirm_title">Effacer l’historique des notifications et des minuteurs ?</string>
+    <string name="history_clear_confirm_message">Les notifications et l’historique des minuteurs terminés seront supprimés. Les sessions de sommeil et les alarmes seront conservées.</string>
     <string name="action_edit">Modifier</string>
     <string name="action_duplicate">Dupliquer</string>
     <string name="action_add">Ajouter</string>
@@ -117,6 +124,8 @@
     <string name="timer_default_name">Concentration</string>
     <string name="timer_quick_start">Démarrage rapide</string>
     <string name="timer_delete_cd">Supprimer le minuteur %1$s</string>
+    <string name="timer_start_named_cd">Démarrer le minuteur %1$s</string>
+    <string name="timer_pause_named_cd">Mettre en pause le minuteur %1$s</string>
     <string name="timer_reset_cd">Réinitialiser le minuteur %1$s</string>
     <string name="timer_finished_badge">MINUTEUR TERMINÉ</string>
     <string name="timer_history_title">Historique</string>
@@ -225,6 +234,7 @@
     <string name="sleep_log_source_title">Source de données</string>
     <string name="sleep_saved_toast">Nuit enregistrée</string>
     <string name="sleep_delete_cd">Supprimer l\'entrée de sommeil</string>
+    <string name="sleep_delete_named_cd">Supprimer l’entrée de sommeil du %1$s</string>
     <string name="settings_appearance">Apparence</string>
     <string name="settings_navigation">Navigation</string>
     <string name="settings_connectivity">Intégrations</string>
@@ -272,7 +282,7 @@
     <string name="world_mode_combined_short">Combiné</string>
     <string name="world_mode_list_short">Liste</string>
     <string name="setting_nav_visible_sections">Sections visibles</string>
-    <string name="setting_nav_note">Les sections masquées restent accessibles via le menu</string>
+    <string name="setting_nav_note">Les sections masquées restent accessibles via le menu. Au moins deux sections doivent rester visibles.</string>
     <string name="setting_offline_mode">Mode hors ligne</string>
     <string name="setting_connectivity_note">Contrôle uniquement les sources de l\'application, pas le Wi-Fi système</string>
     <string name="setting_data_saver">Économie de données</string>
@@ -297,10 +307,10 @@
     <string name="setting_ha_url">URL du serveur (local)</string>
     <string name="setting_ha_note">Aucun jeton dans le code ; stockage sécurisé en Phase 04</string>
     <string name="setting_privacy_export">Exporter les données locales</string>
-    <string name="setting_privacy_delete">Effacer l\'historique</string>
+    <string name="setting_privacy_delete">Effacer l\'historique des notifications et des minuteurs</string>
     <string name="setting_privacy_toast_export">Export prêt à partager</string>
-    <string name="setting_privacy_toast_clear">Historique des notifications et du sommeil effacé</string>
-    <string name="history_cleared_toast">Historique des notifications et du sommeil effacé</string>
+    <string name="setting_privacy_toast_clear">Historique des notifications et des minuteurs effacé</string>
+    <string name="history_cleared_toast">Historique des notifications et des minuteurs effacé</string>
     <string name="setting_about_app">Daylight Clock</string>
     <string name="setting_about_phase">Phase 03 · Wake-up 0.3.1 + Room</string>
     <string name="setting_about_model">Modèle de réveil</string>
@@ -532,6 +542,7 @@
     <string name="ha_token_saved_toast">Jeton chiffré dans Android Keystore.</string>
     <string name="ha_token_error_toast">Impossible de chiffrer le jeton dans Keystore.</string>
     <string name="ha_token_cleared_toast">Jeton supprimé du Keystore.</string>
+    <string name="ha_token_clear_error_toast">Impossible de supprimer le jeton enregistré. Réessayez.</string>
     <string name="integration_status_disabled">Désactivé</string>
     <string name="integration_status_permission">Autorisation requise</string>
     <string name="integration_status_offline">Bloqué par le mode hors ligne</string>
@@ -540,6 +551,8 @@
     <string name="integration_status_connecting">Connexion…</string>
     <string name="integration_status_connected">Connecté</string>
     <string name="integration_status_error">Erreur : %1$s</string>
+    <string name="integration_credential_unavailable">Le justificatif enregistré ne peut pas être déchiffré. Effacez-le puis saisissez-le à nouveau.</string>
+    <string name="integration_cleartext_target_not_local">Le HTTP en clair n’est autorisé que si l’hôte se résout vers une adresse privée ou locale.</string>
     <string name="ha_bindings_title">Appareils et capteurs</string>
     <string name="ha_role_light_sensor">Capteur de luminosité</string>
     <string name="ha_role_sleep_sensor">Capteur sommeil / présence</string>
@@ -551,6 +564,7 @@
     <string name="ha_picker_result_count">%1$d sur %2$d entités</string>
     <string name="ha_picker_clear">Effacer</string>
     <string name="ha_picker_empty_hint">Aucune entité chargée. Testez la connexion pour les récupérer.</string>
+    <string name="ha_picker_connected_empty_inventory">Home Assistant est connecté, mais le serveur n’a renvoyé aucune entité.</string>
     <string name="ha_picker_load_error">Impossible de charger les entités. Vérifiez la connexion et réessayez.</string>
     <string name="ha_picker_no_matches">Aucune entité correspondante.</string>
     <string name="ha_picker_no_compatible_entities">Aucune entité compatible avec ce rôle. Vérifiez son domaine et son type dans Home Assistant.</string>
