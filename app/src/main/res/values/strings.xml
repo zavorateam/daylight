@@ -278,7 +278,6 @@
     <string name="settings_privacy">Privacy &amp; data</string>
     <string name="settings_about">About</string>
     <string name="setting_language">App language</string>
-    <string name="setting_language_subtitle">Independent of device system language</string>
     <string name="language_system">System default</string>
     <string name="setting_theme_mode">Theme mode</string>
     <string name="theme_mode_system">System</string>
@@ -321,8 +320,6 @@
     <string name="integration_weather_solar_coverage">Diffuse-radiation coverage (DHI): %1$d of %2$d hourly intervals.</string>
     <string name="integration_weather_requested_point">Configured observer point: %1$.4f, %2$.4f</string>
     <string name="integration_weather_model_grid">Forecast model grid: %1$.4f, %2$.4f</string>
-    <string name="integration_weather_data_license">Weather data licence: CC BY 4.0 · attribution required</string>
-    <string name="integration_weather_api_terms">Free API terms: non-commercial use only</string>
     <string name="setting_source_calendar">Calendar (not connected)</string>
     <string name="setting_source_ha">Home Assistant (not connected)</string>
     <string name="setting_alarm_default_sound">Default sound</string>
@@ -349,9 +346,10 @@
     <string name="setting_privacy_toast_clear">Notification and timer history cleared</string>
     <string name="history_cleared_toast">Notification and timer history cleared</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Phase 03 · Wake-up 0.3.1 + Room</string>
+    <string name="setting_about_phase">Room v8 · 5 widget families · Keystore</string>
     <string name="setting_about_model">Wake-up model</string>
-    <string name="setting_about_model_ver">Daylight Wake-up 0.3.1 (Kotlin)</string>
+    <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
+    <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
     <string name="setting_about_font">Clock font</string>
     <string name="setting_about_font_note">Abel (local asset; OFL 1.1)</string>
     <string name="setting_first_weekday">First day of week</string>

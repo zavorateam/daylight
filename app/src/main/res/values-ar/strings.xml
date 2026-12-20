@@ -247,7 +247,6 @@
     <string name="settings_privacy">الخصوصية والبيانات</string>
     <string name="settings_about">حول التطبيق</string>
     <string name="setting_language">لغة التطبيق</string>
-    <string name="setting_language_subtitle">مستقلة عن لغة نظام الجهاز</string>
     <string name="language_system">لغة النظام</string>
     <string name="setting_theme_mode">وضع السمة</string>
     <string name="theme_mode_system">النظام</string>
@@ -312,9 +311,10 @@
     <string name="setting_privacy_toast_clear">تم مسح سجل الإشعارات والمؤقتات</string>
     <string name="history_cleared_toast">تم مسح سجل الإشعارات والمؤقتات</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">المرحلة 03 · Wake-up 0.3.1 + Room</string>
+    <string name="setting_about_phase">Room v8 · 5 ودجت · Keystore</string>
     <string name="setting_about_model">نموذج الاستيقاظ</string>
-    <string name="setting_about_model_ver">Daylight Wake-up 0.3.1 (Kotlin)</string>
+    <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
+    <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
     <string name="setting_about_font">خط الوقت</string>
     <string name="setting_about_font_note">Abel (مورد محلي؛ OFL 1.1)</string>
     <string name="setting_first_weekday">بداية الأسبوع</string>

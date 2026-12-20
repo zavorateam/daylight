@@ -278,7 +278,6 @@
     <string name="settings_privacy">Приватность и данные</string>
     <string name="settings_about">О приложении</string>
     <string name="setting_language">Язык приложения</string>
-    <string name="setting_language_subtitle">Независимо от системного языка устройства</string>
     <string name="language_system">Системный</string>
     <string name="setting_theme_mode">Режим темы</string>
     <string name="theme_mode_system">Система</string>
@@ -321,8 +320,6 @@
     <string name="integration_weather_solar_coverage">Покрытие рассеянной радиации (DHI): %1$d из %2$d часовых интервалов.</string>
     <string name="integration_weather_requested_point">Заданные координаты наблюдателя: %1$.4f, %2$.4f</string>
     <string name="integration_weather_model_grid">Модельная ячейка прогноза: %1$.4f, %2$.4f</string>
-    <string name="integration_weather_data_license">Лицензия погодных данных: CC BY 4.0 · требуется атрибуция</string>
-    <string name="integration_weather_api_terms">Условия бесплатного API: только некоммерческое использование</string>
     <string name="setting_source_calendar">Календарь (не подключено)</string>
     <string name="setting_source_ha">Home Assistant (не подключено)</string>
     <string name="setting_alarm_default_sound">Мелодия по умолчанию</string>
@@ -349,9 +346,10 @@
     <string name="setting_privacy_toast_clear">История уведомлений и таймеров очищена</string>
     <string name="history_cleared_toast">История уведомлений и таймеров очищена</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Фаза 03 · Wake-up 0.3.1 + Room</string>
+    <string name="setting_about_phase">Room v8 · 5 виджетов · Keystore</string>
     <string name="setting_about_model">Модель пробуждения</string>
-    <string name="setting_about_model_ver">Daylight Wake-up 0.3.1 (Kotlin)</string>
+    <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
+    <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
     <string name="setting_about_font">Шрифт времени</string>
     <string name="setting_about_font_note">Abel (локальный ресурс; OFL 1.1)</string>
     <string name="setting_first_weekday">Первый день недели</string>

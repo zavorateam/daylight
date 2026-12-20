@@ -247,7 +247,6 @@
     <string name="settings_privacy">Confidentialité et données</string>
     <string name="settings_about">À propos</string>
     <string name="setting_language">Langue de l\'application</string>
-    <string name="setting_language_subtitle">Indépendante de la langue du système</string>
     <string name="language_system">Système</string>
     <string name="setting_theme_mode">Mode du thème</string>
     <string name="theme_mode_system">Système</string>
@@ -312,9 +311,10 @@
     <string name="setting_privacy_toast_clear">Historique des notifications et des minuteurs effacé</string>
     <string name="history_cleared_toast">Historique des notifications et des minuteurs effacé</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Phase 03 · Wake-up 0.3.1 + Room</string>
+    <string name="setting_about_phase">Room v8 · 5 widgets · Keystore</string>
     <string name="setting_about_model">Modèle de réveil</string>
-    <string name="setting_about_model_ver">Daylight Wake-up 0.3.1 (Kotlin)</string>
+    <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
+    <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
     <string name="setting_about_font">Police de l\'heure</string>
     <string name="setting_about_font_note">Abel (ressource locale ; OFL 1.1)</string>
     <string name="setting_first_weekday">Premier jour de la semaine</string>

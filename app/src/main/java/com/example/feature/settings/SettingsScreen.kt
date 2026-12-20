@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.os.Build
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,9 +57,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppReferenceData
 import com.example.data.integrations.IntegrationState
+import com.example.domain.wake.WAKE_MODEL_VERSION
 import com.example.platform.AppLocaleManager
 import com.example.design.ActionButton
 import com.example.design.ActionVariant
@@ -316,7 +317,6 @@ fun SettingsDetail(
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val uriHandler = LocalUriHandler.current
     var showClearHistoryConfirmation by remember { mutableStateOf(false) }
     val c = DaylightTheme.colors
     Surface(
@@ -333,16 +333,21 @@ fun SettingsDetail(
         ) {
             when (section) {
                 SettingsSection.APPEARANCE -> {
-                    ThemePalettePicker(
-                        selectedPalette = preferences.paletteId,
-                        onSelect = { id -> onUpdatePreferences { it.copy(paletteId = id) } }
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    val dynamicColorActive = preferences.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    AnimatedVisibility(visible = !dynamicColorActive) {
+                        Column {
+                            ThemePalettePicker(
+                                selectedPalette = preferences.paletteId,
+                                onSelect = { id -> onUpdatePreferences { it.copy(paletteId = id) } }
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+                    }
                     SettingRow(
                         title = stringResource(R.string.setting_theme_mode),
                         stacked = true
                     ) {
-                        SegmentedControl(
+                        OptionChipGroup(
                             options = listOf(
                                 ThemeMode.DARK to stringResource(R.string.theme_mode_dark),
                                 ThemeMode.LIGHT to stringResource(R.string.theme_mode_light),
@@ -500,7 +505,7 @@ fun SettingsDetail(
                         subtitle = stringResource(R.string.setting_home_screen_subtitle),
                         stacked = true
                     ) {
-                        SegmentedControl(
+                        OptionChipGroup(
                             options = listOf(
                                 PrimaryTab.WORLD to stringResource(R.string.nav_world),
                                 PrimaryTab.ALARMS to stringResource(R.string.nav_alarms),
@@ -717,22 +722,6 @@ fun SettingsDetail(
                                     color = DaylightTheme.colors.muted
                                 )
                             }
-                            Text(
-                                text = stringResource(R.string.integration_weather_data_license),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DaylightTheme.colors.secondary,
-                                modifier = Modifier.clickable {
-                                    runCatching { uriHandler.openUri("https://open-meteo.com/en/license") }
-                                }
-                            )
-                            Text(
-                                text = stringResource(R.string.integration_weather_api_terms),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DaylightTheme.colors.secondary,
-                                modifier = Modifier.clickable {
-                                    runCatching { uriHandler.openUri("https://open-meteo.com/en/terms") }
-                                }
-                            )
                             ActionButton(
                                 text = stringResource(R.string.integration_sync_now),
                                 variant = ActionVariant.SECONDARY,
@@ -1077,11 +1066,23 @@ fun SettingsDetail(
                 }
 
                 SettingsSection.ABOUT -> {
-                    SettingRow(title = stringResource(R.string.setting_about_app)) {
-                        StatusBadge(text = stringResource(R.string.setting_about_phase), tone = BadgeTone.ACCENT)
+                    SettingRow(
+                        title = stringResource(R.string.setting_about_app),
+                        subtitle = stringResource(R.string.setting_about_phase)
+                    ) {
+                        StatusBadge(
+                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            tone = BadgeTone.ACCENT
+                        )
                     }
-                    SettingRow(title = stringResource(R.string.setting_about_model)) {
-                        StatusBadge(text = stringResource(R.string.setting_about_model_ver), tone = BadgeTone.WARNING)
+                    SettingRow(
+                        title = stringResource(R.string.setting_about_model),
+                        subtitle = stringResource(R.string.setting_about_model_note)
+                    ) {
+                        StatusBadge(
+                            text = "$WAKE_MODEL_VERSION (Kotlin)",
+                            tone = BadgeTone.WARNING
+                        )
                     }
                     SettingRow(
                         title = stringResource(R.string.setting_about_font),
@@ -1249,7 +1250,6 @@ private fun LanguageSelectorRow() {
     val systemLabel = stringResource(R.string.language_system)
     SettingRow(
         title = stringResource(R.string.setting_language),
-        subtitle = stringResource(R.string.setting_language_subtitle),
         stacked = true
     ) {
         FlowRow(

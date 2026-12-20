@@ -247,7 +247,6 @@
     <string name="settings_privacy">गोपनीयता और डेटा</string>
     <string name="settings_about">ऐप के बारे में</string>
     <string name="setting_language">ऐप भाषा</string>
-    <string name="setting_language_subtitle">फ़ोन की सिस्टम भाषा से स्वतंत्र</string>
     <string name="language_system">सिस्टम डिफ़ॉल्ट</string>
     <string name="setting_theme_mode">थीम मोड</string>
     <string name="theme_mode_system">सिस्टम</string>
@@ -312,9 +311,10 @@
     <string name="setting_privacy_toast_clear">सूचना और टाइमर इतिहास साफ़ किया गया</string>
     <string name="history_cleared_toast">सूचना और टाइमर इतिहास साफ़ किया गया</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">चरण 03 · Wake-up 0.3.1 + Room</string>
+    <string name="setting_about_phase">Room v8 · 5 विजेट · Keystore</string>
     <string name="setting_about_model">वेक-अप मॉडल</string>
-    <string name="setting_about_model_ver">Daylight Wake-up 0.3.1 (Kotlin)</string>
+    <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
+    <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
     <string name="setting_about_font">समय फ़ॉन्ट</string>
     <string name="setting_about_font_note">Abel (स्थानीय फ़ाइल; OFL 1.1)</string>
     <string name="setting_first_weekday">सप्ताह का पहला दिन</string>
