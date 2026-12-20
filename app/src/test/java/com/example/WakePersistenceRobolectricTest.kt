@@ -50,7 +50,8 @@ class WakePersistenceRobolectricTest {
     fun wakeConfig_seedsAndPersistsUpdates() = runBlocking {
         repo.ensureConfigurationInitialized()
         val initial = repo.getWakeConfig()
-        assertEquals("Europe/Moscow", initial.timezone)
+        assertEquals(java.util.TimeZone.getDefault().id, initial.timezone)
+        assertEquals("", initial.addressLabel)
         assertEquals(3000, initial.simulationSamples)
         assertEquals(315.0, initial.windowAzimuthDeg, 1e-6)
 

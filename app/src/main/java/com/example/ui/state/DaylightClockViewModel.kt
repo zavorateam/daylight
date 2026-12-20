@@ -740,17 +740,24 @@ class DaylightClockViewModel(
     }
 
     fun addCity(cityId: String) {
-        val nextSortOrder = _uiState.value.savedCityIds.size
+        var added = false
+        var nextSortOrder = 0
         _uiState.update { state ->
-            if (cityId in state.savedCityIds) state
-            else state.copy(
-                savedCityIds = state.savedCityIds + cityId,
-                homeCityId = if (state.savedCityIds.isEmpty()) cityId else state.homeCityId,
-                selectedCityId = cityId,
-                downMenuStack = emptyList(),
-                toast = UiText.Resource(R.string.world_city_added_toast)
-            )
+            if (cityId in state.savedCityIds) {
+                state
+            } else {
+                added = true
+                nextSortOrder = state.savedCityIds.size
+                state.copy(
+                    savedCityIds = state.savedCityIds + cityId,
+                    homeCityId = if (state.savedCityIds.isEmpty()) cityId else state.homeCityId,
+                    selectedCityId = cityId,
+                    downMenuStack = emptyList(),
+                    toast = UiText.Resource(R.string.world_city_added_toast)
+                )
+            }
         }
+        if (!added) return
         repository?.let { repo ->
             val city = _uiState.value.cities.firstOrNull { it.id == cityId }
             val entity = SavedCityEntity(

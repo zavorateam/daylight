@@ -179,7 +179,7 @@ class DaylightCieParityTest {
         assertEquals(1_782_042_474.717401, crossing.validationEndUnixPosixSeconds, 0.00001)
         assertEquals(
             DaylightCieModel.ThresholdCrossingStatus.CROSSING_SUSTAINED_AT_SAMPLE_RESOLUTION,
-            crossing?.status
+            crossing.status
         )
         assertEquals(null, profile.thresholdCrossings.getValue(400.0))
     }
