@@ -528,9 +528,9 @@ fun SettingsDetail(
                         ) {
                             SegmentedControl(
                                 options = listOf(
+                                    WorldMode.LIST to stringResource(R.string.world_mode_list_short),
                                     WorldMode.COMBINED to stringResource(R.string.world_mode_combined_short),
-                                    WorldMode.GLOBE to stringResource(R.string.world_mode_globe_short),
-                                    WorldMode.LIST to stringResource(R.string.world_mode_list_short)
+                                    WorldMode.GLOBE to stringResource(R.string.world_mode_globe_short)
                                 ),
                                 selected = preferences.worldClockDefaultMode,
                                 onSelect = { mode ->
@@ -607,6 +607,14 @@ fun SettingsDetail(
                             onCheckedChange = { on -> onUpdatePreferences { it.copy(showAlarmRepeatDays = on) } },
                             contentDescriptionText = stringResource(R.string.setting_alarm_show_days),
                             testTag = "settings_alarm_show_days"
+                        )
+                    }
+                    SettingRow(title = stringResource(R.string.setting_alarm_show_wake_card)) {
+                        SwitchControl(
+                            checked = preferences.showWakeUpAlarmCard,
+                            onCheckedChange = { on -> onUpdatePreferences { it.copy(showWakeUpAlarmCard = on) } },
+                            contentDescriptionText = stringResource(R.string.setting_alarm_show_wake_card),
+                            testTag = "settings_alarm_show_wake_card"
                         )
                     }
                     SettingRow(title = stringResource(R.string.setting_alarm_fade)) {

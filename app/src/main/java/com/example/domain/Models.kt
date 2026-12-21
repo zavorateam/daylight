@@ -52,7 +52,9 @@ enum class NotificationCategory { ALARM, WAKE, WEATHER, CALENDAR, HOME_ASSISTANT
 
 enum class NotificationFilter { ALL, UNREAD, ALARMS, WAKE, SYSTEM }
 
-enum class WidgetFamily { WORLD, ALARM, TIMER, STOPWATCH, WAKE }
+enum class WidgetFamily { WORLD, EARTH, DAY_TIMELINE, ALARM, TIMER, STOPWATCH, WAKE }
+
+enum class WidgetPaletteId { MIDNIGHT_PLUM, CORAL, OCEAN, GRAPHITE }
 
 enum class WidgetSize { SMALL, MEDIUM, LARGE }
 
@@ -82,7 +84,8 @@ data class AlarmItem(
     val vibration: Boolean,
     val snoozeMinutes: Int,
     val autoStopMinutes: Int,
-    val smartWake: Boolean
+    val smartWake: Boolean,
+    val dawnMode: Boolean = false
 ) {
     val timeText24: String get() = String.format("%02d:%02d", hour24, minute)
 }
@@ -101,7 +104,8 @@ data class AlarmDraft(
     val vibration: Boolean = true,
     val snoozeMinutes: Int = 10,
     val autoStopMinutes: Int = 15,
-    val smartWake: Boolean = false
+    val smartWake: Boolean = false,
+    val dawnMode: Boolean = false
 )
 
 @Immutable
@@ -153,7 +157,10 @@ data class PlatformDeliveryStatus(
     val notificationsGranted: Boolean = true,
     val needsNotificationPermissionRequest: Boolean = false,
     val exactAlarmsAllowed: Boolean = true,
-    val sdkSupportsExactAlarmSetting: Boolean = false
+    val sdkSupportsExactAlarmSetting: Boolean = false,
+    val fullScreenIntentAllowed: Boolean = true,
+    val alarmChannelBlocked: Boolean = false,
+    val alarmChannelLowImportance: Boolean = false
 )
 
 @Immutable
@@ -268,7 +275,8 @@ data class WidgetInstanceConfig(
     val size: WidgetSize,
     val style: ClockStyle,
     val opacityPercent: Int = 100,
-    val showSecondaryField: Boolean = true
+    val showSecondaryField: Boolean = true,
+    val paletteId: WidgetPaletteId = WidgetPaletteId.MIDNIGHT_PLUM
 )
 
 @Immutable
@@ -302,7 +310,7 @@ data class AppPreferences(
     val firstWeekdayMonday: Boolean = true,
     val showNavLabels: Boolean = true,
     val homeScreenTab: PrimaryTab = PrimaryTab.ALARMS,
-    val worldClockDefaultMode: WorldMode = WorldMode.COMBINED,
+    val worldClockDefaultMode: WorldMode = WorldMode.LIST,
     val visibleTabs: Set<PrimaryTab> = PrimaryTab.entries.toSet(),
     val appOfflineMode: Boolean = true,
     val dataSaver: Boolean = false,
@@ -319,7 +327,8 @@ data class AppPreferences(
     val timerKeepScreenOn: Boolean = true,
     val timerSoundName: String = SYSTEM_DEFAULT_ALARM_SOUND,
     val showAlarmLabel: Boolean = true,
-    val showAlarmRepeatDays: Boolean = true
+    val showAlarmRepeatDays: Boolean = true,
+    val showWakeUpAlarmCard: Boolean = true
 )
 
 sealed interface DownMenuRoute {

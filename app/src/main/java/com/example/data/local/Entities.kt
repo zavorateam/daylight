@@ -34,6 +34,7 @@ data class AlarmEntity(
     val snoozeMinutes: Int,
     val autoStopMinutes: Int,
     val smartWake: Boolean,
+    val dawnMode: Boolean = false,
     val nextTriggerEpochMs: Long? = null
 ) {
     fun toDomain(): AlarmItem = AlarmItem(
@@ -53,7 +54,8 @@ data class AlarmEntity(
         vibration = vibration,
         snoozeMinutes = snoozeMinutes,
         autoStopMinutes = autoStopMinutes,
-        smartWake = smartWake
+        smartWake = smartWake,
+        dawnMode = dawnMode
     )
 
     companion object {
@@ -71,6 +73,7 @@ data class AlarmEntity(
             snoozeMinutes = item.snoozeMinutes,
             autoStopMinutes = item.autoStopMinutes,
             smartWake = item.smartWake,
+            dawnMode = item.dawnMode,
             nextTriggerEpochMs = nextTriggerEpochMs
         )
     }
@@ -211,7 +214,7 @@ data class PreferenceEntity(
     val firstWeekdayMonday: Boolean,
     val showNavLabels: Boolean,
     val homeScreenTab: String = PrimaryTab.ALARMS.name,
-    val worldClockDefaultMode: String = WorldMode.COMBINED.name,
+    val worldClockDefaultMode: String = WorldMode.LIST.name,
     val visibleTabsCsv: String,
     val appOfflineMode: Boolean,
     val dataSaver: Boolean,
@@ -229,7 +232,8 @@ data class PreferenceEntity(
     val timerSoundName: String,
     val showAlarmLabel: Boolean = true,
     val showAlarmRepeatDays: Boolean = true,
-    @ColumnInfo(defaultValue = "0") val legacyDemoPolicyVersion: Int = 0
+    @ColumnInfo(defaultValue = "0") val legacyDemoPolicyVersion: Int = 0,
+    @ColumnInfo(defaultValue = "1") val showWakeUpAlarmCard: Boolean = true
 ) {
     fun toDomain(): AppPreferences = AppPreferences(
         paletteId = runCatching { ThemePaletteId.valueOf(paletteId) }.getOrDefault(ThemePaletteId.MIDNIGHT_PLUM),
@@ -250,7 +254,7 @@ data class PreferenceEntity(
         firstWeekdayMonday = firstWeekdayMonday,
         showNavLabels = showNavLabels,
         homeScreenTab = runCatching { PrimaryTab.valueOf(homeScreenTab) }.getOrDefault(PrimaryTab.ALARMS),
-        worldClockDefaultMode = runCatching { WorldMode.valueOf(worldClockDefaultMode) }.getOrDefault(WorldMode.COMBINED),
+        worldClockDefaultMode = runCatching { WorldMode.valueOf(worldClockDefaultMode) }.getOrDefault(WorldMode.LIST),
         visibleTabs = visibleTabsCsv
             .split(',')
             .mapNotNull { name -> runCatching { PrimaryTab.valueOf(name.trim()) }.getOrNull() }
@@ -271,7 +275,8 @@ data class PreferenceEntity(
         timerKeepScreenOn = timerKeepScreenOn,
         timerSoundName = timerSoundName,
         showAlarmLabel = showAlarmLabel,
-        showAlarmRepeatDays = showAlarmRepeatDays
+        showAlarmRepeatDays = showAlarmRepeatDays,
+        showWakeUpAlarmCard = showWakeUpAlarmCard
     )
 
     companion object {
@@ -312,7 +317,8 @@ data class PreferenceEntity(
             timerKeepScreenOn = p.timerKeepScreenOn,
             timerSoundName = p.timerSoundName,
             showAlarmLabel = p.showAlarmLabel,
-            showAlarmRepeatDays = p.showAlarmRepeatDays
+            showAlarmRepeatDays = p.showAlarmRepeatDays,
+            showWakeUpAlarmCard = p.showWakeUpAlarmCard
         )
     }
 }

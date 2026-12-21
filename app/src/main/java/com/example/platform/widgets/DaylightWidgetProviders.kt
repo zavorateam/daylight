@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -18,34 +19,89 @@ import com.example.MainActivity
 import com.example.R
 import com.example.domain.AppRoute
 import com.example.domain.ClockStyle
+import com.example.domain.SolarEventsCalculator
+import com.example.domain.SolarState
 import com.example.domain.WidgetFamily
 import com.example.platform.AppLocaleManager
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.cos
 import kotlin.math.sin
 
 const val EXTRA_OPEN_ROUTE = "com.example.extra.OPEN_ROUTE"
 
+data class InstalledWidgetInstance(
+    val appWidgetId: Int,
+    val family: WidgetFamily
+)
+
 object WidgetUpdateCoordinator {
+
+    private val providers: List<Pair<WidgetFamily, Class<out AppWidgetProvider>>> = listOf(
+        WidgetFamily.EARTH to EarthWidgetProvider::class.java,
+        WidgetFamily.DAY_TIMELINE to DayTimelineWidgetProvider::class.java,
+        WidgetFamily.WORLD to WorldClockWidgetProvider::class.java,
+        WidgetFamily.ALARM to AlarmWidgetProvider::class.java,
+        WidgetFamily.TIMER to TimerWidgetProvider::class.java,
+        WidgetFamily.STOPWATCH to StopwatchWidgetProvider::class.java,
+        WidgetFamily.WAKE to WakeWidgetProvider::class.java
+    )
 
     fun refreshAll(context: Context) {
         val appCtx = context.applicationContext
-        val mgr = AppWidgetManager.getInstance(appCtx)
-        updateFamily(appCtx, mgr, WorldClockWidgetProvider::class.java) { ctx, id ->
-            WorldClockWidgetProvider.buildRemoteViews(ctx, id)
+        val mgr = AppWidgetManager.getInstance(appCtx) ?: return
+        providers.forEach { (family, cls) ->
+            updateFamily(appCtx, mgr, cls) { ctx, id ->
+                buildRemoteViewsForFamily(ctx, family, id)
+            }
         }
-        updateFamily(appCtx, mgr, AlarmWidgetProvider::class.java) { ctx, id ->
-            AlarmWidgetProvider.buildRemoteViews(ctx, id)
+    }
+
+    fun refreshInstance(context: Context, family: WidgetFamily, appWidgetId: Int) {
+        val appCtx = context.applicationContext
+        val mgr = AppWidgetManager.getInstance(appCtx) ?: return
+        mgr.updateAppWidget(appWidgetId, buildRemoteViewsForFamily(appCtx, family, appWidgetId))
+    }
+
+    fun listInstalledInstances(context: Context): List<InstalledWidgetInstance> {
+        val appCtx = context.applicationContext
+        val mgr = AppWidgetManager.getInstance(appCtx) ?: return emptyList()
+        return providers.flatMap { (family, cls) ->
+            runCatching { mgr.getAppWidgetIds(ComponentName(appCtx, cls)) }
+                .getOrDefault(IntArray(0))
+                .map { id -> InstalledWidgetInstance(id, family) }
         }
-        updateFamily(appCtx, mgr, TimerWidgetProvider::class.java) { ctx, id ->
-            TimerWidgetProvider.buildRemoteViews(ctx, id)
-        }
-        updateFamily(appCtx, mgr, StopwatchWidgetProvider::class.java) { ctx, id ->
-            StopwatchWidgetProvider.buildRemoteViews(ctx, id)
-        }
-        updateFamily(appCtx, mgr, WakeWidgetProvider::class.java) { ctx, id ->
-            WakeWidgetProvider.buildRemoteViews(ctx, id)
+    }
+
+    fun canRequestPin(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val mgr = AppWidgetManager.getInstance(context.applicationContext) ?: return false
+        return mgr.isRequestPinAppWidgetSupported
+    }
+
+    fun requestPin(context: Context, family: WidgetFamily): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val appCtx = context.applicationContext
+        val mgr = AppWidgetManager.getInstance(appCtx) ?: return false
+        if (!mgr.isRequestPinAppWidgetSupported) return false
+        val cls = providers.firstOrNull { it.first == family }?.second ?: return false
+        return runCatching {
+            mgr.requestPinAppWidget(ComponentName(appCtx, cls), null, null)
+        }.getOrDefault(false)
+    }
+
+    fun buildRemoteViewsForFamily(context: Context, family: WidgetFamily, widgetId: Int): RemoteViews {
+        return when (family) {
+            WidgetFamily.EARTH -> EarthWidgetProvider.buildRemoteViews(context, widgetId)
+            WidgetFamily.DAY_TIMELINE -> DayTimelineWidgetProvider.buildRemoteViews(context, widgetId)
+            WidgetFamily.WORLD -> WorldClockWidgetProvider.buildRemoteViews(context, widgetId)
+            WidgetFamily.ALARM -> AlarmWidgetProvider.buildRemoteViews(context, widgetId)
+            WidgetFamily.TIMER -> TimerWidgetProvider.buildRemoteViews(context, widgetId)
+            WidgetFamily.STOPWATCH -> StopwatchWidgetProvider.buildRemoteViews(context, widgetId)
+            WidgetFamily.WAKE -> WakeWidgetProvider.buildRemoteViews(context, widgetId)
         }
     }
 
@@ -55,7 +111,7 @@ object WidgetUpdateCoordinator {
         cls: Class<out AppWidgetProvider>,
         builder: (Context, Int) -> RemoteViews
     ) {
-        val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
+        val ids = runCatching { mgr.getAppWidgetIds(ComponentName(context, cls)) }.getOrDefault(IntArray(0))
         if (ids.isEmpty()) return
         ids.forEach { id ->
             mgr.updateAppWidget(id, builder(context, id))
@@ -75,7 +131,21 @@ object WidgetUpdateCoordinator {
         return PendingIntent.getActivity(context, requestCode, intent, flags)
     }
 
-    internal fun renderAnalogDialBitmap(zoneId: String, sizePx: Int = 128): Bitmap {
+    internal fun readMinWidthDp(context: Context, widgetId: Int, fallbackDp: Int = 220): Int {
+        val mgr = AppWidgetManager.getInstance(context) ?: return fallbackDp
+        val opts = runCatching { mgr.getAppWidgetOptions(widgetId) }.getOrNull() ?: return fallbackDp
+        val w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        return if (w > 0) w else fallbackDp
+    }
+
+    internal fun readMinHeightDp(context: Context, widgetId: Int, fallbackDp: Int = 110): Int {
+        val mgr = AppWidgetManager.getInstance(context) ?: return fallbackDp
+        val opts = runCatching { mgr.getAppWidgetOptions(widgetId) }.getOrNull() ?: return fallbackDp
+        val h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        return if (h > 0) h else fallbackDp
+    }
+
+    internal fun renderAnalogDialBitmap(zoneId: String, sizePx: Int = 128, accentColor: Int = Color.rgb(255, 130, 150)): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val cx = sizePx / 2f
@@ -106,7 +176,7 @@ object WidgetUpdateCoordinator {
             strokeCap = Paint.Cap.ROUND
         }
         val minPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(255, 138, 128)
+            color = accentColor
             strokeWidth = 3.5f
             strokeCap = Paint.Cap.ROUND
         }
@@ -128,11 +198,25 @@ object WidgetUpdateCoordinator {
     }
 }
 
-class WorldClockWidgetProvider : AppWidgetProvider() {
+class EarthWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { id ->
             appWidgetManager.updateAppWidget(id, buildRemoteViews(context, id))
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, appWidgetId))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val store = WidgetStateStore(context)
+        appWidgetIds.forEach { store.deleteInstanceConfig(it) }
     }
 
     companion object {
@@ -140,22 +224,234 @@ class WorldClockWidgetProvider : AppWidgetProvider() {
             val locCtx = AppLocaleManager.localizedContext(context)
             val store = WidgetStateStore(context)
             val snap = store.loadSnapshot()
-            val style = store.getFamilyStyle(WidgetFamily.WORLD)
-            val showSub = store.isSecondaryVisible(WidgetFamily.WORLD)
+            val rich = store.loadRichContext()
+            val inst = store.loadInstanceConfig(widgetId, WidgetFamily.EARTH)
+            val pal = WidgetPalettes.resolve(inst.paletteId)
+            val now = System.currentTimeMillis()
+            val zoneId = rich.observerZoneId.ifBlank { snap.homeZoneId }
+            val minW = WidgetUpdateCoordinator.readMinWidthDp(context, widgetId, 240)
+            val earthSizePx = when {
+                minW >= 320 -> 300
+                minW >= 220 -> 240
+                else -> 168
+            }
+
+            val solar = SolarEventsCalculator.compute(
+                instantMillis = now,
+                latitudeDeg = rich.observerLat,
+                longitudeDeg = rich.observerLon,
+                zoneId = zoneId,
+                locationConfirmed = rich.observerLocationConfirmed
+            )
+            val bitmap = EarthWidgetBitmapRenderer.render(
+                context = context,
+                instantMillis = now,
+                observerLatDeg = if (rich.observerLocationConfirmed) rich.observerLat else null,
+                observerLonDeg = if (rich.observerLocationConfirmed) rich.observerLon else null,
+                palette = pal,
+                sizePx = earthSizePx
+            )
+
+            val views = RemoteViews(context.packageName, R.layout.widget_earth)
+            views.setInt(R.id.widget_root, "setBackgroundResource", pal.backgroundRes)
+            views.setImageViewBitmap(R.id.widget_earth_image, bitmap)
+            views.setString(R.id.widget_earth_clock, "setTimeZone", zoneId)
+            views.setTextColor(R.id.widget_earth_clock, pal.text)
+            views.setTextColor(R.id.widget_earth_city, pal.text)
+            views.setTextColor(R.id.widget_earth_status, pal.accent)
+            views.setTextColor(R.id.widget_earth_date, pal.muted)
+
+            val statusText = when (solar.state) {
+                SolarState.DAY -> locCtx.getString(R.string.widget_solar_day)
+                SolarState.NIGHT -> locCtx.getString(R.string.widget_solar_night)
+                SolarState.POLAR_DAY -> locCtx.getString(R.string.widget_solar_polar_day)
+                SolarState.POLAR_NIGHT -> locCtx.getString(R.string.widget_solar_polar_night)
+                SolarState.UNAVAILABLE -> locCtx.getString(R.string.widget_earth_title)
+            }
+            views.setTextViewText(R.id.widget_earth_status, statusText)
+            val cityLabel = rich.locationLabel.ifBlank { snap.homeCityName.ifBlank { zoneId } }
+            views.setTextViewText(R.id.widget_earth_city, cityLabel)
+
+            val dateFmt = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).apply {
+                timeZone = TimeZone.getTimeZone(zoneId)
+            }
+            views.setTextViewText(R.id.widget_earth_date, dateFmt.format(Date(now)))
+            val showSub = inst.showSecondary && minW >= 180
+            views.setViewVisibility(R.id.widget_earth_date, if (showSub) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_earth_city, if (minW >= 150) View.VISIBLE else View.GONE)
+            views.setOnClickPendingIntent(
+                R.id.widget_root,
+                WidgetUpdateCoordinator.launchRoutePendingIntent(locCtx, AppRoute.WORLD, 4501 + widgetId)
+            )
+            return views
+        }
+    }
+}
+
+class DayTimelineWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { id ->
+            appWidgetManager.updateAppWidget(id, buildRemoteViews(context, id))
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, appWidgetId))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val store = WidgetStateStore(context)
+        appWidgetIds.forEach { store.deleteInstanceConfig(it) }
+    }
+
+    companion object {
+        fun buildRemoteViews(context: Context, widgetId: Int): RemoteViews {
+            val locCtx = AppLocaleManager.localizedContext(context)
+            val store = WidgetStateStore(context)
+            val snap = store.loadSnapshot()
+            val rich = store.loadRichContext()
+            val inst = store.loadInstanceConfig(widgetId, WidgetFamily.DAY_TIMELINE)
+            val pal = WidgetPalettes.resolve(inst.paletteId)
+            val now = System.currentTimeMillis()
+            val zoneId = rich.observerZoneId.ifBlank { snap.homeZoneId }
+            val minW = WidgetUpdateCoordinator.readMinWidthDp(context, widgetId, 280)
+            val minH = WidgetUpdateCoordinator.readMinHeightDp(context, widgetId, 110)
+
+            val solar = SolarEventsCalculator.compute(
+                instantMillis = now,
+                latitudeDeg = rich.observerLat,
+                longitudeDeg = rich.observerLon,
+                zoneId = zoneId,
+                locationConfirmed = rich.observerLocationConfirmed
+            )
+            val bmpW = when {
+                minW >= 340 -> 720
+                minW >= 250 -> 580
+                else -> 420
+            }
+            val bmpH = when {
+                minH >= 150 -> 190
+                else -> 150
+            }
+            val timelineBmp = DayTimelineWidgetBitmapRenderer.render(
+                input = DayTimelineInput(
+                    instantMillis = now,
+                    zoneId = zoneId,
+                    use24Hour = rich.use24Hour,
+                    solarEvents = solar,
+                    bedMinutesOfDay = if (rich.hasConfirmedSchedule) rich.scheduledBedMinutes else null,
+                    wakeMinutesOfDay = if (rich.hasConfirmedSchedule) rich.scheduledWakeMinutes else null,
+                    palette = pal,
+                    sunriseLabel = locCtx.getString(R.string.widget_marker_sunrise),
+                    sunsetLabel = locCtx.getString(R.string.widget_marker_sunset),
+                    bedLabel = locCtx.getString(R.string.widget_marker_bed),
+                    wakeLabel = locCtx.getString(R.string.widget_marker_wake),
+                    unavailableLabel = locCtx.getString(R.string.widget_timeline_need_location),
+                    polarDayLabel = locCtx.getString(R.string.widget_solar_polar_day),
+                    polarNightLabel = locCtx.getString(R.string.widget_solar_polar_night)
+                ),
+                widthPx = bmpW,
+                heightPx = bmpH
+            )
+
+            val views = RemoteViews(context.packageName, R.layout.widget_day_timeline)
+            views.setInt(R.id.widget_root, "setBackgroundResource", pal.backgroundRes)
+            views.setTextViewText(R.id.widget_timeline_title, locCtx.getString(R.string.widget_timeline_title))
+            views.setTextColor(R.id.widget_timeline_title, pal.text)
+            views.setTextColor(R.id.widget_timeline_status, pal.accent)
+            views.setTextColor(R.id.widget_timeline_footer, pal.muted)
+            views.setImageViewBitmap(R.id.widget_timeline_image, timelineBmp)
+
+            val stale = WidgetTimeMath.isSnapshotStale(rich.updatedAtEpochMs, now)
+            val statusStr = when {
+                !rich.observerLocationConfirmed -> locCtx.getString(R.string.widget_timeline_location_unconfirmed)
+                stale -> locCtx.getString(R.string.widget_state_stale)
+                solar.state == SolarState.DAY -> locCtx.getString(R.string.widget_solar_day)
+                solar.state == SolarState.NIGHT -> locCtx.getString(R.string.widget_solar_night)
+                solar.state == SolarState.POLAR_DAY -> locCtx.getString(R.string.widget_solar_polar_day)
+                solar.state == SolarState.POLAR_NIGHT -> locCtx.getString(R.string.widget_solar_polar_night)
+                else -> ""
+            }
+            views.setTextViewText(R.id.widget_timeline_status, statusStr)
+
+            val footerStr = when {
+                !rich.observerLocationConfirmed && !rich.hasConfirmedSchedule ->
+                    locCtx.getString(R.string.widget_timeline_empty_hint)
+                !rich.hasConfirmedSchedule ->
+                    locCtx.getString(R.string.widget_timeline_no_schedule)
+                else -> {
+                    val city = rich.locationLabel.ifBlank { snap.homeCityName.ifBlank { zoneId } }
+                    val dayLen = solar.dayLengthMinutes?.let {
+                        val h = it / 60
+                        val m = it % 60
+                        " · ${h}h ${m}m"
+                    }.orEmpty()
+                    city + dayLen
+                }
+            }
+            views.setTextViewText(R.id.widget_timeline_footer, footerStr)
+            views.setViewVisibility(R.id.widget_timeline_footer, if (inst.showSecondary) View.VISIBLE else View.GONE)
+            views.setOnClickPendingIntent(
+                R.id.widget_root,
+                WidgetUpdateCoordinator.launchRoutePendingIntent(locCtx, AppRoute.WAKE, 4601 + widgetId)
+            )
+            return views
+        }
+    }
+}
+
+class WorldClockWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { id ->
+            appWidgetManager.updateAppWidget(id, buildRemoteViews(context, id))
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, appWidgetId))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val store = WidgetStateStore(context)
+        appWidgetIds.forEach { store.deleteInstanceConfig(it) }
+    }
+
+    companion object {
+        fun buildRemoteViews(context: Context, widgetId: Int): RemoteViews {
+            val locCtx = AppLocaleManager.localizedContext(context)
+            val store = WidgetStateStore(context)
+            val snap = store.loadSnapshot()
+            val inst = store.loadInstanceConfig(widgetId, WidgetFamily.WORLD)
+            val pal = WidgetPalettes.resolve(inst.paletteId)
 
             val views = RemoteViews(context.packageName, R.layout.widget_world_clock)
-            views.setTextViewText(R.id.widget_world_city, snap.homeCityName)
+            views.setInt(R.id.widget_root, "setBackgroundResource", pal.backgroundRes)
+            views.setTextColor(R.id.widget_world_city, pal.muted)
+            views.setTextColor(R.id.widget_world_clock, pal.text)
+            views.setTextColor(R.id.widget_world_subtitle, pal.muted)
+
+            views.setTextViewText(R.id.widget_world_city, snap.homeCityName.ifBlank { snap.homeZoneId })
             views.setString(R.id.widget_world_clock, "setTimeZone", snap.homeZoneId)
             views.setTextViewText(R.id.widget_world_subtitle, snap.homeOffsetLabel)
-            views.setViewVisibility(R.id.widget_world_subtitle, if (showSub) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_world_subtitle, if (inst.showSecondary) View.VISIBLE else View.GONE)
 
-            when (style) {
+            when (inst.style) {
                 ClockStyle.ANALOG -> {
                     views.setViewVisibility(R.id.widget_world_clock, View.GONE)
                     views.setViewVisibility(R.id.widget_world_dial, View.VISIBLE)
                     views.setImageViewBitmap(
                         R.id.widget_world_dial,
-                        WidgetUpdateCoordinator.renderAnalogDialBitmap(snap.homeZoneId)
+                        WidgetUpdateCoordinator.renderAnalogDialBitmap(snap.homeZoneId, accentColor = pal.accent)
                     )
                 }
                 ClockStyle.HYBRID -> {
@@ -163,7 +459,7 @@ class WorldClockWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_world_dial, View.VISIBLE)
                     views.setImageViewBitmap(
                         R.id.widget_world_dial,
-                        WidgetUpdateCoordinator.renderAnalogDialBitmap(snap.homeZoneId)
+                        WidgetUpdateCoordinator.renderAnalogDialBitmap(snap.homeZoneId, accentColor = pal.accent)
                     )
                 }
                 ClockStyle.DIGITAL -> {
@@ -187,25 +483,36 @@ class AlarmWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, appWidgetId))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val store = WidgetStateStore(context)
+        appWidgetIds.forEach { store.deleteInstanceConfig(it) }
+    }
+
     companion object {
         fun buildRemoteViews(context: Context, widgetId: Int): RemoteViews {
             val locCtx = AppLocaleManager.localizedContext(context)
             val store = WidgetStateStore(context)
             val snap = store.loadSnapshot()
-            val showSub = store.isSecondaryVisible(WidgetFamily.ALARM)
+            val inst = store.loadInstanceConfig(widgetId, WidgetFamily.ALARM)
+            val pal = WidgetPalettes.resolve(inst.paletteId)
 
             val views = RemoteViews(context.packageName, R.layout.widget_alarm)
             val hasAlarm = snap.nextAlarmEnabled && !snap.nextAlarmTime.isNullOrBlank()
-            views.setInt(
-                R.id.widget_root,
-                "setBackgroundResource",
-                if (hasAlarm) R.drawable.widget_bg_coral else R.drawable.widget_bg_plum
-            )
-            val fg = if (hasAlarm) Color.parseColor("#FF1A1014") else Color.parseColor("#FFF5EFF7")
-            val mutedFg = if (hasAlarm) Color.parseColor("#B81A1014") else Color.parseColor("#B8B8A9C9")
-            views.setTextColor(R.id.widget_alarm_label, mutedFg)
-            views.setTextColor(R.id.widget_alarm_time, fg)
-            views.setTextColor(R.id.widget_alarm_status, mutedFg)
+            val bgRes = if (hasAlarm) pal.backgroundRes else WidgetPalettes.MIDNIGHT_PLUM.backgroundRes
+            val activePal = if (hasAlarm) pal else WidgetPalettes.MIDNIGHT_PLUM
+            views.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
+            views.setTextColor(R.id.widget_alarm_label, activePal.muted)
+            views.setTextColor(R.id.widget_alarm_time, activePal.text)
+            views.setTextColor(R.id.widget_alarm_status, activePal.muted)
 
             views.setTextViewText(
                 R.id.widget_alarm_label,
@@ -213,13 +520,13 @@ class AlarmWidgetProvider : AppWidgetProvider() {
             )
             views.setTextViewText(
                 R.id.widget_alarm_time,
-                if (hasAlarm) snap.nextAlarmTime else "--:--"
+                if (hasAlarm) snap.nextAlarmTime else locCtx.getString(R.string.widget_no_alarm_short)
             )
             views.setTextViewText(
                 R.id.widget_alarm_status,
                 locCtx.getString(if (hasAlarm) R.string.alarm_enabled else R.string.alarm_empty)
             )
-            views.setViewVisibility(R.id.widget_alarm_status, if (showSub) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_alarm_status, if (inst.showSecondary) View.VISIBLE else View.GONE)
             views.setOnClickPendingIntent(
                 R.id.widget_root,
                 WidgetUpdateCoordinator.launchRoutePendingIntent(locCtx, AppRoute.ALARMS, 4101 + widgetId)
@@ -236,14 +543,35 @@ class TimerWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, appWidgetId))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val store = WidgetStateStore(context)
+        appWidgetIds.forEach { store.deleteInstanceConfig(it) }
+    }
+
     companion object {
         fun buildRemoteViews(context: Context, widgetId: Int): RemoteViews {
             val locCtx = AppLocaleManager.localizedContext(context)
             val store = WidgetStateStore(context)
             val snap = store.loadSnapshot()
-            val showSub = store.isSecondaryVisible(WidgetFamily.TIMER)
+            val inst = store.loadInstanceConfig(widgetId, WidgetFamily.TIMER)
+            val pal = WidgetPalettes.resolve(inst.paletteId)
 
             val views = RemoteViews(context.packageName, R.layout.widget_timer)
+            views.setInt(R.id.widget_root, "setBackgroundResource", pal.backgroundRes)
+            views.setTextColor(R.id.widget_timer_label, pal.muted)
+            views.setTextColor(R.id.widget_timer_chronometer, pal.text)
+            views.setTextColor(R.id.widget_timer_static, pal.text)
+            views.setTextColor(R.id.widget_timer_state, pal.muted)
+
             views.setTextViewText(
                 R.id.widget_timer_label,
                 snap.timerName ?: locCtx.getString(R.string.nav_timers)
@@ -266,9 +594,14 @@ class TimerWidgetProvider : AppWidgetProvider() {
                     R.id.widget_timer_static,
                     WidgetTimeMath.formatDurationSeconds(snap.timerRemainingSec)
                 )
-                views.setTextViewText(R.id.widget_timer_state, locCtx.getString(R.string.widget_state_paused))
+                views.setTextViewText(
+                    R.id.widget_timer_state,
+                    locCtx.getString(
+                        if (snap.timerRemainingSec > 0) R.string.widget_state_paused else R.string.widget_state_idle
+                    )
+                )
             }
-            views.setViewVisibility(R.id.widget_timer_state, if (showSub) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_timer_state, if (inst.showSecondary) View.VISIBLE else View.GONE)
             views.setOnClickPendingIntent(
                 R.id.widget_root,
                 WidgetUpdateCoordinator.launchRoutePendingIntent(locCtx, AppRoute.TIMERS, 4201 + widgetId)
@@ -285,14 +618,34 @@ class StopwatchWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, appWidgetId))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val store = WidgetStateStore(context)
+        appWidgetIds.forEach { store.deleteInstanceConfig(it) }
+    }
+
     companion object {
         fun buildRemoteViews(context: Context, widgetId: Int): RemoteViews {
             val locCtx = AppLocaleManager.localizedContext(context)
             val store = WidgetStateStore(context)
             val snap = store.loadSnapshot()
-            val showSub = store.isSecondaryVisible(WidgetFamily.STOPWATCH)
+            val inst = store.loadInstanceConfig(widgetId, WidgetFamily.STOPWATCH)
+            val pal = WidgetPalettes.resolve(inst.paletteId)
 
             val views = RemoteViews(context.packageName, R.layout.widget_stopwatch)
+            views.setInt(R.id.widget_root, "setBackgroundResource", pal.backgroundRes)
+            views.setTextColor(R.id.widget_sw_label, pal.muted)
+            views.setTextColor(R.id.widget_sw_chronometer, pal.text)
+            views.setTextColor(R.id.widget_sw_meta, pal.muted)
+
             views.setTextViewText(R.id.widget_sw_label, locCtx.getString(R.string.nav_stopwatch))
             val base = WidgetTimeMath.stopwatchChronometerBaseElapsed(
                 running = snap.stopwatchRunning,
@@ -305,7 +658,7 @@ class StopwatchWidgetProvider : AppWidgetProvider() {
                 R.id.widget_sw_meta,
                 locCtx.getString(R.string.sw_laps_title, snap.stopwatchLapCount)
             )
-            views.setViewVisibility(R.id.widget_sw_meta, if (showSub) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_sw_meta, if (inst.showSecondary) View.VISIBLE else View.GONE)
             views.setOnClickPendingIntent(
                 R.id.widget_root,
                 WidgetUpdateCoordinator.launchRoutePendingIntent(locCtx, AppRoute.STOPWATCH, 4301 + widgetId)
@@ -322,14 +675,35 @@ class WakeWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, appWidgetId))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val store = WidgetStateStore(context)
+        appWidgetIds.forEach { store.deleteInstanceConfig(it) }
+    }
+
     companion object {
         fun buildRemoteViews(context: Context, widgetId: Int): RemoteViews {
             val locCtx = AppLocaleManager.localizedContext(context)
             val store = WidgetStateStore(context)
             val snap = store.loadSnapshot()
-            val showSub = store.isSecondaryVisible(WidgetFamily.WAKE)
+            val inst = store.loadInstanceConfig(widgetId, WidgetFamily.WAKE)
+            val pal = WidgetPalettes.resolve(inst.paletteId)
 
             val views = RemoteViews(context.packageName, R.layout.widget_wake)
+            views.setInt(R.id.widget_root, "setBackgroundResource", pal.backgroundRes)
+            views.setTextColor(R.id.widget_wake_title, pal.muted)
+            views.setTextColor(R.id.widget_wake_time, pal.text)
+            views.setTextColor(R.id.widget_wake_window, pal.muted)
+            views.setTextColor(R.id.widget_wake_status, pal.accent)
+
             views.setTextViewText(R.id.widget_wake_title, locCtx.getString(R.string.nav_wake))
             views.setTextViewText(R.id.widget_wake_time, snap.wakeRecommendedTime)
             views.setTextViewText(R.id.widget_wake_window, snap.wakeWindowLabel)
@@ -342,7 +716,7 @@ class WakeWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_wake_status, localizedStatus)
             views.setViewVisibility(
                 R.id.widget_wake_status,
-                if (showSub && localizedStatus.isNotBlank()) View.VISIBLE else View.GONE
+                if (inst.showSecondary && localizedStatus.isNotBlank()) View.VISIBLE else View.GONE
             )
             views.setOnClickPendingIntent(
                 R.id.widget_root,

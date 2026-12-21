@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -35,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -77,6 +79,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -826,4 +829,56 @@ fun DaylightTimePickerDialog(
         }
     }
 }
+
+@Composable
+fun AddActionCard(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Rounded.Add,
+    compact: Boolean = false,
+    testTag: String? = null
+) {
+    val c = DaylightTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val hapticsOn = DaylightTheme.scale.hapticsEnabled
+    val cardModifier = (if (testTag != null) modifier.testTag(testTag) else modifier)
+        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+
+    Surface(
+        onClick = {
+            if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
+        color = c.accent.copy(alpha = 0.06f),
+        border = BorderStroke(1.dp, c.accent.copy(alpha = 0.45f)),
+        modifier = cardModifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = c.accent,
+                modifier = Modifier.size(if (compact) 24.dp else 30.dp)
+            )
+            Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = c.accent,
+                textAlign = TextAlign.Center,
+                maxLines = if (compact) 1 else 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 

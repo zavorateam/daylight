@@ -164,23 +164,6 @@ fun GlobeViewport(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.TopEnd
-                ) {
-                    IconButton(
-                        onClick = onAddCity,
-                        modifier = Modifier.testTag("globe_add_city_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.world_add_city),
-                            tint = c.text,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center

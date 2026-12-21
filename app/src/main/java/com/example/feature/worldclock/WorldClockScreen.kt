@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.design.ActionButton
 import com.example.design.ActionVariant
+import com.example.design.AddActionCard
 import com.example.design.DaylightTextField
 import com.example.design.DaylightTheme
 import com.example.design.HybridClock
@@ -170,67 +173,47 @@ fun WorldClockScreen(
             )
 
             when {
-                cities.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Public,
-                            contentDescription = null,
-                            tint = DaylightTheme.colors.muted,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = stringResource(R.string.world_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DaylightTheme.colors.text
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.world_empty_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = DaylightTheme.colors.muted
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        ActionButton(
-                            text = stringResource(R.string.world_add_city),
-                            onClick = onAddCity,
-                            icon = Icons.Rounded.Add,
-                            testTag = "world_empty_add_city_button"
-                        )
-                    }
-                }
-
                 mode == WorldMode.GLOBE -> {
-                    val sphereMax = min(availW - 24.dp, availH - 196.dp).coerceAtLeast(220.dp)
-                    Box(
+                    val sphereMax = min(availW - 24.dp, availH - 270.dp).coerceAtLeast(200.dp)
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .widthIn(max = 1280.dp)
                             .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        GlobeViewport(
-                            cities = orderedCities,
-                            homeCityId = homeCityId,
-                            selectedCityId = selectedCityId,
-                            rotX = rotX,
-                            rotY = rotY,
-                            zoom = zoom,
-                            simInstantMillis = simInstantMs,
-                            offsetMinutes = globeTimeOffsetMin,
-                            maxSphereSize = sphereMax,
-                            onTransform = onTransformGlobe,
-                            onCityClick = onSelectCity,
-                            onOffsetChange = onOffsetChange,
-                            onResetGlobe = onResetGlobe,
-                            onAddCity = onAddCity
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            GlobeViewport(
+                                cities = orderedCities,
+                                homeCityId = homeCityId,
+                                selectedCityId = selectedCityId,
+                                rotX = rotX,
+                                rotY = rotY,
+                                zoom = zoom,
+                                simInstantMillis = simInstantMs,
+                                offsetMinutes = globeTimeOffsetMin,
+                                maxSphereSize = sphereMax,
+                                onTransform = onTransformGlobe,
+                                onCityClick = onSelectCity,
+                                onOffsetChange = onOffsetChange,
+                                onResetGlobe = onResetGlobe,
+                                onAddCity = onAddCity
+                            )
+                        }
+                        AddActionCard(
+                            label = stringResource(R.string.world_add_city),
+                            onClick = onAddCity,
+                            compact = true,
+                            testTag = "globe_add_city_button",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(78.dp)
                         )
                     }
                 }
@@ -273,7 +256,7 @@ fun WorldClockScreen(
                             clockFormat = clockFormat,
                             showSeconds = showSeconds,
                             analogDial = analogDial,
-                            showAddAction = false,
+                            showAddAction = true,
                             onCityClick = onSelectCity,
                             onAddCity = onAddCity,
                             showContainerFrame = true,
@@ -319,7 +302,8 @@ fun WorldClockScreen(
                             clockFormat = clockFormat,
                             showSeconds = showSeconds,
                             analogDial = analogDial,
-                            onCityClick = onSelectCity
+                            onCityClick = onSelectCity,
+                            onAddCity = onAddCity
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                     }
@@ -369,6 +353,7 @@ fun CityStrip(
     showSeconds: Boolean,
     analogDial: AnalogDial,
     onCityClick: (String) -> Unit,
+    onAddCity: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
@@ -589,6 +574,23 @@ fun CityStrip(
                 }
             }
         }
+        item(key = "city_strip_add") {
+            AddActionCard(
+                label = stringResource(R.string.world_add_city),
+                onClick = onAddCity,
+                compact = true,
+                testTag = "city_strip_add_button",
+                modifier = if (cities.isEmpty()) {
+                    Modifier
+                        .fillParentMaxWidth()
+                        .height(92.dp)
+                } else {
+                    Modifier
+                        .width(baseWidth)
+                        .height(baseHeight)
+                }
+            )
+        }
     }
 }
 
@@ -632,7 +634,7 @@ fun AdaptiveCityList(
     val expandedHeight = baseHeight * 2f // exact 2x height
     val halfExpandedHeightPx = with(density) { (expandedHeight * 0.5f).toPx() }.coerceAtLeast(1f)
 
-    val homeItemIndex = if (showAddAction) 1 else 0
+    val homeItemIndex = 0
     val rawCollapse by remember(listState, homeItemIndex, halfExpandedHeightPx) {
         derivedStateOf {
             when {
@@ -658,7 +660,12 @@ fun AdaptiveCityList(
                 maxWidth >= 500.dp -> 2
                 else -> 1
             }
-            val rows = remember(otherCities, cols) { otherCities.chunked(cols) }
+            val gridSlots: List<CityItem?> = remember(otherCities, showAddAction, cities) {
+                if (cities.isEmpty()) emptyList()
+                else if (showAddAction) otherCities.map<CityItem, CityItem?> { it } + null
+                else otherCities
+            }
+            val rows = remember(gridSlots, cols) { gridSlots.chunked(cols) }
 
             LazyColumn(
                 state = listState,
@@ -670,42 +677,10 @@ fun AdaptiveCityList(
                 },
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (showAddAction) {
-                    item(key = "add_city_header") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            IconButton(
-                                onClick = onAddCity,
-                                modifier = Modifier.testTag("city_list_add_button")
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(c.surface2)
-                                        .border(1.dp, c.border, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = stringResource(R.string.world_add_city),
-                                        tint = c.text,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 if (homeCity != null) {
                     item(key = "home_${homeCity.id}") {
                         val expandFactor = 1f - collapse
                         val heroHeight = lerp(expandedHeight, baseHeight, collapse)
-                        // On single column keep full width (avoid empty margin); on multi-column
-                        // give hero full span so it stands prominently wider than regular tiles
                         CityRow(
                             city = homeCity,
                             isHome = true,
@@ -725,31 +700,59 @@ fun AdaptiveCityList(
                     }
                 }
 
-                items(rows, key = { row -> row.joinToString("_") { it.id } }) { rowCities ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowCities.forEach { city ->
-                            CityRow(
-                                city = city,
-                                isHome = false,
-                                isSelected = city.id == selectedCityId,
-                                homeZoneId = homeZoneId,
-                                simInstantMs = simInstantMs,
-                                effectiveStyle = cityClockOverrides[city.id] ?: globalClockStyle,
-                                clockFormat = clockFormat,
-                                showSeconds = showSeconds,
-                                analogDial = analogDial,
-                                heroExpandFactor = 0f,
-                                onClick = { onCityClick(city.id) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(baseHeight)
-                            )
-                        }
-                        if (rowCities.size < cols) {
-                            repeat(cols - rowCities.size) { Spacer(modifier = Modifier.weight(1f)) }
+                if (cities.isEmpty() && showAddAction) {
+                    item(key = "city_list_empty_add") {
+                        AddActionCard(
+                            label = stringResource(R.string.world_add_city),
+                            onClick = onAddCity,
+                            testTag = "city_list_add_button",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(136.dp)
+                        )
+                    }
+                } else {
+                    items(
+                        rows,
+                        key = { row -> row.joinToString("_") { it?.id ?: "add" } }
+                    ) { rowSlots ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowSlots.forEach { slotCity ->
+                                if (slotCity != null) {
+                                    CityRow(
+                                        city = slotCity,
+                                        isHome = false,
+                                        isSelected = slotCity.id == selectedCityId,
+                                        homeZoneId = homeZoneId,
+                                        simInstantMs = simInstantMs,
+                                        effectiveStyle = cityClockOverrides[slotCity.id] ?: globalClockStyle,
+                                        clockFormat = clockFormat,
+                                        showSeconds = showSeconds,
+                                        analogDial = analogDial,
+                                        heroExpandFactor = 0f,
+                                        onClick = { onCityClick(slotCity.id) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(baseHeight)
+                                    )
+                                } else {
+                                    AddActionCard(
+                                        label = stringResource(R.string.world_add_city),
+                                        onClick = onAddCity,
+                                        compact = true,
+                                        testTag = "city_list_add_button",
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(baseHeight)
+                                    )
+                                }
+                            }
+                            if (rowSlots.size < cols) {
+                                repeat(cols - rowSlots.size) { Spacer(modifier = Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
@@ -894,6 +897,7 @@ fun CityRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CityDetailSheet(
     city: CityItem,
@@ -987,39 +991,75 @@ fun CityDetailSheet(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!isHome) {
-                ActionButton(
-                    text = stringResource(R.string.world_set_home),
-                    variant = ActionVariant.PRIMARY,
-                    onClick = onSetHome,
-                    testTag = "city_set_home_button"
-                )
-            }
-            IconToggleButton(
-                checked = city.isFavorite,
-                onCheckedChange = { onToggleFavorite() },
-                modifier = Modifier.testTag("city_favorite_button")
-            ) {
-                Icon(
-                    imageVector = if (city.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                    contentDescription = stringResource(R.string.world_favorite),
-                    tint = if (city.isFavorite) c.warning else c.muted,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            if (canRemove && !isHome) {
-                Spacer(modifier = Modifier.weight(1f))
-                ActionButton(
-                    text = stringResource(R.string.world_remove_city),
-                    variant = ActionVariant.DANGER,
-                    onClick = onRemove,
-                    testTag = "city_remove_button"
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            if (maxWidth < 360.dp && !isHome && canRemove) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    ActionButton(
+                        text = stringResource(R.string.world_set_home),
+                        variant = ActionVariant.PRIMARY,
+                        onClick = onSetHome,
+                        testTag = "city_set_home_button"
+                    )
+                    IconToggleButton(
+                        checked = city.isFavorite,
+                        onCheckedChange = { onToggleFavorite() },
+                        modifier = Modifier.testTag("city_favorite_button")
+                    ) {
+                        Icon(
+                            imageVector = if (city.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                            contentDescription = stringResource(R.string.world_favorite),
+                            tint = if (city.isFavorite) c.warning else c.muted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    ActionButton(
+                        text = stringResource(R.string.world_remove_city),
+                        variant = ActionVariant.DANGER,
+                        onClick = onRemove,
+                        testTag = "city_remove_button"
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!isHome) {
+                        ActionButton(
+                            text = stringResource(R.string.world_set_home),
+                            variant = ActionVariant.PRIMARY,
+                            onClick = onSetHome,
+                            testTag = "city_set_home_button"
+                        )
+                    }
+                    IconToggleButton(
+                        checked = city.isFavorite,
+                        onCheckedChange = { onToggleFavorite() },
+                        modifier = Modifier.testTag("city_favorite_button")
+                    ) {
+                        Icon(
+                            imageVector = if (city.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                            contentDescription = stringResource(R.string.world_favorite),
+                            tint = if (city.isFavorite) c.warning else c.muted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    if (canRemove) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        ActionButton(
+                            text = stringResource(R.string.world_remove_city),
+                            variant = ActionVariant.DANGER,
+                            onClick = onRemove,
+                            testTag = "city_remove_button"
+                        )
+                    }
+                }
             }
         }
     }

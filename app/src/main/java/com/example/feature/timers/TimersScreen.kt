@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AppReferenceData
+import com.example.design.AddActionCard
 import com.example.design.BadgeTone
 import com.example.design.DaylightTextField
 import com.example.design.DaylightTheme
@@ -518,35 +519,12 @@ private fun TimerAddTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val c = DaylightTheme.colors
-    Surface(
+    AddActionCard(
+        label = stringResource(R.string.timer_add),
         onClick = onClick,
-        shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
-        color = c.accent.copy(alpha = 0.06f),
-        border = BorderStroke(1.dp, c.accent.copy(alpha = 0.45f)),
-        modifier = modifier
-            .height(232.dp)
-            .testTag("timer_add_tile")
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = null,
-                tint = c.accent,
-                modifier = Modifier.size(30.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.timer_add),
-                style = MaterialTheme.typography.titleSmall,
-                color = c.accent
-            )
-        }
-    }
+        testTag = "timer_add_tile",
+        modifier = modifier.height(232.dp)
+    )
 }
 
 @Composable

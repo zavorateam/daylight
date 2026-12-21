@@ -63,7 +63,8 @@ class DaylightClockViewModel(
     private val wallClockProvider: () -> Long = { System.currentTimeMillis() },
     private val repository: DaylightLocalRepository? = null,
     private val scheduler: AlarmTimerScheduler = NoOpAlarmTimerScheduler,
-    private val onStopRingAudio: () -> Unit = {},
+    private val onStopRingAudio: (Long?, Long?) -> Unit = { _, _ -> },
+    private val onClearActiveAlarm: (Long, Long, com.example.platform.ActiveAlarmPhase) -> Unit = { _, _, _ -> },
     private val defaultAlarmLabel: String = "Alarm",
     private val defaultTimerLabel: String = "Timer",
     private val timerCompletedFormat: (String) -> String = { "Completed at $it" },
@@ -370,7 +371,98 @@ class DaylightClockViewModel(
         _uiState.update { it.copy(deliveryStatus = status) }
     }
 
-    fun openAlarmFromIntent(alarmId: Long) {
+    fun reconcileActiveAlarmState(record: com.example.platform.ActiveAlarmRecord) {
+        if (!record.isRinging) {
+            _uiState.update { state ->
+                if (state.ringingAlarm == null) state
+                else state.copy(
+                    ringingAlarm = null,
+                    ringingStartedAtElapsedMs = 0L,
+                    ringingToken = 0L,
+                    ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.IDLE,
+                    ringingNotificationPosted = true
+                )
+            }
+            return
+        }
+
+        val current = _uiState.value
+        val existing = current.alarms.firstOrNull { it.id == record.alarmId }
+            ?: current.ringingAlarm?.takeIf { it.id == record.alarmId }
+        if (existing != null) {
+            val resolvedAlarm = if (existing.dawnMode != record.dawnMode || existing.label != record.label) {
+                existing.copy(
+                    dawnMode = record.dawnMode,
+                    label = record.label.ifBlank { existing.label }
+                )
+            } else existing
+            _uiState.update {
+                it.copy(
+                    ringingAlarm = resolvedAlarm,
+                    ringingStartedAtElapsedMs = record.startedAtElapsedMs,
+                    ringingToken = record.generationToken,
+                    ringingAudioStatus = record.audioStatus,
+                    ringingNotificationPosted = record.notificationPosted
+                )
+            }
+        } else if (repository != null) {
+            viewModelScope.launch {
+                val loaded = repository.getAlarm(record.alarmId) ?: AlarmItem(
+                    id = record.alarmId,
+                    hour24 = 0,
+                    minute = 0,
+                    label = record.label.ifBlank { defaultAlarmLabel },
+                    repeatDays = emptySet(),
+                    enabled = false,
+                    soundName = SYSTEM_DEFAULT_ALARM_SOUND,
+                    volume = record.volume,
+                    fadeIn = record.fadeIn,
+                    vibration = record.vibration,
+                    snoozeMinutes = record.snoozeMinutes,
+                    autoStopMinutes = record.autoStopMinutes,
+                    smartWake = false,
+                    dawnMode = record.dawnMode
+                )
+                _uiState.update {
+                    it.copy(
+                        ringingAlarm = loaded.copy(dawnMode = record.dawnMode),
+                        ringingStartedAtElapsedMs = record.startedAtElapsedMs,
+                        ringingToken = record.generationToken,
+                        ringingAudioStatus = record.audioStatus,
+                        ringingNotificationPosted = record.notificationPosted
+                    )
+                }
+            }
+        } else {
+            val fallback = AlarmItem(
+                id = record.alarmId,
+                hour24 = 0,
+                minute = 0,
+                label = record.label.ifBlank { defaultAlarmLabel },
+                repeatDays = emptySet(),
+                enabled = false,
+                soundName = SYSTEM_DEFAULT_ALARM_SOUND,
+                volume = record.volume,
+                fadeIn = record.fadeIn,
+                vibration = record.vibration,
+                snoozeMinutes = record.snoozeMinutes,
+                autoStopMinutes = record.autoStopMinutes,
+                smartWake = false,
+                dawnMode = record.dawnMode
+            )
+            _uiState.update {
+                it.copy(
+                    ringingAlarm = fallback,
+                    ringingStartedAtElapsedMs = record.startedAtElapsedMs,
+                    ringingToken = record.generationToken,
+                    ringingAudioStatus = record.audioStatus,
+                    ringingNotificationPosted = record.notificationPosted
+                )
+            }
+        }
+    }
+
+    fun openAlarmFromIntent(alarmId: Long, generationToken: Long = 0L) {
         val requestRevision = navigationRevision.incrementAndGet()
         val existing = _uiState.value.alarms.firstOrNull { it.id == alarmId }
         if (existing != null) {
@@ -380,7 +472,9 @@ class DaylightClockViewModel(
                     route = AppRoute.ALARMS,
                     downMenuStack = emptyList(),
                     alarmDraft = null,
-                    ringingAlarm = existing
+                    ringingAlarm = existing,
+                    ringingToken = if (generationToken > 0L) generationToken else it.ringingToken,
+                    ringingStartedAtElapsedMs = if (it.ringingStartedAtElapsedMs > 0L) it.ringingStartedAtElapsedMs else elapsedRealtimeProvider()
                 )
             }
         } else if (repository != null) {
@@ -394,10 +488,15 @@ class DaylightClockViewModel(
                         it.copy(
                             previousRoute = if (it.route == AppRoute.ALARMS) it.previousRoute else it.route,
                             route = AppRoute.ALARMS,
-                            ringingAlarm = loaded
+                            ringingAlarm = loaded,
+                            ringingToken = if (generationToken > 0L) generationToken else it.ringingToken,
+                            ringingStartedAtElapsedMs = if (it.ringingStartedAtElapsedMs > 0L) it.ringingStartedAtElapsedMs else elapsedRealtimeProvider()
                         )
                     } else {
-                        it.copy(ringingAlarm = loaded)
+                        it.copy(
+                            ringingAlarm = loaded,
+                            ringingToken = if (generationToken > 0L) generationToken else it.ringingToken
+                        )
                     }
                 }
             }
@@ -553,7 +652,8 @@ class DaylightClockViewModel(
             vibration = prefs.defaultAlarmVibration,
             snoozeMinutes = prefs.defaultSnoozeMinutes,
             autoStopMinutes = prefs.defaultAutoStopMinutes,
-            smartWake = false
+            smartWake = false,
+            dawnMode = false
         )
         _uiState.update {
             it.copy(alarmDraft = draft, downMenuStack = listOf(DownMenuRoute.AlarmEditor))
@@ -575,7 +675,8 @@ class DaylightClockViewModel(
             vibration = alarm.vibration,
             snoozeMinutes = alarm.snoozeMinutes,
             autoStopMinutes = alarm.autoStopMinutes,
-            smartWake = alarm.smartWake
+            smartWake = alarm.smartWake,
+            dawnMode = alarm.dawnMode
         )
         _uiState.update {
             it.copy(alarmDraft = draft, downMenuStack = listOf(DownMenuRoute.AlarmEditor))
@@ -611,7 +712,8 @@ class DaylightClockViewModel(
                             vibration = d.vibration,
                             snoozeMinutes = d.snoozeMinutes,
                             autoStopMinutes = d.autoStopMinutes,
-                            smartWake = d.smartWake
+                            smartWake = d.smartWake,
+                            dawnMode = d.dawnMode
                         )
                         savedAlarm = edited
                         edited
@@ -631,7 +733,8 @@ class DaylightClockViewModel(
                     vibration = d.vibration,
                     snoozeMinutes = d.snoozeMinutes,
                     autoStopMinutes = d.autoStopMinutes,
-                    smartWake = d.smartWake
+                    smartWake = d.smartWake,
+                    dawnMode = d.dawnMode
                 )
                 savedAlarm = created
                 listOf(created) + state.alarms
@@ -701,21 +804,40 @@ class DaylightClockViewModel(
     }
 
     fun stopRinging() {
-        _uiState.value.ringingAlarm?.let { scheduler.cancelAlarmAutoStop(it.id) }
-        onStopRingAudio()
-        _uiState.update { it.copy(ringingAlarm = null) }
+        val current = _uiState.value.ringingAlarm
+        val token = _uiState.value.ringingToken
+        if (current != null) {
+            scheduler.cancelAlarmAutoStop(current.id)
+            onClearActiveAlarm(current.id, token, com.example.platform.ActiveAlarmPhase.DISMISSED)
+        }
+        onStopRingAudio(current?.id, token.takeIf { it > 0L })
+        _uiState.update {
+            it.copy(
+                ringingAlarm = null,
+                ringingStartedAtElapsedMs = 0L,
+                ringingToken = 0L,
+                ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.IDLE,
+                ringingNotificationPosted = true
+            )
+        }
     }
 
     fun snoozeRinging() {
         val current = _uiState.value.ringingAlarm ?: return
+        val token = _uiState.value.ringingToken
         val mins = current.snoozeMinutes
         scheduler.cancelAlarmAutoStop(current.id)
-        onStopRingAudio()
+        onClearActiveAlarm(current.id, token, com.example.platform.ActiveAlarmPhase.SNOOZED)
+        onStopRingAudio(current.id, token.takeIf { it > 0L })
         val trigger = AlarmScheduleCalculator.computeSnoozeTrigger(wallClockProvider(), mins)
         scheduler.scheduleSnooze(current, trigger)
         _uiState.update { state ->
             state.copy(
                 ringingAlarm = null,
+                ringingStartedAtElapsedMs = 0L,
+                ringingToken = 0L,
+                ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.IDLE,
+                ringingNotificationPosted = true,
                 toast = UiText.Resource(R.string.alarm_snoozed_toast, mins)
             )
         }
@@ -1681,6 +1803,7 @@ class DaylightClockViewModel(
             .put("globalClockStyle", prefs.globalClockStyle.name)
             .put("homeScreenTab", prefs.homeScreenTab.name)
             .put("worldClockDefaultMode", prefs.worldClockDefaultMode.name)
+            .put("showWakeUpAlarmCard", prefs.showWakeUpAlarmCard)
             .put("screenCornerRadiusDp", prefs.screenCornerRadiusDp)
             .put("offlineMode", prefs.appOfflineMode)
         root.put("preferences", prefsJson)
@@ -1697,6 +1820,7 @@ class DaylightClockViewModel(
                     .put("label", a.label)
                     .put("enabled", a.enabled)
                     .put("sound", a.soundName)
+                    .put("dawnMode", a.dawnMode)
                     .put("repeatDays", org.json.JSONArray(a.repeatDays.toList()))
             )
         }
@@ -1804,6 +1928,54 @@ class DaylightClockViewModel(
                 }.orEmpty(),
                 wakeStatusLabel = state.wake.recommendation?.meta?.recommendationStatus.orEmpty(),
                 wakeShowSecondary = wakeCfg?.showSecondaryField ?: true,
+                updatedAtEpochMs = wallClockProvider()
+            )
+        )
+        val defaultWidgetPalette = when (state.preferences.paletteId) {
+            com.example.domain.ThemePaletteId.OCEAN -> com.example.domain.WidgetPaletteId.OCEAN
+            com.example.domain.ThemePaletteId.GRAPHITE, com.example.domain.ThemePaletteId.AMOLED_BLACK -> com.example.domain.WidgetPaletteId.GRAPHITE
+            com.example.domain.ThemePaletteId.SUNRISE -> com.example.domain.WidgetPaletteId.CORAL
+            else -> com.example.domain.WidgetPaletteId.MIDNIGHT_PLUM
+        }
+        val use24Hour = state.preferences.clockFormat == com.example.domain.ClockFormat.H24
+        val hasHomeCityCoords = configuredHome?.hasVerifiedCoordinates == true
+        val observerConfirmed = state.wake.observerLocationConfirmed
+        val resolvedLat = when {
+            observerConfirmed -> state.wake.latitudeDeg
+            hasHomeCityCoords -> configuredHome.lat
+            else -> Double.NaN
+        }
+        val resolvedLon = when {
+            observerConfirmed -> state.wake.longitudeDeg
+            hasHomeCityCoords -> configuredHome.lon
+            else -> Double.NaN
+        }
+        val resolvedZone = if (observerConfirmed) state.wake.timezone else homeZoneId
+        val hasConfirmedWakeSchedule = state.wake.recommendation != null || state.wake.loggedSessions.isNotEmpty()
+        val scheduledWakeMin = when {
+            nextAlarm != null && nextAlarm.enabled -> nextAlarm.hour24 * 60 + nextAlarm.minute
+            state.wake.recommendation != null -> (state.wake.windowStartMinutesOfDay + state.wake.windowEndMinutesOfDay) / 2
+            else -> null
+        }
+        val earthCfg = state.widgets.firstOrNull { it.family == com.example.domain.WidgetFamily.EARTH }
+        val timelineCfg = state.widgets.firstOrNull { it.family == com.example.domain.WidgetFamily.DAY_TIMELINE }
+        store.saveRichContext(
+            com.example.platform.widgets.WidgetRichContext(
+                observerLocationConfirmed = observerConfirmed || hasHomeCityCoords,
+                observerLat = resolvedLat,
+                observerLon = resolvedLon,
+                observerZoneId = resolvedZone,
+                locationLabel = if (observerConfirmed) state.wake.addressLabel.ifBlank { homeCityName } else homeCityName,
+                scheduledBedMinutes = if (hasConfirmedWakeSchedule) state.wake.bedMinutesOfDay else null,
+                scheduledWakeMinutes = scheduledWakeMin,
+                hasConfirmedSchedule = nextAlarm?.enabled == true || hasConfirmedWakeSchedule,
+                activeRingingAlarmLabel = state.ringingAlarm?.label,
+                defaultPaletteId = defaultWidgetPalette,
+                use24Hour = use24Hour,
+                earthPaletteId = earthCfg?.paletteId ?: defaultWidgetPalette,
+                earthShowSecondary = earthCfg?.showSecondaryField ?: true,
+                timelinePaletteId = timelineCfg?.paletteId ?: defaultWidgetPalette,
+                timelineShowSecondary = timelineCfg?.showSecondaryField ?: true,
                 updatedAtEpochMs = wallClockProvider()
             )
         )
@@ -2222,7 +2394,8 @@ class DaylightClockViewModel(
     class Factory(
         private val repository: DaylightLocalRepository,
         private val scheduler: AlarmTimerScheduler,
-        private val onStopRingAudio: () -> Unit,
+        private val onStopRingAudio: (Long?, Long?) -> Unit,
+        private val onClearActiveAlarm: (Long, Long, com.example.platform.ActiveAlarmPhase) -> Unit = { _, _, _ -> },
         private val defaultAlarmLabel: String = "Alarm",
         private val defaultTimerLabel: String = "Timer",
         private val timerCompletedFormat: (String) -> String = { "Completed at $it" },
@@ -2239,6 +2412,7 @@ class DaylightClockViewModel(
                 repository = repository,
                 scheduler = scheduler,
                 onStopRingAudio = onStopRingAudio,
+                onClearActiveAlarm = onClearActiveAlarm,
                 defaultAlarmLabel = defaultAlarmLabel,
                 defaultTimerLabel = defaultTimerLabel,
                 timerCompletedFormat = timerCompletedFormat,

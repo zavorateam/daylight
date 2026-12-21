@@ -311,7 +311,7 @@
     <string name="setting_privacy_toast_clear">Historial de notificaciones y temporizadores borrado</string>
     <string name="history_cleared_toast">Historial de notificaciones y temporizadores borrado</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v8 · 5 widgets · Keystore</string>
+    <string name="setting_about_phase">Room v10 · 5 widgets · Keystore</string>
     <string name="setting_about_model">Modelo de despertar</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -614,4 +614,47 @@
     <string name="wake_cfg_last_activity_observed">Conozco la hora de la última actividad</string>
     <string name="wake_cfg_last_activity_observed_note">Desactivado por defecto. No sustituyas una medición por un intervalo supuesto.</string>
     <string name="wake_cfg_set_anchor">Fijar anclaje</string>
+
+    <!-- DL-080 / DL-081 / DL-082 -->
+    <string name="action_refresh">Actualizar</string>
+    <string name="alarm_dawn_ringing_badge">Amanecer</string>
+    <string name="alarm_field_dawn">Modo Amanecer</string>
+    <string name="alarm_field_dawn_hint">Brillo cálido gradual en pantalla y volumen progresivo</string>
+    <string name="alarm_ringing_audio_error_hint">No se pudo reproducir el audio. Revisa el volumen.</string>
+    <string name="alarm_ringing_no_notif_hint">Las notificaciones están desactivadas.</string>
+    <string name="alarm_ringing_vibrate_fallback">Sonido no disponible — vibración activa.</string>
+    <string name="notif_alarm_autostopped_msg">Detenida automáticamente a las %1$s</string>
+    <string name="notif_alarm_autostopped_title">Alarma detenida: %1$s</string>
+    <string name="widget_add_to_home">Añadir</string>
+    <string name="widget_catalog_title">Añadir a inicio</string>
+    <string name="widget_earth_title">Tierra · Día/Noche</string>
+    <string name="widget_installed_empty_desc">Añade un widget abajo o desde el selector del lanzador.</string>
+    <string name="widget_installed_empty_title">Sin widgets instalados</string>
+    <string name="widget_installed_title">Widgets instalados</string>
+    <string name="widget_instance_id_label">Instancia #%1$d</string>
+    <string name="widget_marker_bed">Dormir</string>
+    <string name="widget_marker_sunrise">Amanecer</string>
+    <string name="widget_marker_sunset">Ocaso</string>
+    <string name="widget_marker_wake">Despertar</string>
+    <string name="widget_no_alarm_short">Off</string>
+    <string name="widget_palette_coral">Coral</string>
+    <string name="widget_palette_graphite">Grafito</string>
+    <string name="widget_palette_label">Paleta</string>
+    <string name="widget_palette_ocean">Océano</string>
+    <string name="widget_palette_plum">Ciruela</string>
+    <string name="widget_pin_manual_badge">Manual</string>
+    <string name="widget_pin_unavailable_note">El lanzador no permite fijar widgets directamente. Mantén pulsada la pantalla de inicio.</string>
+    <string name="widget_solar_day">Día</string>
+    <string name="widget_solar_night">Noche</string>
+    <string name="widget_solar_polar_day">Día polar</string>
+    <string name="widget_solar_polar_night">Noche polar</string>
+    <string name="widget_state_idle">Inactivo</string>
+    <string name="widget_state_stale">Antiguo</string>
+    <string name="widget_timeline_empty_hint">Confirma ubicación y horario para mostrar marcas.</string>
+    <string name="widget_timeline_location_unconfirmed">Sin ubicación</string>
+    <string name="widget_timeline_need_location">Confirma ubicación para horas solares</string>
+    <string name="widget_timeline_no_schedule">Sin alarma o ventana activa</string>
+    <string name="widget_timeline_title">Línea del día</string>
+    <string name="alarm_add_wake_card">Añadir alarma Daylight Wake-up</string>
+    <string name="setting_alarm_show_wake_card">Tarjeta Daylight Wake-up</string>
 </resources>

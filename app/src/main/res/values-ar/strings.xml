@@ -311,7 +311,7 @@
     <string name="setting_privacy_toast_clear">تم مسح سجل الإشعارات والمؤقتات</string>
     <string name="history_cleared_toast">تم مسح سجل الإشعارات والمؤقتات</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v8 · 5 ودجت · Keystore</string>
+    <string name="setting_about_phase">Room v10 · 5 ودجت · Keystore</string>
     <string name="setting_about_model">نموذج الاستيقاظ</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -614,4 +614,47 @@
     <string name="wake_cfg_last_activity_observed">وقت آخر نشاط معروف</string>
     <string name="wake_cfg_last_activity_observed_note">معطّل افتراضياً. لا تستبدل القياس بمدة مفترضة.</string>
     <string name="wake_cfg_set_anchor">تعيين المرساة</string>
+
+    <!-- DL-080 / DL-081 / DL-082 -->
+    <string name="action_refresh">تحديث</string>
+    <string name="alarm_dawn_ringing_badge">الفجر</string>
+    <string name="alarm_field_dawn">وضع الفجر</string>
+    <string name="alarm_field_dawn_hint">توهج دافئ تدريجي للشاشة ورفع ناعم للصوت</string>
+    <string name="alarm_ringing_audio_error_hint">تعذر تشغيل صوت المنبه. تحقق من مستوى الصوت.</string>
+    <string name="alarm_ringing_no_notif_hint">الإشعارات متوقفة لهذا التطبيق.</string>
+    <string name="alarm_ringing_vibrate_fallback">الصوت غير متاح — الاهتزاز نشط.</string>
+    <string name="notif_alarm_autostopped_msg">توقف تلقائياً في %1$s</string>
+    <string name="notif_alarm_autostopped_title">إيقاف تلقائي: %1$s</string>
+    <string name="widget_add_to_home">إضافة</string>
+    <string name="widget_catalog_title">إضافة إلى الشاشة</string>
+    <string name="widget_earth_title">الأرض · ليل ونهار</string>
+    <string name="widget_installed_empty_desc">أضف أداة من الأسفل أو من مشغّل التطبيقات لإدارتها هنا.</string>
+    <string name="widget_installed_empty_title">لا توجد أدوات مضافة</string>
+    <string name="widget_installed_title">الأدوات المثبتة</string>
+    <string name="widget_instance_id_label">نسخة #%1$d</string>
+    <string name="widget_marker_bed">نوم</string>
+    <string name="widget_marker_sunrise">شروق</string>
+    <string name="widget_marker_sunset">غروب</string>
+    <string name="widget_marker_wake">استيقاظ</string>
+    <string name="widget_no_alarm_short">إيقاف</string>
+    <string name="widget_palette_coral">مرجاني</string>
+    <string name="widget_palette_graphite">جرافيت</string>
+    <string name="widget_palette_label">الألوان</string>
+    <string name="widget_palette_ocean">محيط</string>
+    <string name="widget_palette_plum">برقوقي</string>
+    <string name="widget_pin_manual_badge">يدوي</string>
+    <string name="widget_pin_unavailable_note">المشغّل لا يدعم التثبيت المباشر. اضغط مطولاً على الشاشة الرئيسية.</string>
+    <string name="widget_solar_day">نهار</string>
+    <string name="widget_solar_night">ليل</string>
+    <string name="widget_solar_polar_day">نهار قطبي</string>
+    <string name="widget_solar_polar_night">ليل قطبي</string>
+    <string name="widget_state_idle">خامل</string>
+    <string name="widget_state_stale">قديم</string>
+    <string name="widget_timeline_empty_hint">أكد الموقع والجدول لعرض العلامات.</string>
+    <string name="widget_timeline_location_unconfirmed">بلا موقع</string>
+    <string name="widget_timeline_need_location">أكد الموقع لحساب الشمس</string>
+    <string name="widget_timeline_no_schedule">لا يوجد منبه أو نافذة نشطة</string>
+    <string name="widget_timeline_title">الجدول اليومي</string>
+    <string name="alarm_add_wake_card">إضافة منبه Daylight Wake-up</string>
+    <string name="setting_alarm_show_wake_card">بطاقة Daylight Wake-up</string>
 </resources>

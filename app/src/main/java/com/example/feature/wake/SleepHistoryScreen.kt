@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.design.ActionButton
 import com.example.design.ActionVariant
+import com.example.design.AddActionCard
 import com.example.design.BadgeTone
 import com.example.design.DaylightTheme
 import com.example.design.StatusBadge
@@ -136,18 +137,16 @@ fun SleepHistoryScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ActionButton(
-                text = stringResource(R.string.wake_log_sleep_action),
-                variant = ActionVariant.PRIMARY,
-                icon = Icons.Rounded.Add,
-                onClick = onAddSession,
-                testTag = "sleep_add_session_button"
-            )
-        }
+        AddActionCard(
+            label = stringResource(R.string.wake_log_sleep_action),
+            onClick = onAddSession,
+            compact = true,
+            testTag = "sleep_add_session_button",
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .height(84.dp)
+        )
 
         if (completed.isEmpty()) {
             Surface(

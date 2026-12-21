@@ -88,9 +88,19 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
         state.wake.targetTime,
         state.wake.windowStart,
         state.wake.windowEnd,
+        state.wake.observerLocationConfirmed,
+        state.wake.latitudeDeg,
+        state.wake.longitudeDeg,
+        state.wake.bedMinutesOfDay,
+        state.wake.windowStartMinutesOfDay,
+        state.wake.windowEndMinutesOfDay,
         state.savedCities,
         state.homeCityId,
-        state.widgets
+        state.widgets,
+        state.preferences.paletteId,
+        state.preferences.themeMode,
+        state.preferences.clockFormat,
+        state.ringingAlarm
     ) {
         viewModel.syncWidgetsSnapshot()
     }
@@ -183,6 +193,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     clockFormat = prefs.clockFormat,
                                     showLabel = prefs.showAlarmLabel,
                                     showRepeatDays = prefs.showAlarmRepeatDays,
+                                    showWakeUpCard = prefs.showWakeUpAlarmCard,
                                     onToggleAlarm = { id, enabled ->
                                         if (!enabled) {
                                             pendingAlarmEnableIds = pendingAlarmEnableIds - id
@@ -348,9 +359,14 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     widgets = state.widgets,
                                     showSettingsNav = state.previousRoute == AppRoute.SETTINGS,
                                     onSelectSettingsSection = viewModel::setSettingsSection,
-                                    onSizeChange = viewModel::updateWidgetSize,
                                     onOpenConfigurator = { id ->
                                         viewModel.pushDownMenu(DownMenuRoute.WidgetConfigurator(id))
+                                    },
+                                    onRefreshAll = {
+                                        viewModel.syncWidgetsSnapshot()
+                                    },
+                                    onRequestPin = { family ->
+                                        com.example.platform.widgets.WidgetUpdateCoordinator.requestPin(context, family)
                                     },
                                     onBack = viewModel::navigateBackFromSecondary
                                 )
@@ -603,7 +619,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                 onSetHome = { viewModel.setHomeCity(city.id) },
                                 onToggleFavorite = { viewModel.toggleFavoriteCity(city.id) },
                                 onRemove = { viewModel.removeCity(city.id) },
-                                canRemove = state.savedCityIds.size > 1
+                                canRemove = city.id in state.savedCityIds
                             )
                         }
                     }
@@ -620,12 +636,56 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                         )
                     }
                     is DownMenuRoute.WidgetConfigurator -> {
-                        val w = state.widgets.firstOrNull { it.id == topSheet.widgetId }
-                        if (w != null) {
+                        val parsedInst = com.example.feature.widgets.parseInstalledWidgetKey(topSheet.widgetId)
+                        if (parsedInst != null) {
+                            val store = remember(context) { com.example.platform.widgets.WidgetStateStore(context) }
+                            var instCfg by remember(parsedInst.appWidgetId) {
+                                mutableStateOf(store.loadInstanceConfig(parsedInst.appWidgetId, parsedInst.family))
+                            }
                             WidgetConfiguratorSheet(
-                                config = w,
-                                onUpdate = { tr -> viewModel.updateWidgetConfig(w.id, tr) }
+                                family = parsedInst.family,
+                                style = instCfg.style,
+                                paletteId = instCfg.paletteId,
+                                showSecondary = instCfg.showSecondary,
+                                appWidgetId = parsedInst.appWidgetId,
+                                onChangeStyle = { st ->
+                                    val updated = instCfg.copy(style = st)
+                                    instCfg = updated
+                                    store.saveInstanceConfig(updated)
+                                    com.example.platform.widgets.WidgetUpdateCoordinator.refreshInstance(
+                                        context, parsedInst.family, parsedInst.appWidgetId
+                                    )
+                                },
+                                onChangePalette = { pid ->
+                                    val updated = instCfg.copy(paletteId = pid)
+                                    instCfg = updated
+                                    store.saveInstanceConfig(updated)
+                                    com.example.platform.widgets.WidgetUpdateCoordinator.refreshInstance(
+                                        context, parsedInst.family, parsedInst.appWidgetId
+                                    )
+                                },
+                                onChangeSecondary = { sec ->
+                                    val updated = instCfg.copy(showSecondary = sec)
+                                    instCfg = updated
+                                    store.saveInstanceConfig(updated)
+                                    com.example.platform.widgets.WidgetUpdateCoordinator.refreshInstance(
+                                        context, parsedInst.family, parsedInst.appWidgetId
+                                    )
+                                }
                             )
+                        } else {
+                            val w = state.widgets.firstOrNull { it.id == topSheet.widgetId }
+                            if (w != null) {
+                                WidgetConfiguratorSheet(
+                                    family = w.family,
+                                    style = w.style,
+                                    paletteId = w.paletteId,
+                                    showSecondary = w.showSecondaryField,
+                                    onChangeStyle = { st -> viewModel.updateWidgetConfig(w.id) { it.copy(style = st) } },
+                                    onChangePalette = { pid -> viewModel.updateWidgetConfig(w.id) { it.copy(paletteId = pid) } },
+                                    onChangeSecondary = { sec -> viewModel.updateWidgetConfig(w.id) { it.copy(showSecondaryField = sec) } }
+                                )
+                            }
                         }
                     }
                     DownMenuRoute.WakeConfig -> {
@@ -674,6 +734,9 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                 AlarmRingingOverlay(
                     alarm = ringing,
                     clockFormat = prefs.clockFormat,
+                    startedAtElapsedMs = state.ringingStartedAtElapsedMs,
+                    audioStatus = state.ringingAudioStatus,
+                    notificationPosted = state.ringingNotificationPosted,
                     onSnooze = viewModel::snoozeRinging,
                     onStop = viewModel::stopRinging
                 )

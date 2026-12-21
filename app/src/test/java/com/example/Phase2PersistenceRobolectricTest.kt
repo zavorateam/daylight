@@ -69,7 +69,8 @@ class Phase2PersistenceRobolectricTest {
         assertEquals(true, defaultPrefs.showAlarmRepeatDays)
         assertEquals(true, defaultPrefs.showNavLabels)
         assertEquals(PrimaryTab.ALARMS, defaultPrefs.homeScreenTab)
-        assertEquals(WorldMode.COMBINED, defaultPrefs.worldClockDefaultMode)
+        assertEquals(WorldMode.LIST, defaultPrefs.worldClockDefaultMode)
+        assertEquals(true, defaultPrefs.showWakeUpAlarmCard)
 
         val updatedPrefs = AppPreferences(
             paletteId = ThemePaletteId.OCEAN,
@@ -78,7 +79,8 @@ class Phase2PersistenceRobolectricTest {
             showAlarmRepeatDays = false,
             showNavLabels = false,
             homeScreenTab = PrimaryTab.WORLD,
-            worldClockDefaultMode = WorldMode.GLOBE
+            worldClockDefaultMode = WorldMode.GLOBE,
+            showWakeUpAlarmCard = false
         )
         repo.savePreferences(updatedPrefs)
         val loaded = repo.observePreferences().first()
@@ -89,6 +91,7 @@ class Phase2PersistenceRobolectricTest {
         assertEquals(false, loaded.showNavLabels)
         assertEquals(PrimaryTab.WORLD, loaded.homeScreenTab)
         assertEquals(WorldMode.GLOBE, loaded.worldClockDefaultMode)
+        assertEquals(false, loaded.showWakeUpAlarmCard)
     }
 
     @Test

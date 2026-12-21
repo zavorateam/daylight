@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.domain.ClockStyle
 import com.example.domain.WidgetFamily
 import com.example.domain.WidgetInstanceConfig
+import com.example.domain.WidgetPaletteId
 import com.example.domain.WidgetSize
 
 data class WidgetSnapshot(
@@ -34,15 +35,42 @@ data class WidgetSnapshot(
 )
 
 /**
+ * Rich widget context stored separately from [WidgetSnapshot] to keep existing
+ * snapshot constructor/equality contracts stable while enabling Earth, Day Timeline,
+ * palette sync, and honest location/schedule state rendering (DL-080).
+ */
+data class WidgetRichContext(
+    val observerLocationConfirmed: Boolean = false,
+    val observerLat: Double = Double.NaN,
+    val observerLon: Double = Double.NaN,
+    val observerZoneId: String = java.util.TimeZone.getDefault().id,
+    val locationLabel: String = "",
+    val scheduledBedMinutes: Int? = null,
+    val scheduledWakeMinutes: Int? = null,
+    val hasConfirmedSchedule: Boolean = false,
+    val activeRingingAlarmLabel: String? = null,
+    val defaultPaletteId: WidgetPaletteId = WidgetPaletteId.MIDNIGHT_PLUM,
+    val use24Hour: Boolean = true,
+    val earthPaletteId: WidgetPaletteId = WidgetPaletteId.OCEAN,
+    val earthShowSecondary: Boolean = true,
+    val timelinePaletteId: WidgetPaletteId = WidgetPaletteId.MIDNIGHT_PLUM,
+    val timelineShowSecondary: Boolean = true,
+    val updatedAtEpochMs: Long = 0L
+)
+
+data class WidgetPerInstanceConfig(
+    val appWidgetId: Int,
+    val paletteId: WidgetPaletteId,
+    val style: ClockStyle = ClockStyle.DIGITAL,
+    val showSecondary: Boolean = true
+)
+
+/**
  * Pure time-math helpers for Android AppWidget Chronometer rendering.
  * Never relies on background second-by-second polling.
  */
 object WidgetTimeMath {
 
-    /**
-     * Converts an absolute wall-clock timer deadline into a [SystemClock.elapsedRealtime] base
-     * suitable for [android.widget.Chronometer] with `countDown = true`.
-     */
     fun timerChronometerBaseElapsed(
         deadlineEpochMs: Long,
         nowWallEpochMs: Long,
@@ -52,9 +80,6 @@ object WidgetTimeMath {
         return nowElapsedRealtimeMs + remainingMs
     }
 
-    /**
-     * Computes a [SystemClock.elapsedRealtime] base for a count-up stopwatch Chronometer.
-     */
     fun stopwatchChronometerBaseElapsed(
         running: Boolean,
         accumulatedMs: Long,
@@ -80,11 +105,23 @@ object WidgetTimeMath {
             String.format(java.util.Locale.ROOT, "%02d:%02d", m, sec)
         }
     }
+
+    fun isSnapshotStale(
+        updatedAtEpochMs: Long,
+        nowEpochMs: Long,
+        maxAgeMs: Long = STALE_THRESHOLD_MS
+    ): Boolean {
+        if (updatedAtEpochMs <= 0L) return true
+        return (nowEpochMs - updatedAtEpochMs) > maxAgeMs
+    }
+
+    const val STALE_THRESHOLD_MS: Long = 6L * 60L * 60L * 1000L // 6 hours
 }
 
 /**
- * Persists lightweight widget snapshots and per-family instance preferences
- * so OS-triggered AppWidget updates stay fast, deterministic, and independent of UI lifecycle.
+ * Persists lightweight widget snapshots, rich Earth/Timeline context, per-family defaults,
+ * and per-appWidgetId instance preferences so OS-triggered AppWidget updates stay fast,
+ * deterministic, and independent of UI lifecycle.
  */
 class WidgetStateStore(context: Context) {
 
@@ -153,6 +190,56 @@ class WidgetStateStore(context: Context) {
         )
     }
 
+    fun saveRichContext(ctx: WidgetRichContext) {
+        prefs.edit()
+            .putBoolean(KEY_RICH_LOC_CONFIRMED, ctx.observerLocationConfirmed)
+            .putString(KEY_RICH_LAT, if (ctx.observerLat.isFinite()) ctx.observerLat.toString() else null)
+            .putString(KEY_RICH_LON, if (ctx.observerLon.isFinite()) ctx.observerLon.toString() else null)
+            .putString(KEY_RICH_ZONE, ctx.observerZoneId)
+            .putString(KEY_RICH_LOC_LABEL, ctx.locationLabel)
+            .putInt(KEY_RICH_BED_MIN, ctx.scheduledBedMinutes ?: -1)
+            .putInt(KEY_RICH_WAKE_MIN, ctx.scheduledWakeMinutes ?: -1)
+            .putBoolean(KEY_RICH_HAS_SCHEDULE, ctx.hasConfirmedSchedule)
+            .putString(KEY_RICH_RINGING_LABEL, ctx.activeRingingAlarmLabel)
+            .putString(KEY_RICH_DEFAULT_PALETTE, ctx.defaultPaletteId.name)
+            .putBoolean(KEY_RICH_USE_24H, ctx.use24Hour)
+            .putString(KEY_RICH_EARTH_PALETTE, ctx.earthPaletteId.name)
+            .putBoolean(KEY_RICH_EARTH_SECONDARY, ctx.earthShowSecondary)
+            .putString(KEY_RICH_TIMELINE_PALETTE, ctx.timelinePaletteId.name)
+            .putBoolean(KEY_RICH_TIMELINE_SECONDARY, ctx.timelineShowSecondary)
+            .putLong(KEY_RICH_UPDATED_AT, ctx.updatedAtEpochMs)
+            .apply()
+    }
+
+    fun loadRichContext(): WidgetRichContext {
+        val lat = prefs.getString(KEY_RICH_LAT, null)?.toDoubleOrNull() ?: Double.NaN
+        val lon = prefs.getString(KEY_RICH_LON, null)?.toDoubleOrNull() ?: Double.NaN
+        val bed = prefs.getInt(KEY_RICH_BED_MIN, -1).takeIf { it in 0..1439 }
+        val wake = prefs.getInt(KEY_RICH_WAKE_MIN, -1).takeIf { it in 0..1439 }
+        val defaultPal = parsePalette(prefs.getString(KEY_RICH_DEFAULT_PALETTE, null), WidgetPaletteId.MIDNIGHT_PLUM)
+        val earthPal = parsePalette(prefs.getString(KEY_RICH_EARTH_PALETTE, null), WidgetPaletteId.OCEAN)
+        val timelinePal = parsePalette(prefs.getString(KEY_RICH_TIMELINE_PALETTE, null), defaultPal)
+        return WidgetRichContext(
+            observerLocationConfirmed = prefs.getBoolean(KEY_RICH_LOC_CONFIRMED, false),
+            observerLat = lat,
+            observerLon = lon,
+            observerZoneId = prefs.getString(KEY_RICH_ZONE, java.util.TimeZone.getDefault().id)
+                ?: java.util.TimeZone.getDefault().id,
+            locationLabel = prefs.getString(KEY_RICH_LOC_LABEL, "") ?: "",
+            scheduledBedMinutes = bed,
+            scheduledWakeMinutes = wake,
+            hasConfirmedSchedule = prefs.getBoolean(KEY_RICH_HAS_SCHEDULE, false),
+            activeRingingAlarmLabel = prefs.getString(KEY_RICH_RINGING_LABEL, null),
+            defaultPaletteId = defaultPal,
+            use24Hour = prefs.getBoolean(KEY_RICH_USE_24H, true),
+            earthPaletteId = earthPal,
+            earthShowSecondary = prefs.getBoolean(KEY_RICH_EARTH_SECONDARY, true),
+            timelinePaletteId = timelinePal,
+            timelineShowSecondary = prefs.getBoolean(KEY_RICH_TIMELINE_SECONDARY, true),
+            updatedAtEpochMs = prefs.getLong(KEY_RICH_UPDATED_AT, 0L)
+        )
+    }
+
     fun saveFamilyConfig(config: WidgetInstanceConfig) {
         val prefix = "cfg_${config.family.name.lowercase()}_"
         prefs.edit()
@@ -160,20 +247,22 @@ class WidgetStateStore(context: Context) {
             .putString("${prefix}style", config.style.name)
             .putInt("${prefix}opacity", config.opacityPercent)
             .putBoolean("${prefix}secondary", config.showSecondaryField)
+            .putString("${prefix}palette", config.paletteId.name)
             .apply()
     }
 
     fun applyFamilyConfigOverrides(defaults: List<WidgetInstanceConfig>): List<WidgetInstanceConfig> {
         return defaults.map { base ->
             val prefix = "cfg_${base.family.name.lowercase()}_"
-            if (!prefs.contains("${prefix}style")) return@map base
+            if (!prefs.contains("${prefix}style") && !prefs.contains("${prefix}palette")) return@map base
             val sz = runCatching { WidgetSize.valueOf(prefs.getString("${prefix}size", base.size.name)!!) }
                 .getOrDefault(base.size)
             val st = runCatching { ClockStyle.valueOf(prefs.getString("${prefix}style", base.style.name)!!) }
                 .getOrDefault(base.style)
             val op = prefs.getInt("${prefix}opacity", base.opacityPercent).coerceIn(45, 100)
             val sec = prefs.getBoolean("${prefix}secondary", base.showSecondaryField)
-            base.copy(size = sz, style = st, opacityPercent = op, showSecondaryField = sec)
+            val pal = parsePalette(prefs.getString("${prefix}palette", base.paletteId.name), base.paletteId)
+            base.copy(size = sz, style = st, opacityPercent = op, showSecondaryField = sec, paletteId = pal)
         }
     }
 
@@ -185,6 +274,54 @@ class WidgetStateStore(context: Context) {
         val raw = prefs.getString("cfg_${family.name.lowercase()}_style", ClockStyle.DIGITAL.name)
         return runCatching { ClockStyle.valueOf(raw ?: ClockStyle.DIGITAL.name) }
             .getOrDefault(ClockStyle.DIGITAL)
+    }
+
+    fun getFamilyPalette(family: WidgetFamily, fallback: WidgetPaletteId = defaultPaletteFor(family)): WidgetPaletteId {
+        return parsePalette(prefs.getString("cfg_${family.name.lowercase()}_palette", null), fallback)
+    }
+
+    fun saveInstanceConfig(config: WidgetPerInstanceConfig) {
+        val prefix = "inst_${config.appWidgetId}_"
+        prefs.edit()
+            .putString("${prefix}palette", config.paletteId.name)
+            .putString("${prefix}style", config.style.name)
+            .putBoolean("${prefix}secondary", config.showSecondary)
+            .apply()
+    }
+
+    fun loadInstanceConfig(appWidgetId: Int, family: WidgetFamily): WidgetPerInstanceConfig {
+        val prefix = "inst_${appWidgetId}_"
+        val familyPalette = getFamilyPalette(family, defaultPaletteFor(family))
+        val familyStyle = getFamilyStyle(family)
+        val familySec = isSecondaryVisible(family)
+        return WidgetPerInstanceConfig(
+            appWidgetId = appWidgetId,
+            paletteId = parsePalette(prefs.getString("${prefix}palette", null), familyPalette),
+            style = runCatching {
+                ClockStyle.valueOf(prefs.getString("${prefix}style", familyStyle.name) ?: familyStyle.name)
+            }.getOrDefault(familyStyle),
+            showSecondary = prefs.getBoolean("${prefix}secondary", familySec)
+        )
+    }
+
+    fun deleteInstanceConfig(appWidgetId: Int) {
+        val prefix = "inst_${appWidgetId}_"
+        prefs.edit()
+            .remove("${prefix}palette")
+            .remove("${prefix}style")
+            .remove("${prefix}secondary")
+            .apply()
+    }
+
+    private fun parsePalette(raw: String?, fallback: WidgetPaletteId): WidgetPaletteId {
+        if (raw.isNullOrBlank()) return fallback
+        return runCatching { WidgetPaletteId.valueOf(raw) }.getOrDefault(fallback)
+    }
+
+    private fun defaultPaletteFor(family: WidgetFamily): WidgetPaletteId = when (family) {
+        WidgetFamily.EARTH, WidgetFamily.WORLD -> WidgetPaletteId.OCEAN
+        WidgetFamily.ALARM -> WidgetPaletteId.CORAL
+        else -> WidgetPaletteId.MIDNIGHT_PLUM
     }
 
     companion object {
@@ -213,5 +350,22 @@ class WidgetStateStore(context: Context) {
         private const val KEY_WAKE_STATUS = "wake_status"
         private const val KEY_WAKE_SECONDARY = "wake_secondary"
         private const val KEY_UPDATED_AT = "updated_at"
+
+        private const val KEY_RICH_LOC_CONFIRMED = "rich_loc_confirmed"
+        private const val KEY_RICH_LAT = "rich_lat"
+        private const val KEY_RICH_LON = "rich_lon"
+        private const val KEY_RICH_ZONE = "rich_zone"
+        private const val KEY_RICH_LOC_LABEL = "rich_loc_label"
+        private const val KEY_RICH_BED_MIN = "rich_bed_min"
+        private const val KEY_RICH_WAKE_MIN = "rich_wake_min"
+        private const val KEY_RICH_HAS_SCHEDULE = "rich_has_schedule"
+        private const val KEY_RICH_RINGING_LABEL = "rich_ringing_label"
+        private const val KEY_RICH_DEFAULT_PALETTE = "rich_default_palette"
+        private const val KEY_RICH_USE_24H = "rich_use_24h"
+        private const val KEY_RICH_EARTH_PALETTE = "rich_earth_palette"
+        private const val KEY_RICH_EARTH_SECONDARY = "rich_earth_secondary"
+        private const val KEY_RICH_TIMELINE_PALETTE = "rich_timeline_palette"
+        private const val KEY_RICH_TIMELINE_SECONDARY = "rich_timeline_secondary"
+        private const val KEY_RICH_UPDATED_AT = "rich_updated_at"
     }
 }

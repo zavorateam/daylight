@@ -346,7 +346,7 @@
     <string name="setting_privacy_toast_clear">Notification and timer history cleared</string>
     <string name="history_cleared_toast">Notification and timer history cleared</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v8 · 5 widget families · Keystore</string>
+    <string name="setting_about_phase">Room v10 · 5 widget families · Keystore</string>
     <string name="setting_about_model">Wake-up model</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -649,4 +649,47 @@
     <string name="wake_cfg_last_activity_observed">I know the last activity time</string>
     <string name="wake_cfg_last_activity_observed_note">Disabled by default. Do not substitute an assumed offset for a measured observation.</string>
     <string name="wake_cfg_set_anchor">Set phase anchor</string>
+
+    <!-- DL-080 / DL-081 / DL-082 -->
+    <string name="action_refresh">Refresh</string>
+    <string name="alarm_dawn_ringing_badge">Dawn wake-up</string>
+    <string name="alarm_field_dawn">Dawn mode</string>
+    <string name="alarm_field_dawn_hint">Gradual warm screen glow and softer volume ramp</string>
+    <string name="alarm_ringing_audio_error_hint">Alarm audio could not play. Check device volume.</string>
+    <string name="alarm_ringing_no_notif_hint">Notifications are off for Daylight Clock.</string>
+    <string name="alarm_ringing_vibrate_fallback">Sound unavailable — vibrating instead.</string>
+    <string name="notif_alarm_autostopped_msg">Stopped automatically at %1$s</string>
+    <string name="notif_alarm_autostopped_title">Alarm auto-stopped: %1$s</string>
+    <string name="widget_add_to_home">Add</string>
+    <string name="widget_catalog_title">Add to home screen</string>
+    <string name="widget_earth_title">Earth · Day/Night</string>
+    <string name="widget_installed_empty_desc">Add a widget below or from your launcher widget picker to manage it here.</string>
+    <string name="widget_installed_empty_title">No widgets placed yet</string>
+    <string name="widget_installed_title">Placed widgets</string>
+    <string name="widget_instance_id_label">Instance #%1$d</string>
+    <string name="widget_marker_bed">Bed</string>
+    <string name="widget_marker_sunrise">Sunrise</string>
+    <string name="widget_marker_sunset">Sunset</string>
+    <string name="widget_marker_wake">Wake</string>
+    <string name="widget_no_alarm_short">Off</string>
+    <string name="widget_palette_coral">Coral</string>
+    <string name="widget_palette_graphite">Graphite</string>
+    <string name="widget_palette_label">Palette</string>
+    <string name="widget_palette_ocean">Ocean</string>
+    <string name="widget_palette_plum">Plum</string>
+    <string name="widget_pin_manual_badge">Manual add</string>
+    <string name="widget_pin_unavailable_note">Your launcher does not support one-tap pinning. Long-press the home screen to add widgets.</string>
+    <string name="widget_solar_day">Daylight</string>
+    <string name="widget_solar_night">Night</string>
+    <string name="widget_solar_polar_day">Polar day</string>
+    <string name="widget_solar_polar_night">Polar night</string>
+    <string name="widget_state_idle">Idle</string>
+    <string name="widget_state_stale">Stale</string>
+    <string name="widget_timeline_empty_hint">Confirm location and schedule to plot markers.</string>
+    <string name="widget_timeline_location_unconfirmed">No location</string>
+    <string name="widget_timeline_need_location">Confirm location for sun times</string>
+    <string name="widget_timeline_no_schedule">No active alarm or wake window</string>
+    <string name="widget_timeline_title">Day timeline</string>
+    <string name="alarm_add_wake_card">Add Daylight Wake-up alarm</string>
+    <string name="setting_alarm_show_wake_card">Daylight Wake-up card</string>
 </resources>

@@ -1,0 +1,177 @@
+package com.example
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import com.example.design.DaylightClockTheme
+import com.example.domain.AlarmDraft
+import com.example.domain.AlarmItem
+import com.example.domain.ClockFormat
+import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
+import com.example.feature.alarms.AlarmEditorSheet
+import com.example.feature.alarms.AlarmRingingMotion
+import com.example.feature.alarms.AlarmRingingOverlay
+import com.example.platform.ActiveAlarmAudioStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AlarmRingingUiRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun sampleAlarm(
+        label: String = "Morning Alarm",
+        dawnMode: Boolean = false,
+        hour24: Int = 7,
+        minute: Int = 30
+    ) = AlarmItem(
+        id = 1L,
+        hour24 = hour24,
+        minute = minute,
+        label = label,
+        repeatDays = setOf(1, 2, 3, 4, 5),
+        enabled = true,
+        soundName = SYSTEM_DEFAULT_ALARM_SOUND,
+        volume = 72,
+        fadeIn = true,
+        vibration = true,
+        snoozeMinutes = 10,
+        autoStopMinutes = 15,
+        smartWake = false,
+        dawnMode = dawnMode
+    )
+
+    @Test
+    fun motion_normalAndDawn_stayBoundedAndHonorReduceMotion() {
+        val t0 = AlarmRingingMotion.compute(0L, dawnMode = true, reduceMotion = false)
+        val t30 = AlarmRingingMotion.compute(30_000L, dawnMode = true, reduceMotion = false)
+        val t60 = AlarmRingingMotion.compute(60_000L, dawnMode = true, reduceMotion = false)
+        assertEquals(0f, t0.dawnProgress, 0.001f)
+        assertEquals(0.5f, t30.dawnProgress, 0.001f)
+        assertEquals(1f, t60.dawnProgress, 0.001f)
+        assertTrue(t60.glowAlpha > t0.glowAlpha)
+
+        for (ms in 0L..10_000L step 250L) {
+            val f = AlarmRingingMotion.compute(ms, dawnMode = false, reduceMotion = false)
+            assertTrue(f.digitScaleY in 0.92f..1.10f)
+            assertTrue(f.digitOffsetYPx in -12f..12f)
+        }
+
+        val reduced = AlarmRingingMotion.compute(1_500L, dawnMode = true, reduceMotion = true)
+        assertEquals(1.0f, reduced.digitScaleY, 0.0001f)
+        assertEquals(0.0f, reduced.digitOffsetYPx, 0.0001f)
+    }
+
+    @Test
+    fun palette_dawnProgressTransitionsFromDarkNightToWarmMorning() {
+        val start = AlarmRingingMotion.resolvePalette(dawnMode = true, dawnProgress = 0f)
+        val end = AlarmRingingMotion.resolvePalette(dawnMode = true, dawnProgress = 1f)
+        assertTrue(end.topCenter.red > start.topCenter.red)
+        assertTrue(end.topCenter.green > start.topCenter.green)
+    }
+
+    @Test
+    fun ringingOverlay_normalAndDawn_showActionsAndTriggerCallbacks() {
+        var snoozed = false
+        var stopped = false
+        composeRule.setContent {
+            DaylightClockTheme {
+                AlarmRingingOverlay(
+                    alarm = sampleAlarm(dawnMode = true, label = "Sunrise"),
+                    clockFormat = ClockFormat.H24,
+                    onSnooze = { snoozed = true },
+                    onStop = { stopped = true },
+                    elapsedOverrideMsForTest = 15_000L
+                )
+            }
+        }
+        composeRule.onNodeWithTag("ringing_overlay_dawn").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_snooze_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("ringing_stop_button").assertIsDisplayed().performClick()
+        assertTrue(snoozed)
+        assertTrue(stopped)
+    }
+
+    @Test
+    fun ringingOverlay_h12AndEmptyLabelAndAudioFallback_renderCleanly() {
+        composeRule.setContent {
+            DaylightClockTheme {
+                AlarmRingingOverlay(
+                    alarm = sampleAlarm(label = "", hour24 = 18, minute = 5),
+                    clockFormat = ClockFormat.H12,
+                    audioStatus = ActiveAlarmAudioStatus.VIBRATING_ONLY,
+                    notificationPosted = true,
+                    onSnooze = {},
+                    onStop = {},
+                    elapsedOverrideMsForTest = 2_000L
+                )
+            }
+        }
+        composeRule.onNodeWithTag("ringing_overlay_normal").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_period_label").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_delivery_warning").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_snooze_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_stop_button").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ru")
+    fun ringingOverlay_russianLocaleLongLabelLargeFont_keepsControlsVisible() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1.4f)) {
+                DaylightClockTheme {
+                    AlarmRingingOverlay(
+                        alarm = sampleAlarm(
+                            dawnMode = true,
+                            label = "Очень длинное название утреннего будильника для проверки обрезки текста"
+                        ),
+                        clockFormat = ClockFormat.H24,
+                        onSnooze = {},
+                        onStop = {},
+                        elapsedOverrideMsForTest = 45_000L
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("ringing_overlay_dawn").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_snooze_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_stop_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun alarmEditorSheet_togglesDawnModeInDraft() {
+        var draft by mutableStateOf(AlarmDraft(dawnMode = false))
+        composeRule.setContent {
+            DaylightClockTheme {
+                AlarmEditorSheet(
+                    draft = draft,
+                    clockFormat = ClockFormat.H24,
+                    onUpdateDraft = { draft = it(draft) },
+                    onOpenSoundPicker = {},
+                    onOpenSnoozePicker = {},
+                    onOpenAutoStopPicker = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("alarm_editor_dawn_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(draft.dawnMode)
+    }
+}

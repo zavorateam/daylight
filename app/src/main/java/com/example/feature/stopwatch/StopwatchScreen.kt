@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -187,6 +188,10 @@ fun StopwatchScreen(
     }
 }
 
+internal enum class StopwatchCardVisualState { IDLE_ZERO, PAUSED_NONZERO, RUNNING }
+internal val StopwatchCardVisualStateKey =
+    SemanticsPropertyKey<StopwatchCardVisualState>("StopwatchCardVisualState")
+
 @Composable
 private fun StopwatchMainCard(
     running: Boolean,
@@ -199,18 +204,32 @@ private fun StopwatchMainCard(
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
+    val animMs = if (DaylightTheme.scale.reduceMotion) 0 else 220
+    val isZeroStopped = !running && displayMs <= 0L
+    val visualState = when {
+        running -> StopwatchCardVisualState.RUNNING
+        isZeroStopped -> StopwatchCardVisualState.IDLE_ZERO
+        else -> StopwatchCardVisualState.PAUSED_NONZERO
+    }
+    val bgColor by animateColorAsState(
+        targetValue = if (isZeroStopped) Color.Transparent else c.surface,
+        animationSpec = tween(durationMillis = animMs, easing = FastOutSlowInEasing),
+        label = "sw_main_bg"
+    )
     val borderColor by animateColorAsState(
         targetValue = if (running) c.accent.copy(alpha = 0.70f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = animMs, easing = FastOutSlowInEasing),
         label = "sw_main_border"
     )
     Surface(
         shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
-        color = c.surface,
+        color = bgColor,
         border = if (borderColor.alpha > 0.005f) BorderStroke(1.2.dp, borderColor) else null,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 220.dp)
+            .semantics { this[StopwatchCardVisualStateKey] = visualState }
+            .testTag("stopwatch_main_card")
     ) {
         Column(
             modifier = Modifier

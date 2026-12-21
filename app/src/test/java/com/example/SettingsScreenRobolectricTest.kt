@@ -131,10 +131,28 @@ class SettingsScreenRobolectricTest {
         )
 
         composeRule.onNodeWithTag("settings_home_tab_world").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_world_default_mode_list").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_home_tab_alarms").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_home_tab_timers").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(PrimaryTab.TIMERS, latest.homeScreenTab)
+    }
+
+    @Test
+    fun alarms_togglesWakeUpCardVisibilityPreference() {
+        var latest = AppPreferences(showWakeUpAlarmCard = true)
+        renderSettings(
+            section = SettingsSection.ALARMS,
+            initialPrefs = latest,
+            onPrefsChanged = { latest = it }
+        )
+
+        composeRule.onNodeWithTag("settings_alarm_show_wake_card")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, latest.showWakeUpAlarmCard)
     }
 
     @Test
@@ -157,9 +175,51 @@ class SettingsScreenRobolectricTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("$WAKE_MODEL_VERSION (Kotlin)")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Room v8", substring = true)
+        composeRule.onNodeWithText("Room v10", substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithText("Phase 03", substring = true)
             .assertDoesNotExist()
     }
+
+    @Test
+    fun allSections_renderWithoutNestedScrollCrash() {
+        var section by mutableStateOf(SettingsSection.APPEARANCE)
+        composeRule.setContent {
+            DaylightClockTheme {
+                SettingsScreen(
+                    windowClass = WindowWidthClass.COMPACT,
+                    selectedSection = section,
+                    preferences = AppPreferences(),
+                    deliveryStatus = PlatformDeliveryStatus(
+                        notificationsGranted = true,
+                        exactAlarmsAllowed = true
+                    ),
+                    onRequestNotifications = {},
+                    onOpenNotificationSettings = {},
+                    onOpenExactAlarmSettings = {},
+                    onRequestCalendarPermission = {},
+                    onRefreshCalendar = {},
+                    onRequestLocationPermission = {},
+                    onRefreshLocation = {},
+                    onSetManualLocation = { _, _ -> },
+                    onRefreshWeather = {},
+                    onSaveHomeAssistantToken = { true },
+                    onClearHomeAssistantToken = { true },
+                    onTestHomeAssistant = {},
+                    onOpenHaSleepSignalPicker = {},
+                    onSelectSection = { section = it },
+                    onUpdatePreferences = {},
+                    onToggleTabVisibility = {},
+                    onExportData = {},
+                    onClearHistory = {},
+                    onBack = {}
+                )
+            }
+        }
+        SettingsSection.entries.forEach { target ->
+            section = target
+            composeRule.waitForIdle()
+        }
+    }
 }
+

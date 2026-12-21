@@ -31,6 +31,8 @@ object AppReferenceData {
 
     /** Available widget-family catalog, not installed instances or seeded user data. */
     val widgetFamilies: List<WidgetInstanceConfig> = listOf(
+        WidgetInstanceConfig("w-earth", WidgetFamily.EARTH, "Earth · Day/Night", WidgetSize.LARGE, ClockStyle.HYBRID),
+        WidgetInstanceConfig("w-timeline", WidgetFamily.DAY_TIMELINE, "Day Timeline", WidgetSize.LARGE, ClockStyle.DIGITAL),
         WidgetInstanceConfig("w-world", WidgetFamily.WORLD, "World Clock", WidgetSize.MEDIUM, ClockStyle.DIGITAL),
         WidgetInstanceConfig("w-alarm", WidgetFamily.ALARM, "Alarm", WidgetSize.MEDIUM, ClockStyle.DIGITAL),
         WidgetInstanceConfig("w-timer", WidgetFamily.TIMER, "Timer", WidgetSize.SMALL, ClockStyle.DIGITAL),

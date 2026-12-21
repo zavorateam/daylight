@@ -84,6 +84,7 @@ import com.example.R
 import com.example.data.AppReferenceData
 import com.example.design.ActionButton
 import com.example.design.ActionVariant
+import com.example.design.AddActionCard
 import com.example.design.BadgeTone
 import com.example.design.DaylightTextField
 import com.example.design.DaylightTheme
@@ -105,6 +106,7 @@ fun AlarmScreen(
     clockFormat: ClockFormat,
     showLabel: Boolean = true,
     showRepeatDays: Boolean = true,
+    showWakeUpCard: Boolean = true,
     onToggleAlarm: (Long, Boolean) -> Unit,
     onOpenEditor: (Long) -> Unit,
     onOpenContextMenu: (Long) -> Unit,
@@ -112,7 +114,6 @@ fun AlarmScreen(
     onOpenWake: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val c = DaylightTheme.colors
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -125,61 +126,22 @@ fun AlarmScreen(
                 clockFormat = clockFormat,
                 showLabel = showLabel,
                 showRepeatDays = showRepeatDays,
+                showWakeUpCard = showWakeUpCard,
                 onToggleAlarm = onToggleAlarm,
                 onEditAlarm = onOpenEditor,
-                onOpenMenu = onOpenContextMenu
+                onOpenMenu = onOpenContextMenu,
+                onNewAlarm = onNewAlarm,
+                onOpenWake = onOpenWake
             )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Primary alarm actions below the grid.
-        Row(
-            modifier = Modifier
-                .widthIn(max = 1400.dp)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = onOpenWake,
-                shape = CircleShape,
-                color = c.surface2,
-                border = BorderStroke(1.dp, c.border),
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("alarm_open_wake_button")
-            ) {
-                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.WbSunny,
-                        contentDescription = stringResource(R.string.nav_wake),
-                        tint = c.secondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Surface(
-                onClick = onNewAlarm,
-                shape = CircleShape,
-                color = c.accent,
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 54.dp, minHeight = 54.dp)
-                    .testTag("alarm_add_button")
-            ) {
-                Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.alarm_add_cd),
-                        tint = c.accentText,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
         }
         Spacer(modifier = Modifier.height(16.dp))
     }
+}
+
+private sealed interface AlarmGridSlot {
+    data class Alarm(val item: AlarmItem) : AlarmGridSlot
+    data object AddWakeUp : AlarmGridSlot
+    data object AddAlarm : AlarmGridSlot
 }
 
 @Composable
@@ -188,28 +150,14 @@ fun AlarmGrid(
     clockFormat: ClockFormat,
     showLabel: Boolean = true,
     showRepeatDays: Boolean = true,
+    showWakeUpCard: Boolean = true,
     onToggleAlarm: (Long, Boolean) -> Unit,
     onEditAlarm: (Long) -> Unit,
     onOpenMenu: (Long) -> Unit,
+    onNewAlarm: () -> Unit = {},
+    onOpenWake: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val c = DaylightTheme.colors
-    if (alarms.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(220.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stringResource(R.string.alarm_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.muted
-            )
-        }
-        return
-    }
-
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val gap = if (maxWidth < 460.dp) 10.dp else 12.dp
         val twoColWidth = (maxWidth - gap) / 2f
@@ -223,30 +171,61 @@ fun AlarmGrid(
         val cardHeight = (cardWidth * 1.44f * DaylightTheme.scale.cardScale)
             .coerceIn(232.dp, 360.dp)
 
+        val slots = remember(alarms, showWakeUpCard) {
+            buildList {
+                alarms.forEach { add(AlarmGridSlot.Alarm(it)) }
+                if (showWakeUpCard) add(AlarmGridSlot.AddWakeUp)
+                add(AlarmGridSlot.AddAlarm)
+            }
+        }
+
         Column(
             verticalArrangement = Arrangement.spacedBy(gap),
             modifier = Modifier.fillMaxWidth()
         ) {
-            alarms.chunked(columns).forEach { rowItems ->
+            slots.chunked(columns).forEach { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
-                    rowItems.forEach { alarm ->
-                        AlarmCard(
-                            alarm = alarm,
-                            clockFormat = clockFormat,
-                            cardHeight = cardHeight,
-                            showLabel = showLabel,
-                            showRepeatDays = showRepeatDays,
-                            onToggle = { onToggleAlarm(alarm.id, it) },
-                            onEdit = { onEditAlarm(alarm.id) },
-                            onOpenMenu = { onOpenMenu(alarm.id) },
-                            modifier = Modifier.weight(1f)
-                        )
+                    rowItems.forEach { slot ->
+                        when (slot) {
+                            is AlarmGridSlot.Alarm -> {
+                                val alarm = slot.item
+                                AlarmCard(
+                                    alarm = alarm,
+                                    clockFormat = clockFormat,
+                                    cardHeight = cardHeight,
+                                    showLabel = showLabel,
+                                    showRepeatDays = showRepeatDays,
+                                    onToggle = { onToggleAlarm(alarm.id, it) },
+                                    onEdit = { onEditAlarm(alarm.id) },
+                                    onOpenMenu = { onOpenMenu(alarm.id) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            AlarmGridSlot.AddWakeUp -> AddActionCard(
+                                label = stringResource(R.string.alarm_add_wake_card),
+                                onClick = onOpenWake,
+                                testTag = "alarm_open_wake_button",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(cardHeight)
+                            )
+                            AlarmGridSlot.AddAlarm -> AddActionCard(
+                                label = stringResource(R.string.alarm_add_cd),
+                                onClick = onNewAlarm,
+                                testTag = "alarm_add_button",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(cardHeight)
+                            )
+                        }
                     }
                     if (rowItems.size < columns) {
-                        Spacer(modifier = Modifier.weight(1f))
+                        repeat(columns - rowItems.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -772,6 +751,18 @@ fun AlarmEditorSheet(
         }
 
         SettingRow(
+            title = stringResource(R.string.alarm_field_dawn),
+            subtitle = stringResource(R.string.alarm_field_dawn_hint)
+        ) {
+            SwitchControl(
+                checked = draft.dawnMode,
+                onCheckedChange = { on -> onUpdateDraft { it.copy(dawnMode = on) } },
+                contentDescriptionText = stringResource(R.string.alarm_field_dawn),
+                modifier = Modifier.testTag("alarm_editor_dawn_toggle")
+            )
+        }
+
+        SettingRow(
             title = stringResource(R.string.alarm_field_smart),
             showDivider = draft.smartWake && onOpenWake != null
         ) {
@@ -914,128 +905,3 @@ fun AlarmIntervalPickerSheet(
     }
 }
 
-@Composable
-fun AlarmRingingOverlay(
-    alarm: AlarmItem,
-    clockFormat: ClockFormat,
-    onSnooze: () -> Unit,
-    onStop: () -> Unit
-) {
-    val reduceMotion = DaylightTheme.scale.reduceMotion
-    val pulseScale = if (reduceMotion) 1f else {
-        val transition = rememberInfiniteTransition(label = "ring_glow")
-        transition.animateFloat(
-            initialValue = 0.88f,
-            targetValue = 1.08f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1800),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "ring_glow_scale"
-        ).value
-    }
-    val parts = remember(alarm, clockFormat) {
-        TimeFormatting.formatAlarmDisplay(alarm.hour24, alarm.minute, clockFormat)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF4B2D50), Color(0xFF211527), Color(0xFF0F0C16)),
-                    radius = 1200f
-                )
-            )
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(340.dp)
-                .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0x3DFF8296), Color.Transparent)
-                    )
-                )
-        )
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            StatusBadge(
-                text = stringResource(R.string.notif_alarm_ringing_now),
-                tone = BadgeTone.ACCENT
-            )
-            Spacer(modifier = Modifier.height(18.dp))
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                val ringingSp = (maxWidth.value * 0.28f).coerceIn(68f, 128f).sp
-                TimeDisplay(
-                    text = parts.numerals,
-                    fontSize = ringingSp,
-                    color = Color(0xFFFFF3FA),
-                    accessibilityLabel = parts.accessibilityText,
-                    horizontalScale = 0.84f,
-                    letterSpacing = (-ringingSp.value * 0.035f).sp,
-                    transformOrigin = TransformOrigin(0.5f, 0.5f)
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = alarm.label,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFFFF3FA),
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(40.dp))
-            Row(
-                modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onSnooze,
-                    shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(1.dp, Color(0x38FFFFFF)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color(0x24FFFFFF),
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(62.dp)
-                        .testTag("ringing_snooze_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.alarm_snooze_button, alarm.snoozeMinutes),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                }
-                Button(
-                    onClick = onStop,
-                    shape = RoundedCornerShape(22.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFF8296),
-                        contentColor = Color(0xFF451020)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(62.dp)
-                        .testTag("ringing_stop_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_stop),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-        }
-    }
-}

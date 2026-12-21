@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
 import com.example.data.integrations.CalendarIntegrationRepository
 import com.example.data.integrations.HomeAssistantIntegrationRepository
 import com.example.data.integrations.LocationIntegrationRepository
@@ -15,6 +16,7 @@ import com.example.data.integrations.WeatherIntegrationRepository
 import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
 import com.example.domain.AppRoute
+import com.example.platform.ActiveAlarmStateStore
 import com.example.platform.AlarmReceiver
 import com.example.platform.AlarmRingPlayer
 import com.example.platform.AndroidAlarmScheduler
@@ -22,6 +24,7 @@ import com.example.platform.AppLocaleManager
 import com.example.platform.NotificationChannels
 import com.example.platform.PlatformCapabilities
 import com.example.platform.TimerReceiver
+import kotlinx.coroutines.launch
 import com.example.platform.security.SecureCredentialStore
 import com.example.platform.widgets.EXTRA_OPEN_ROUTE
 import com.example.platform.widgets.WidgetStateStore
@@ -46,13 +49,17 @@ class MainActivity : ComponentActivity() {
         DaylightClockViewModel.Factory(
             repository = repo,
             scheduler = scheduler,
-            onStopRingAudio = {
-                AlarmRingPlayer.stop(applicationContext)
+            onStopRingAudio = { alarmId, token ->
+                val targetId = alarmId ?: viewModel.uiState.value.ringingAlarm?.id
+                val targetToken = token ?: viewModel.uiState.value.ringingToken.takeIf { it > 0L }
+                AlarmRingPlayer.stop(applicationContext, targetId, targetToken)
                 val nm = getSystemService(NotificationManager::class.java)
-                val ringingId = viewModel.uiState.value.ringingAlarm?.id
-                if (ringingId != null) {
-                    nm?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID + ringingId.toInt())
+                if (targetId != null && targetId > 0L) {
+                    nm?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID + targetId.toInt())
                 }
+            },
+            onClearActiveAlarm = { alarmId, token, phase ->
+                ActiveAlarmStateStore.clearIfMatches(applicationContext, alarmId, token, phase)
             },
             defaultAlarmLabel = locCtx.getString(R.string.alarm_default_label),
             defaultTimerLabel = locCtx.getString(R.string.timer_default_name),
@@ -74,6 +81,12 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshLocale(locCtx, AppLocaleManager.resolveActiveLocale(applicationContext))
         viewModel.updateDeliveryStatus(PlatformCapabilities.inspect(this))
         viewModel.refreshIntegrationsStatus()
+        viewModel.reconcileActiveAlarmState(ActiveAlarmStateStore.read(applicationContext))
+        lifecycleScope.launch {
+            ActiveAlarmStateStore.state.collect { record ->
+                viewModel.reconcileActiveAlarmState(record)
+            }
+        }
         handleLaunchIntent(intent)
 
         setContent {
@@ -86,6 +99,7 @@ class MainActivity : ComponentActivity() {
         val locCtx = AppLocaleManager.localizedContext(applicationContext)
         viewModel.refreshLocale(locCtx, AppLocaleManager.resolveActiveLocale(applicationContext))
         viewModel.updateDeliveryStatus(PlatformCapabilities.inspect(this))
+        viewModel.reconcileActiveAlarmState(ActiveAlarmStateStore.read(applicationContext))
         viewModel.syncWidgetsSnapshot()
         viewModel.refreshAutomaticIntegrations()
     }
@@ -107,8 +121,10 @@ class MainActivity : ComponentActivity() {
         }
         val alarmId = intent.getLongExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID, -1L)
         if (alarmId > 0L) {
-            viewModel.openAlarmFromIntent(alarmId)
+            val token = intent.getLongExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN, 0L)
+            viewModel.openAlarmFromIntent(alarmId, token)
             intent.removeExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID)
+            intent.removeExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN)
         }
         val timerId = intent.getLongExtra(TimerReceiver.EXTRA_OPEN_TIMER_ID, -1L)
         if (timerId > 0L) {

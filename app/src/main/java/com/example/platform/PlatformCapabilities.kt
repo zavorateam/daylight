@@ -2,6 +2,7 @@ package com.example.platform
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,11 +15,36 @@ import com.example.domain.PlatformDeliveryStatus
 object PlatformCapabilities {
 
     fun inspect(context: Context): PlatformDeliveryStatus {
-        val notificationsGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val notifManager = context.getSystemService(NotificationManager::class.java)
+        val runtimeGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        val appNotificationsEnabled = notifManager?.areNotificationsEnabled() ?: true
+        val notificationsGranted = runtimeGranted && appNotificationsEnabled
+
+        val alarmChannel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notifManager?.getNotificationChannel(NotificationChannels.CHANNEL_ALARMS)
+        } else {
+            null
+        }
+        val alarmChannelBlocked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && alarmChannel != null) {
+            alarmChannel.importance == NotificationManager.IMPORTANCE_NONE
+        } else {
+            false
+        }
+        val alarmChannelLowImportance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && alarmChannel != null) {
+            alarmChannel.importance in NotificationManager.IMPORTANCE_MIN..NotificationManager.IMPORTANCE_LOW
+        } else {
+            false
+        }
+
+        val fullScreenIntentAllowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            notifManager?.canUseFullScreenIntent() == true
         } else {
             true
         }
@@ -34,9 +60,12 @@ object PlatformCapabilities {
         return PlatformDeliveryStatus(
             notificationsGranted = notificationsGranted,
             needsNotificationPermissionRequest = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                !notificationsGranted,
+                !runtimeGranted,
             exactAlarmsAllowed = exactAllowed,
-            sdkSupportsExactAlarmSetting = sdkSupportsExact
+            sdkSupportsExactAlarmSetting = sdkSupportsExact,
+            fullScreenIntentAllowed = fullScreenIntentAllowed,
+            alarmChannelBlocked = alarmChannelBlocked,
+            alarmChannelLowImportance = alarmChannelLowImportance
         )
     }
 

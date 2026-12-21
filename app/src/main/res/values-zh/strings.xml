@@ -311,7 +311,7 @@
     <string name="setting_privacy_toast_clear">通知和计时器历史已清除</string>
     <string name="history_cleared_toast">通知和计时器历史已清除</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v8 · 5 组小组件 · Keystore</string>
+    <string name="setting_about_phase">Room v10 · 5 组小组件 · Keystore</string>
     <string name="setting_about_model">唤醒模型</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -614,4 +614,47 @@
     <string name="wake_cfg_last_activity_observed">已知最后活动时间</string>
     <string name="wake_cfg_last_activity_observed_note">默认关闭。不要用假设的时间间隔代替实际测量。</string>
     <string name="wake_cfg_set_anchor">设置节律锚点</string>
+
+    <!-- DL-080 / DL-081 / DL-082 -->
+    <string name="action_refresh">刷新</string>
+    <string name="alarm_dawn_ringing_badge">晨曦</string>
+    <string name="alarm_field_dawn">晨曦模式</string>
+    <string name="alarm_field_dawn_hint">屏幕渐暖微光与柔和音量递增</string>
+    <string name="alarm_ringing_audio_error_hint">无法播放闹铃音频，请检查音量。</string>
+    <string name="alarm_ringing_no_notif_hint">已关闭应用通知权限。</string>
+    <string name="alarm_ringing_vibrate_fallback">声音不可用 — 已改为震动。</string>
+    <string name="notif_alarm_autostopped_msg">已于 %1$s 自动停止</string>
+    <string name="notif_alarm_autostopped_title">闹钟自动停止：%1$s</string>
+    <string name="widget_add_to_home">添加</string>
+    <string name="widget_catalog_title">添加到主屏幕</string>
+    <string name="widget_earth_title">地球 · 昼夜</string>
+    <string name="widget_installed_empty_desc">可在下方或桌面小组件选择器中添加。</string>
+    <string name="widget_installed_empty_title">尚未放置小组件</string>
+    <string name="widget_installed_title">已放置小组件</string>
+    <string name="widget_instance_id_label">实例 #%1$d</string>
+    <string name="widget_marker_bed">入睡</string>
+    <string name="widget_marker_sunrise">日出</string>
+    <string name="widget_marker_sunset">日落</string>
+    <string name="widget_marker_wake">起床</string>
+    <string name="widget_no_alarm_short">关</string>
+    <string name="widget_palette_coral">珊瑚</string>
+    <string name="widget_palette_graphite">石墨</string>
+    <string name="widget_palette_label">配色</string>
+    <string name="widget_palette_ocean">海洋</string>
+    <string name="widget_palette_plum">梅紫</string>
+    <string name="widget_pin_manual_badge">手动添加</string>
+    <string name="widget_pin_unavailable_note">当前桌面不支持一键固定，请长按主屏幕添加。</string>
+    <string name="widget_solar_day">白昼</string>
+    <string name="widget_solar_night">黑夜</string>
+    <string name="widget_solar_polar_day">极昼</string>
+    <string name="widget_solar_polar_night">极夜</string>
+    <string name="widget_state_idle">空闲</string>
+    <string name="widget_state_stale">已过期</string>
+    <string name="widget_timeline_empty_hint">确认位置和作息以显示标记。</string>
+    <string name="widget_timeline_location_unconfirmed">未设位置</string>
+    <string name="widget_timeline_need_location">请确认位置以计算日出日落</string>
+    <string name="widget_timeline_no_schedule">无启用闹钟或唤醒窗口</string>
+    <string name="widget_timeline_title">日间时间轴</string>
+    <string name="alarm_add_wake_card">添加 Daylight Wake-up 闹钟</string>
+    <string name="setting_alarm_show_wake_card">Daylight Wake-up 卡片</string>
 </resources>

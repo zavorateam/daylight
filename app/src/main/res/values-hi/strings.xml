@@ -311,7 +311,7 @@
     <string name="setting_privacy_toast_clear">सूचना और टाइमर इतिहास साफ़ किया गया</string>
     <string name="history_cleared_toast">सूचना और टाइमर इतिहास साफ़ किया गया</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v8 · 5 विजेट · Keystore</string>
+    <string name="setting_about_phase">Room v10 · 5 विजेट · Keystore</string>
     <string name="setting_about_model">वेक-अप मॉडल</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -614,4 +614,47 @@
     <string name="wake_cfg_last_activity_observed">अंतिम गतिविधि का समय ज्ञात है</string>
     <string name="wake_cfg_last_activity_observed_note">डिफ़ॉल्ट रूप से बंद। माप के स्थान पर अनुमानित अंतराल न रखें।</string>
     <string name="wake_cfg_set_anchor">एंकर सेट करें</string>
+
+    <!-- DL-080 / DL-081 / DL-082 -->
+    <string name="action_refresh">रीफ़्रेश</string>
+    <string name="alarm_dawn_ringing_badge">भोर</string>
+    <string name="alarm_field_dawn">भोर मोड</string>
+    <string name="alarm_field_dawn_hint">स्क्रीन की धीरे-धीरे गर्म चमक और धीमी आवाज़ बढ़त</string>
+    <string name="alarm_ringing_audio_error_hint">अलार्म ध्वनि नहीं चल सकी। वॉल्यूम जांचें।</string>
+    <string name="alarm_ringing_no_notif_hint">सूचनाएं बंद हैं।</string>
+    <string name="alarm_ringing_vibrate_fallback">ध्वनि अनुपलब्ध — कंपन सक्रिय है।</string>
+    <string name="notif_alarm_autostopped_msg">%1$s पर अपने आप बंद हुआ</string>
+    <string name="notif_alarm_autostopped_title">अलार्म स्वतः बंद: %1$s</string>
+    <string name="widget_add_to_home">जोड़ें</string>
+    <string name="widget_catalog_title">होम स्क्रीन पर जोड़ें</string>
+    <string name="widget_earth_title">पृथ्वी · दिन/रात</string>
+    <string name="widget_installed_empty_desc">प्रबंधन के लिए नीचे या लॉन्चर से विजेट जोड़ें।</string>
+    <string name="widget_installed_empty_title">कोई विजेट नहीं है</string>
+    <string name="widget_installed_title">लगाए गए विजेट</string>
+    <string name="widget_instance_id_label">संस्करण #%1$d</string>
+    <string name="widget_marker_bed">नींद</string>
+    <string name="widget_marker_sunrise">सूर्योदय</string>
+    <string name="widget_marker_sunset">सूर्यास्त</string>
+    <string name="widget_marker_wake">जागना</string>
+    <string name="widget_no_alarm_short">बंद</string>
+    <string name="widget_palette_coral">कोरल</string>
+    <string name="widget_palette_graphite">ग्रेफाइट</string>
+    <string name="widget_palette_label">रंग</string>
+    <string name="widget_palette_ocean">महासागर</string>
+    <string name="widget_palette_plum">प्लम</string>
+    <string name="widget_pin_manual_badge">मैन्युअल</string>
+    <string name="widget_pin_unavailable_note">आपका लॉन्चर सीधी पिनिंग समर्थित नहीं करता। होम स्क्रीन पर देर तक दबाएं।</string>
+    <string name="widget_solar_day">दिन</string>
+    <string name="widget_solar_night">रात</string>
+    <string name="widget_solar_polar_day">ध्रुवीय दिन</string>
+    <string name="widget_solar_polar_night">ध्रुवीय रात</string>
+    <string name="widget_state_idle">निष्क्रिय</string>
+    <string name="widget_state_stale">पुराना</string>
+    <string name="widget_timeline_empty_hint">मार्कर के लिए स्थान और समय की पुष्टि करें।</string>
+    <string name="widget_timeline_location_unconfirmed">स्थान नहीं</string>
+    <string name="widget_timeline_need_location">सूर्य समय के लिए स्थान दर्ज करें</string>
+    <string name="widget_timeline_no_schedule">कोई सक्रिय अलार्म या समय नहीं</string>
+    <string name="widget_timeline_title">दिन की समयरेखा</string>
+    <string name="alarm_add_wake_card">Daylight Wake-up अलार्म जोड़ें</string>
+    <string name="setting_alarm_show_wake_card">Daylight Wake-up कार्ड</string>
 </resources>
