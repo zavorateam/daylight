@@ -351,7 +351,7 @@
     <string name="setting_about_phase">Room v8 · 7 widget families · Keystore · MPL-2.0</string>
     <string name="setting_about_package">Application ID</string>
     <string name="setting_about_unverified_title">Unverified build</string>
-    <string name="setting_about_unverified_note">This version has not passed all release checks. The GitHub check confirms only that the official release and its unique code exist; it does not verify this APK's signature or integrity. This APK uses a temporary CI signing key and may not accept future in-place updates.</string>
+    <string name="setting_about_unverified_note">This version has not passed all release checks. The GitHub check confirms only that the official release and its unique code exist; it does not verify this APK\'s signature or integrity. This APK uses a temporary CI signing key and may not accept future in-place updates.</string>
     <string name="setting_about_release_not_checked">GitHub release not checked</string>
     <string name="setting_about_release_checking">Checking GitHub…</string>
     <string name="setting_about_release_confirmed">GitHub release confirmed</string>
