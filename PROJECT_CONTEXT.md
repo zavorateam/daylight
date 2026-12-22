@@ -4,7 +4,7 @@ Updated: 2026-12-22
 Repository: `zavorateam/daylight`
 Current integration branch: `release/0.911.2026`
 Published baseline before current follow-up: `049f6dde05586b2897c8061c9e6d6109aa0684ca`
-Current pushed release-branch baseline: `8fb3deddd613f352c9de1f5e8ccb062d3e7ef650` (equals `origin/release/0.911.2026`). `main` and `origin/main` remain `c7e92341b767594f5700ada5b4a87073f967e08c`; PR #1 is open. The owner explicitly authorized an unverified personal release despite failed CI and waived production signing secrets for this release only.
+Current pushed release-branch baseline: `12fa9f91da1eab897c5194ef6d733890a46e6853` (equals `origin/release/0.911.2026`). PR #1 merged as `5e9aabf2aada581ecc7d56f8c622e46aa5009a85`, now `main`/`origin/main`. Tag `v0.911.2026` points to that SHA. Its first tag workflow run failed at Android resource compilation before artifacts/publication; the apostrophe fix is being prepared in a follow-up PR. The owner explicitly authorized an unverified personal release despite failed CI and waived production signing secrets for this release only.
 
 `TASK.md` is the sole task register. This file records stable architecture, data contracts, verified boundaries and release gates. Do not store private device identifiers, local filesystem paths, network endpoints, credentials, Home Assistant entity IDs or conversation/session identifiers here.
 
@@ -86,6 +86,7 @@ Current pushed release-branch baseline: `8fb3deddd613f352c9de1f5e8ccb062d3e7ef65
 - Decide whether distribution remains non-commercial under Open-Meteo free API terms or obtain the appropriate commercial plan/terms before commercial distribution.
 - Decide the backup policy for retained legacy Health Connect-derived Room records; the runtime integration is disabled.
 - Run 11 failed on PR merge ref `b5d23e6c556e60401fffaabb3729ff099825ce11`: 4/247 Robolectric tests failed; 1/27 API36 instrumentation tests failed; CodeQL Java/Kotlin extracted no source; zizmor failed on five missing permission comments. Gitleaks, actionlint, Dependency Review, OSV, Trivy FS/SBOM/license and CodeQL Actions passed. These findings remain disclosed, not accepted as passing.
+- Tag run `51142537856` for `v0.911.2026` verified tag==main and generated the temporary signer, then failed at `:app:mergeReleaseResources`: AAPT2 rejected the unescaped apostrophe in the English About warning. The temporary key cleanup passed; APK/AAB and GitHub Release were not created. A follow-up commit must correct the string and preserve the verification marker as an unformatted exact line in release notes before recreating the tag at the new main tip.
 - No local Gradle/build/test/ADB/debugger substitute is authorized; use GitHub Actions on future commits and retain explicit NOT RUN/FAILED status.
 - Approve the design canon and provide any missing canonical UX/product specifications before claiming final design sign-off.
 
