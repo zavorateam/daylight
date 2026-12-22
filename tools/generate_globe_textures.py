@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import struct
+import zlib
 
 import numpy as np
 import rasterio
-from PIL import Image
 from rasterio.enums import Resampling
 from rasterio.transform import from_bounds
 from rasterio.warp import reproject
@@ -20,11 +21,58 @@ MAX_LAND_ELEVATION_METERS = 6100.0
 
 
 def resize_nasa_image(source: Path, destination: Path) -> None:
-    with Image.open(source) as image:
-        if image.width != image.height * 2:
-            raise ValueError(f"Expected a 2:1 equirectangular NASA map: {source} ({image.size})")
-        resized = image.convert("RGB").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-        resized.save(destination, format="JPEG", quality=92, subsampling=0, optimize=True)
+    with rasterio.open(source) as dataset:
+        if dataset.width != dataset.height * 2:
+            raise ValueError(
+                f"Expected a 2:1 equirectangular NASA map: {source} "
+                f"({dataset.width}x{dataset.height})"
+            )
+        if dataset.count != 3 or any(dtype != "uint8" for dtype in dataset.dtypes):
+            raise ValueError(f"Expected an 8-bit RGB NASA map: {source}")
+        resized = dataset.read(
+            indexes=(1, 2, 3),
+            out_shape=(3, HEIGHT, WIDTH),
+            resampling=Resampling.lanczos,
+        )
+
+    profile = {
+        "driver": "JPEG",
+        "width": WIDTH,
+        "height": HEIGHT,
+        "count": 3,
+        "dtype": "uint8",
+        "photometric": "RGB",
+        "QUALITY": 92,
+    }
+    with rasterio.open(destination, "w", **profile) as output:
+        output.write(resized)
+
+
+def _png_chunk(kind: bytes, payload: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(payload))
+        + kind
+        + payload
+        + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+    )
+
+
+def write_grayscale_png(destination: Path, pixels: np.ndarray) -> None:
+    if pixels.dtype != np.uint8 or pixels.ndim != 2:
+        raise ValueError("Grayscale PNG input must be a two-dimensional uint8 array")
+    height, width = pixels.shape
+    if (width, height) != (WIDTH, HEIGHT):
+        raise ValueError(f"Unexpected grayscale PNG dimensions: {width}x{height}")
+
+    # PNG filter type 0 (None) for every row; use the standard library only.
+    scanlines = b"".join(b"\x00" + row.tobytes() for row in pixels)
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    destination.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", header)
+        + _png_chunk(b"IDAT", zlib.compress(scanlines, level=9))
+        + _png_chunk(b"IEND", b"")
+    )
 
 
 def generate_elevation_and_water(source: Path, output_dir: Path) -> None:
@@ -73,17 +121,13 @@ def generate_elevation_and_water(source: Path, output_dir: Path) -> None:
         raise ValueError(f"Implausible global water fraction: {water_share:.4f}")
 
     water_pixels = np.rint(np.clip(water_fraction, 0.0, 1.0) * 255.0).astype(np.uint8)
-    Image.fromarray(water_pixels).save(
-        output_dir / "earth_water.png", format="PNG", optimize=True, compress_level=9
-    )
+    write_grayscale_png(output_dir / "earth_water.png", water_pixels)
 
     land_height = np.clip(elevation, 0.0, MAX_LAND_ELEVATION_METERS)
     bump_pixels = np.rint(land_height / MAX_LAND_ELEVATION_METERS * 255.0).astype(np.uint8)
     if int(bump_pixels.max()) < 240 or int(bump_pixels.min()) != 0:
         raise ValueError("ETOPO elevation normalization produced an invalid bump map")
-    Image.fromarray(bump_pixels).save(
-        output_dir / "earth_bump.png", format="PNG", optimize=True, compress_level=9
-    )
+    write_grayscale_png(output_dir / "earth_bump.png", bump_pixels)
 
     print(
         "ETOPO texture summary: "
@@ -106,9 +150,12 @@ def main() -> int:
     generate_elevation_and_water(args.etopo, args.output_dir)
 
     for name in ("earth_day.jpg", "earth_night.jpg", "earth_bump.png", "earth_water.png"):
-        with Image.open(args.output_dir / name) as image:
-            if image.size != (WIDTH, HEIGHT):
-                raise ValueError(f"Unexpected generated texture dimensions for {name}: {image.size}")
+        with rasterio.open(args.output_dir / name) as image:
+            if (image.width, image.height) != (WIDTH, HEIGHT):
+                raise ValueError(
+                    f"Unexpected generated texture dimensions for {name}: "
+                    f"{image.width}x{image.height}"
+                )
         print(f"generated {args.output_dir / name}")
 
     return 0

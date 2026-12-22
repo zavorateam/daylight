@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import com.example.domain.AlarmItem
 import com.example.platform.ActiveAlarmClaimStatus
+import com.example.platform.ActiveAlarmClaimResult
 import com.example.platform.ActiveAlarmClearResult
 import com.example.platform.ActiveAlarmPhase
 import com.example.platform.ActiveAlarmRecord
@@ -80,7 +81,7 @@ class AlarmDeliveryAdversarialRobolectricTest {
 
         try {
             val futures = records.map { record ->
-                executor.submit {
+                executor.submit<ActiveAlarmClaimResult> {
                     ready.countDown()
                     check(release.await(5, TimeUnit.SECONDS)) { "claim release timed out" }
                     ActiveAlarmStateStore.claimRinging(context, record)
@@ -156,7 +157,7 @@ class AlarmDeliveryAdversarialRobolectricTest {
 
         try {
             val futures = records.map { record ->
-                executor.submit {
+                executor.submit<ActiveAlarmClaimResult> {
                     ready.countDown()
                     check(release.await(5, TimeUnit.SECONDS)) { "claim release timed out" }
                     ActiveAlarmStateStore.claimRinging(context, record)

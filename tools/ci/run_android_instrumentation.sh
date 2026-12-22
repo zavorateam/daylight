@@ -11,7 +11,8 @@ emulator="$(command -v emulator || find "$sdk_root" -type f -path '*/emulator/em
 test -x "$avdmanager"
 test -x "$emulator"
 
-echo no | "$avdmanager" create avd -f -n "$avd_name" -k "$system_image" -d pixel_2
+echo no | "$avdmanager" create avd -f -n "$avd_name" -k "$system_image" --abi google_apis/x86_64
+"$avdmanager" list avd | grep -F "Name: $avd_name"
 
 emulator_log="${RUNNER_TEMP:-/tmp}/daylight-emulator.log"
 "$emulator" -avd "$avd_name" \
@@ -31,6 +32,24 @@ cleanup() {
   kill "$emulator_pid" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+
+device_ready=false
+for _ in $(seq 1 120); do
+  if ! kill -0 "$emulator_pid" 2>/dev/null; then
+    cat "$emulator_log"
+    exit 1
+  fi
+  if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device$'; then
+    device_ready=true
+    break
+  fi
+  sleep 1
+done
+if [ "$device_ready" != true ]; then
+  tail -n 200 "$emulator_log" || true
+  echo "Android emulator did not register with adb" >&2
+  exit 1
+fi
 
 timeout 300 adb wait-for-device
 booted=false

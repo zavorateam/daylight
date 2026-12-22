@@ -20,6 +20,7 @@ jobs:
     name: Unit and Robolectric Tests + 100% Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # CodeQL reads the repository and uploads SARIF only on push/tag; PR analysis is intentionally no-upload.
     permissions:
       contents: read
     steps:
@@ -90,6 +91,7 @@ jobs:
     name: Android Instrumentation (API 36 Emulator)
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    # Scanners read source/history; Dependency Review also needs read access to pull-request metadata.
     permissions:
       contents: read
     steps:
@@ -114,6 +116,14 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0 emulator system-images;android-36;google_apis;x86_64"
+
+      - name: Grant the runner user access to KVM
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          sudo chmod 600 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          stat -c '%A %U:%G %n' /dev/kvm
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
@@ -161,6 +171,7 @@ jobs:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # CodeQL reads the repository and uploads SARIF only on push/tag; PR analysis is intentionally no-upload.
     permissions:
       actions: read
       contents: read
@@ -234,6 +245,7 @@ jobs:
     name: Security Scans (Gitleaks, OSV, Trivy, zizmor, actionlint)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Scanners read source/history; Dependency Review also needs read access to pull-request metadata.
     permissions:
       contents: read
       pull-requests: read
@@ -445,6 +457,7 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Dependency submission writes the resolved Gradle dependency graph to GitHub.
     permissions:
       contents: write
     steps:
@@ -583,6 +596,7 @@ jobs:
     timeout-minutes: 50
     environment:
       name: production-signing
+    # The production job reads the tagged source and creates the GitHub Release; signing secrets are environment-scoped.
     permissions:
       contents: write
     steps:

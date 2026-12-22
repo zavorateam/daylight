@@ -1,5 +1,9 @@
 name: OpenSSF Scorecard
 
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
@@ -15,6 +19,7 @@ jobs:
     name: Scorecard supply-chain analysis
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Scorecard reads repository metadata and uploads its SARIF security report.
     permissions:
       contents: read
       id-token: write

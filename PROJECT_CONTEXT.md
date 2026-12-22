@@ -2,9 +2,9 @@
 
 Updated: 2026-12-22
 Repository: `zavorateam/daylight`
-Current integration branch: `main`
+Current integration branch: `release/0.911.2026`
 Published baseline before current follow-up: `049f6dde05586b2897c8061c9e6d6109aa0684ca`
-Current uncommitted integration baseline: `c7e92341b767594f5700ada5b4a87073f967e08c` (equals `origin/main`; Stage 1 follow-up remains dirty and unaccepted).
+Current pushed release-branch baseline: `439ed923bdaacaae5429d1a6996911128030e43c` (equals `origin/release/0.911.2026`). `main` and `origin/main` remain `c7e92341b767594f5700ada5b4a87073f967e08c`. Post-run2 fixes are present only in the dirty working tree and are not yet CI-validated.
 
 `TASK.md` is the sole task register. This file records stable architecture, data contracts, verified boundaries and release gates. Do not store private device identifiers, local filesystem paths, network endpoints, credentials, Home Assistant entity IDs or conversation/session identifiers here.
 
@@ -61,13 +61,13 @@ Current uncommitted integration baseline: `c7e92341b767594f5700ada5b4a87073f967e
 
 - Android application ID: `ru.zavorateam.daylightclock.vkmpzq`.
 - Version name: `0.911.2026`; `versionCode=1`; `namespace=com.example` remains an internal source namespace.
-- First-party application source license: Mozilla Public License 2.0 (MPL-2.0), with root `LICENSE`. Third-party dependencies/assets retain their own licenses and notices.
+- First-party project source license (application, build and tooling): Mozilla Public License 2.0 (MPL-2.0), with root `LICENSE`. Third-party dependencies/assets retain their own licenses and notices.
 - Production signing keys: none exist yet. Do not create, fabricate or commit a production key. CI validation keys are ephemeral and not distributable.
 - Publication authorized: GitHub Release `v0.911.2026` after exact-SHA CI/security/coverage gates and production signing are available. Google Play publication is not included in this authorization.
 - GitHub `production-signing` environment now exists and accepts only tag `v0.911.2026`; a tag ruleset restricts creation/update/deletion to repository administrators. A main-branch ruleset now requires PRs and blocks deletion/non-fast-forward updates; required status checks will be added after the first CI run establishes exact names. Repository and environment secret lists are currently empty.
-- CI policy: JUnit/Robolectric + 100% instruction/line/branch/method coverage; API 36 emulator instrumentation; CodeQL Java/Kotlin + Actions; Gitleaks; OSV; Trivy source/SBOM/license inventory; dependency review; zizmor; actionlint; CycloneDX SBOM; weekly Dependabot and OpenSSF Scorecard. All GitHub Actions are full-SHA pinned. First PR run `51065042992` failed; its findings and current working-tree fixes are recorded in `TASK.md`. Coverage, emulator, SBOM and full release-build gates remain unverified.
-- Globe assets have been regenerated from pinned NASA Blue Marble Jan 2004, NASA Black Marble 2016, NOAA ETOPO 2022 v1 60s Ice Surface and Natural Earth 5.1.2 110m sources. Generator dependency Pillow is pinned to 13.0.0 after Dependency Review flagged 12.3.0. `tools/generate_globe_assets.sh`, pinned source/output checksum manifests and `THIRD_PARTY_NOTICES/Earth-Data.txt` provide reproducible provenance. New Robolectric asset tests are pending CI.
-- Repository state: branch `release/0.911.2026`, base commit `4668648eb0c83d03c7efd85d444abbfe564cdf0c`, PR #1 targets `main`; `main`/`origin/main` remain `c7e92341b767594f5700ada5b4a87073f967e08c`. First GitHub Actions run `51065042992` failed; SDK package, CycloneDX typed properties, Pillow and Zizmor fixes are in the working tree and await commit/push plus a second CI run. Diagnostic `.daylight-*` and `public/assets/aistudio/__pycache__/` remain untracked and were not committed. No release tag or GitHub Release exists.
+- CI policy: JUnit/Robolectric + 100% instruction/line/branch/method coverage; API 36 emulator instrumentation; CodeQL Java/Kotlin + Actions; Gitleaks; OSV; Trivy source/SBOM/license inventory; dependency review; zizmor; actionlint; CycloneDX SBOM; weekly Dependabot and OpenSSF Scorecard. All GitHub Actions are full-SHA pinned. First PR run `51065042992` failed; fixes were committed/pushed in `439ed92`. Second run `51067148589` completed FAILURE on that exact SHA: both CodeQL jobs, Gitleaks, actionlint, OSV and Trivy FS/SBOM/license passed; unit-test compilation failed on `executor.submit` type inference, Dependency Review flagged Pillow 13.0.0, zizmor flagged Dependabot cooldown/permission comments/Scorecard concurrency, and emulator instrumentation timed out before tests. The uploaded emulator log identified missing runner read/write access to `/dev/kvm` as the actual emulator startup failure; the `devices.xml` diagnostic was not causal. Current dirty changes address those findings and add least-scope `/dev/kvm` ownership for the runner UID/GID, but have not been rerun. Coverage and release-build gates remain unverified.
+- Globe assets have been regenerated from pinned NASA Blue Marble Jan 2004, NASA Black Marble 2016, NOAA ETOPO 2022 v1 60s Ice Surface and Natural Earth 5.1.2 110m sources. Pillow was removed entirely after OSV/Dependency Review showed Pillow 13.0.0 also affected with no fixed version; JPEG resize uses Rasterio/GDAL and grayscale PNG encoding uses Python stdlib. `tools/generate_globe_assets.sh`, pinned source/output checksum manifests and `THIRD_PARTY_NOTICES/Earth-Data.txt` provide reproducible provenance. New Robolectric asset tests are pending CI.
+- Repository state: branch `release/0.911.2026`, pushed HEAD `439ed923bdaacaae5429d1a6996911128030e43c`, PR #1 targets `main`; `main`/`origin/main` remain `c7e92341b767594f5700ada5b4a87073f967e08c`. Run `51067148589` completed FAILURE on the pushed SHA. Current dirty tree contains post-run2 test/security/emulator fixes; diagnostic `.daylight-*` and `public/assets/aistudio/__pycache__/` remain untracked and preserved. No release tag or GitHub Release exists.
 
 ## Validation baseline and current limitations
 
@@ -84,7 +84,7 @@ Current uncommitted integration baseline: `c7e92341b767594f5700ada5b4a87073f967e
 - Production upload-signing key and protected environment secrets are not provisioned. CI production job must remain unused until a real owner-held key is supplied.
 - Decide whether distribution is non-commercial under Open-Meteo free API terms or obtain the appropriate commercial plan/terms.
 - Decide the backup policy for retained legacy Health Connect-derived Room records; the runtime integration is disabled.
-- Execute the new GitHub CI on the exact candidate SHA and resolve all test, coverage, instrumentation and security findings. No local Gradle/debugger/ADB substitute is accepted for this task.
+- Commit/push only the reviewed intended post-run2 changes, then execute GitHub CI on that exact candidate SHA and resolve test, coverage, instrumentation and security findings. No local Gradle/debugger/ADB substitute is accepted for this task.
 - Approve the design canon and provide any missing canonical UX/product specifications before claiming final design sign-off.
 
 ## Non-negotiable data semantics

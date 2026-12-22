@@ -114,7 +114,7 @@ Non-tag CI builds use a temporary validation key and are not distributable. The 
 
 ## License
 
-First-party application source code is licensed under the Mozilla Public License 2.0 (MPL-2.0); see [`LICENSE`](LICENSE). Third-party dependencies, fonts, geographic data, imagery and documentation media are not relicensed by MPL-2.0 and retain their respective terms. See [`THIRD_PARTY_NOTICES/`](THIRD_PARTY_NOTICES/) for attribution and license details. Do not assume that an asset is MPL-2.0 merely because it is stored in this repository.
+First-party project source code (application, build and tooling) is licensed under the Mozilla Public License 2.0 (MPL-2.0); see [`LICENSE`](LICENSE). Third-party dependencies, fonts, geographic data, imagery and documentation media are not relicensed by MPL-2.0 and retain their respective terms. See [`THIRD_PARTY_NOTICES/`](THIRD_PARTY_NOTICES/) for attribution and license details. Do not assume that an asset is MPL-2.0 merely because it is stored in this repository.
 
 ## CI and security validation
 
