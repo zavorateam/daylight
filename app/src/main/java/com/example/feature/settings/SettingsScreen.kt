@@ -144,10 +144,6 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
-    var githubReleaseState by remember {
-        mutableStateOf<GitHubReleaseUiState>(GitHubReleaseUiState.NotChecked)
-    }
-    val githubReleaseScope = rememberCoroutineScope()
     val useSplit = windowClass >= WindowWidthClass.MEDIUM
 
     Box(
@@ -326,6 +322,10 @@ fun SettingsDetail(
     modifier: Modifier = Modifier
 ) {
     var showClearHistoryConfirmation by remember { mutableStateOf(false) }
+    var githubReleaseState by remember {
+        mutableStateOf<GitHubReleaseUiState>(GitHubReleaseUiState.NotChecked)
+    }
+    val githubReleaseScope = rememberCoroutineScope()
     val c = DaylightTheme.colors
     Surface(
         shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
@@ -1086,7 +1086,7 @@ fun SettingsDetail(
                     SettingRow(
                         title = stringResource(R.string.setting_about_package),
                         subtitle = BuildConfig.APPLICATION_ID
-                    )
+                    ) { }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

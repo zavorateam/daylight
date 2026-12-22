@@ -25,12 +25,17 @@ printf '%s\n' "$aab_output"
 grep -q 'jar verified' <<<"$aab_output"
 
 expected_fingerprint="$(keytool -list -v -keystore "$keystore_path" -storepass "$store_password" -alias "$key_alias" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':')"
-apk_fingerprint="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$apk_output" | head -n 1 | tr -d ':')"
+apk_fingerprint="$(sed -n \
+  -e 's/^Signer #1 certificate SHA-256 digest: //p' \
+  -e 's/^V2 Signer: certificate SHA-256 digest: //p' \
+  <<<"$apk_output" | head -n 1 | tr -d ':')"
 aab_fingerprint="$(keytool -printcert -jarfile "$aab_path" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':')"
 
 test -n "$expected_fingerprint"
 test -n "$apk_fingerprint"
 test -n "$aab_fingerprint"
+printf 'Expected signer SHA-256: %s\nAPK signer SHA-256: %s\nAAB signer SHA-256: %s\n' \
+  "$expected_fingerprint" "$apk_fingerprint" "$aab_fingerprint"
 test "${expected_fingerprint,,}" = "${apk_fingerprint,,}"
 test "${expected_fingerprint,,}" = "${aab_fingerprint,,}"
 
