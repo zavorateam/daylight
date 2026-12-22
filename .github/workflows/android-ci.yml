@@ -173,6 +173,7 @@ jobs:
     timeout-minutes: 40
     # CodeQL reads the repository and uploads SARIF only on push/tag; PR analysis is intentionally no-upload.
     permissions:
+      # CodeQL needs repository read access, PR metadata and SARIF upload permission on push/tag.
       actions: read
       contents: read
       pull-requests: read
@@ -225,7 +226,7 @@ jobs:
 
       - name: Build Kotlin sources for CodeQL extraction
         if: matrix.language == 'java-kotlin'
-        run: ./gradlew :app:compileDebugKotlin --no-daemon --max-workers=2 --stacktrace
+        run: ./gradlew :app:compileDebugKotlin --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
 
       - name: Analyze and upload CodeQL results
         if: ${{ github.event_name != 'pull_request' }}
@@ -247,6 +248,7 @@ jobs:
     timeout-minutes: 45
     # Scanners read source/history; Dependency Review also needs read access to pull-request metadata.
     permissions:
+      # Security tools read repository history and pull-request dependency metadata.
       contents: read
       pull-requests: read
     steps:
@@ -459,6 +461,7 @@ jobs:
     timeout-minutes: 30
     # Dependency submission writes the resolved Gradle dependency graph to GitHub.
     permissions:
+      # The dependency submission action requires contents:write to publish the graph.
       contents: write
     steps:
       - name: Checkout repository
@@ -589,15 +592,15 @@ jobs:
           retention-days: 30
 
   release-build-production:
-    name: Production-signed Release and GitHub publication
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/tags/v0.911.2026' }}
-    needs: [test-and-coverage, android-instrumentation, codeql, security-scan]
+    name: Unverified Release and GitHub publication (ephemeral signing)
+    # Owner-approved exception: publish a clearly marked personal/unverified build even when
+    # validation jobs fail. The app's GitHub marker check is availability confirmation only.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/tags/v0.911.2026' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    environment:
-      name: production-signing
-    # The production job reads the tagged source and creates the GitHub Release; signing secrets are environment-scoped.
+    # Publishing a GitHub Release requires contents:write; no signing secrets are used.
     permissions:
+      # This job creates the tag's GitHub Release and uploads its build artifacts.
       contents: write
     steps:
       - name: Harden runner
@@ -631,22 +634,31 @@ jobs:
           chmod +x gradlew
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
 
-      - name: Prepare protected production signing key
+      - name: Prepare temporary CI signing key
+        id: unverified-build-key
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEYSTORE_PATH: ${{ runner.temp }}/daylight-unverified.jks
         run: |
-          test -n "$KEYSTORE_BASE64"
-          test -n "$STORE_PASSWORD"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/daylight-production.jks"
-          chmod 600 "${RUNNER_TEMP}/daylight-production.jks"
-          keytool -list -keystore "${RUNNER_TEMP}/daylight-production.jks" -storepass "$STORE_PASSWORD" -alias upload >/dev/null
+          STORE_PASSWORD="ci-unverified-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(openssl rand -hex 12)"
+          echo "::add-mask::$STORE_PASSWORD"
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE_PATH" \
+            -storetype JKS \
+            -storepass "$STORE_PASSWORD" \
+            -alias upload \
+            -keypass "$STORE_PASSWORD" \
+            -keyalg RSA \
+            -keysize 3072 \
+            -validity 365 \
+            -dname "CN=Daylight Clock Unverified CI,O=ZavoraTeam,C=GB"
+          chmod 600 "$KEYSTORE_PATH"
+          echo "store_password=$STORE_PASSWORD" >> "$GITHUB_OUTPUT"
 
-      - name: Assemble and verify production-signed artifacts
+      - name: Assemble and verify unverified artifacts
         env:
-          KEYSTORE_PATH: ${{ runner.temp }}/daylight-production.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ runner.temp }}/daylight-unverified.jks
+          STORE_PASSWORD: ${{ steps.unverified-build-key.outputs.store_password }}
+          KEY_PASSWORD: ${{ steps.unverified-build-key.outputs.store_password }}
         run: |
           ./gradlew :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --no-daemon --max-workers=2 --stacktrace
           bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/release/app-release.apk
@@ -655,9 +667,9 @@ jobs:
           sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab build/reports/cyclonedx/bom.json > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Remove production signing key from runner
+      - name: Remove temporary signing key from runner
         if: always()
-        run: rm -f "${RUNNER_TEMP}/daylight-production.jks"
+        run: rm -f "${RUNNER_TEMP}/daylight-unverified.jks"
 
       - name: Publish GitHub Release 0.911.2026
         env:
@@ -668,6 +680,6 @@ jobs:
             app/build/outputs/bundle/release/app-release.aab \
             build/reports/cyclonedx/bom.json \
             SHA256SUMS.txt \
-            --title "Daylight Clock 0.911.2026" \
+            --title "Daylight Clock 0.911.2026 — UNVERIFIED BUILD" \
             --notes-file docs/releases/0.911.2026.md \
             --verify-tag

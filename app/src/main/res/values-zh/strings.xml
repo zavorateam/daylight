@@ -313,7 +313,7 @@
     <string name="setting_privacy_toast_clear">通知和计时器历史已清除</string>
     <string name="history_cleared_toast">通知和计时器历史已清除</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v8 · 5 组小组件 · Keystore</string>
+    <string name="setting_about_phase">Room v8 · 7 组小组件 · Keystore · MPL-2.0</string>
     <string name="setting_about_model">唤醒模型</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>

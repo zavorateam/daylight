@@ -169,6 +169,14 @@ class SettingsScreenRobolectricTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("Room v8", substring = true)
             .assertIsDisplayed()
+        composeRule.onNodeWithText("7 widget families", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(BuildConfig.APPLICATION_ID)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Unverified build")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("about_check_github_release")
+            .assertIsDisplayed()
         composeRule.onAllNodesWithText("Phase 03", substring = true).assertCountEquals(0)
     }
 

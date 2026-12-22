@@ -313,7 +313,7 @@
     <string name="setting_privacy_toast_clear">सूचना और टाइमर इतिहास साफ़ किया गया</string>
     <string name="history_cleared_toast">सूचना और टाइमर इतिहास साफ़ किया गया</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v8 · 5 विजेट · Keystore</string>
+    <string name="setting_about_phase">Room v8 · 7 विजेट · Keystore · MPL-2.0</string>
     <string name="setting_about_model">वेक-अप मॉडल</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>

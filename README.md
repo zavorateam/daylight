@@ -102,7 +102,7 @@ The CI pipeline runs:
 
 All third-party GitHub Actions are pinned to full commit SHAs. Job permissions are scoped to the minimum required. CodeQL and Scorecard upload SARIF to the repository Security tab; OSV, Trivy, Gitleaks and coverage reports are retained as workflow logs/artifacts.
 
-Non-tag CI builds use a temporary validation key and are not distributable. The exact `v0.911.2026` tag selects the protected `production-signing` environment; after all required checks pass, the workflow verifies package/version metadata and production signatures and automatically creates the GitHub Release with APK, AAB, SBOM and SHA-256 checksums. No production key exists yet, so the tag and publication step must remain unused until the owner provisions the protected environment secrets. Google Play publication is separate.
+The `v0.911.2026` personal release is explicitly unverified: run `51139204863` failed its Robolectric, instrumentation, CodeQL Java/Kotlin and zizmor checks. The tag workflow publishes APK/AAB artifacts signed with a temporary CI-generated key, plus SBOM and SHA-256 checksums, despite failed validation at the owner's direction. The About screen can confirm that the matching GitHub Release and unique verification code exist; this is an availability marker only, not APK integrity or signer verification. The temporary signing key is not retained, so later releases may not install as in-place updates. Google Play publication is separate.
 
 ## Privacy and Model Notes
 

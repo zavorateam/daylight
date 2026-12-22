@@ -25,6 +25,7 @@ android {
     targetSdk = 37
     versionCode = 1
     versionName = "0.911.2026"
+    buildConfigField("String", "RELEASE_VERIFICATION_CODE", "\"5844446406279934934\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

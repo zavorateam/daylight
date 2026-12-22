@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 20
     # Scorecard reads repository metadata and uploads its SARIF security report.
     permissions:
+      # Scorecard needs OIDC identity and Security-tab upload access for SARIF.
       contents: read
       id-token: write
       security-events: write
