@@ -23,7 +23,7 @@ object WorldCityCatalog {
     val manualCities: List<CityItem> = listOf(
         // Russia (all 11 time zones)
         CityItem("kaliningrad", "Kaliningrad", "Russia", "Europe/Kaliningrad", 54.7104, 20.4522),
-        CityItem("moscow", "Moscow", "Russia", "Europe/Moscow", 55.7558, 37.6173, isFavorite = true),
+        CityItem("moscow", "Moscow", "Russia", "Europe/Moscow", 55.7558, 37.6173),
         CityItem("st-petersburg", "Saint Petersburg", "Russia", "Europe/Moscow", 59.9343, 30.3351),
         CityItem("samara", "Samara", "Russia", "Europe/Samara", 53.1959, 50.1002),
         CityItem("yekaterinburg", "Yekaterinburg", "Russia", "Asia/Yekaterinburg", 56.8389, 60.6057),

@@ -57,6 +57,7 @@ fun NotificationsScreen(
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
+    onOpenFullScreenIntentSettings: () -> Unit,
     onSelectFilter: (NotificationFilter) -> Unit,
     onMarkAllRead: () -> Unit,
     onClearAll: () -> Unit,
@@ -97,7 +98,9 @@ fun NotificationsScreen(
                 status = deliveryStatus,
                 onRequestNotifications = onRequestNotifications,
                 onOpenNotificationSettings = onOpenNotificationSettings,
-                onOpenExactAlarmSettings = onOpenExactAlarmSettings
+                onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                showFullScreenIntentStatus = true,
+                onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings
             )
 
             if (items.isEmpty()) {

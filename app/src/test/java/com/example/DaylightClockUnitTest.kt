@@ -150,7 +150,8 @@ class DaylightClockUnitTest {
         val scheduler = object : AlarmTimerScheduler {
             override fun scheduleAlarm(alarm: AlarmItem, nowEpochMs: Long): Long? = null
             override fun cancelAlarm(alarmId: Long) = Unit
-            override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = Unit
+            override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = true
+            override fun cancelSnooze(alarmId: Long) = Unit
             override fun scheduleTimer(timer: TimerItem) {
                 if (timer.name == "first") duplicateAccepted = vm.createTimer("second", 300)
             }
@@ -173,7 +174,8 @@ class DaylightClockUnitTest {
         val scheduler = object : AlarmTimerScheduler {
             override fun scheduleAlarm(alarm: AlarmItem, nowEpochMs: Long): Long? = null
             override fun cancelAlarm(alarmId: Long) = Unit
-            override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = Unit
+            override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = true
+            override fun cancelSnooze(alarmId: Long) = Unit
             override fun scheduleTimer(timer: TimerItem) {
                 throw IllegalStateException("schedule failed")
             }
@@ -353,12 +355,24 @@ class DaylightClockUnitTest {
         vm.updateAlarmDraft { it.copy(label = "Unsaved") }
         vm.pushDownMenu(DownMenuRoute.SoundPicker)
 
-        vm.openAlarmFromIntent(alarm.id)
+        vm.openAlarmFromIntent(alarm.id, generationToken = 12L)
 
         assertEquals(com.example.domain.AppRoute.ALARMS, vm.uiState.value.route)
         assertTrue(vm.uiState.value.downMenuStack.isEmpty())
         assertNull(vm.uiState.value.alarmDraft)
         assertEquals(alarm.id, vm.uiState.value.ringingAlarm?.id)
+    }
+
+    @Test
+    fun openAlarmFromIntent_rejectsTokenlessShowPendingIntentAsRingingState() {
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 1000L },
+            wallClockProvider = { 1_734_519_600_000L }
+        )
+        val alarm = createTestAlarm(vm)
+        vm.openAlarmFromIntent(alarm.id)
+        assertEquals(com.example.domain.AppRoute.ALARMS, vm.uiState.value.route)
+        assertNull(vm.uiState.value.ringingAlarm)
     }
 
     @Test

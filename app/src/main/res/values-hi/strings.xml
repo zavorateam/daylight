@@ -74,6 +74,8 @@
     <string name="alarm_duplicated_toast">अलार्म डुप्लिकेट किया गया</string>
     <string name="alarm_deleted_toast">अलार्म हटाया गया</string>
     <string name="alarm_snoozed_toast">%1$d मिनट के लिए स्नूज़ किया गया</string>
+    <string name="alarm_snooze_schedule_failed">स्नूज़ शेड्यूल नहीं हुआ। अलार्म बजता रहेगा।</string>
+    <string name="alarm_change_failed">अलार्म नहीं बदला जा सका क्योंकि उसका मौजूदा सिग्नल सुरक्षित रूप से बंद नहीं हो पाया।</string>
     <string name="alarm_edit_hint">समय, दिन, ध्वनि और स्नूज़</string>
     <string name="alarm_open_wake_hint">सोने का समय, विंडो और मॉडल बदलें</string>
     <string name="alarm_delete_confirm_desc">यह क्रिया अलार्म %1$s को सूची से हटा देगी।</string>
@@ -311,7 +313,7 @@
     <string name="setting_privacy_toast_clear">सूचना और टाइमर इतिहास साफ़ किया गया</string>
     <string name="history_cleared_toast">सूचना और टाइमर इतिहास साफ़ किया गया</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v10 · 5 विजेट · Keystore</string>
+    <string name="setting_about_phase">Room v8 · 7 विजेट · Keystore · MPL-2.0</string>
     <string name="setting_about_model">वेक-अप मॉडल</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -355,6 +357,8 @@
     <string name="timer_completed_at">%1$s पर समाप्त</string>
     <string name="delivery_status_notif_title">सूचना अनुमति</string>
     <string name="delivery_status_exact_title">सटीक अलार्म</string>
+    <string name="delivery_status_full_screen_title">पूर्ण-स्क्रीन अलार्म स्क्रीन</string>
+    <string name="delivery_full_screen_note">Android अलार्म की पूर्ण-स्क्रीन स्क्रीन खोले बिना सूचना दिखा सकता है।</string>
     <string name="delivery_status_granted">स्वीकृत</string>
     <string name="delivery_status_denied">अस्वीकृत</string>
     <string name="delivery_status_fallback">बैकअप मोड</string>
@@ -621,6 +625,7 @@
     <string name="alarm_field_dawn">भोर मोड</string>
     <string name="alarm_field_dawn_hint">स्क्रीन की धीरे-धीरे गर्म चमक और धीमी आवाज़ बढ़त</string>
     <string name="alarm_ringing_audio_error_hint">अलार्म ध्वनि नहीं चल सकी। वॉल्यूम जांचें।</string>
+    <string name="alarm_ringing_delivery_failed_badge">अलार्म सिग्नल उपलब्ध नहीं है</string>
     <string name="alarm_ringing_no_notif_hint">सूचनाएं बंद हैं।</string>
     <string name="alarm_ringing_vibrate_fallback">ध्वनि अनुपलब्ध — कंपन सक्रिय है।</string>
     <string name="notif_alarm_autostopped_msg">%1$s पर अपने आप बंद हुआ</string>
@@ -656,5 +661,4 @@
     <string name="widget_timeline_no_schedule">कोई सक्रिय अलार्म या समय नहीं</string>
     <string name="widget_timeline_title">दिन की समयरेखा</string>
     <string name="alarm_add_wake_card">Daylight Wake-up अलार्म जोड़ें</string>
-    <string name="setting_alarm_show_wake_card">Daylight Wake-up कार्ड</string>
 </resources>

@@ -2,7 +2,9 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -15,6 +17,7 @@ import com.example.domain.WidgetFamily
 import com.example.domain.WidgetPaletteId
 import com.example.domain.WindowWidthClass
 import com.example.feature.widgets.WidgetsScreen
+import com.example.feature.worldclock.GlobeGeometry
 import com.example.platform.widgets.DayTimelineInput
 import com.example.platform.widgets.DayTimelineWidgetBitmapRenderer
 import com.example.platform.widgets.DayTimelineWidgetProvider
@@ -27,6 +30,7 @@ import com.example.platform.widgets.WidgetRichContext
 import com.example.platform.widgets.WidgetSnapshot
 import com.example.platform.widgets.WidgetStateStore
 import com.example.platform.widgets.WidgetTimeMath
+import com.example.ui.state.DaylightClockViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -108,6 +112,67 @@ class WidgetsRedesignRobolectricTest {
             locationConfirmed = true
         )
         assertEquals(SolarState.UNAVAILABLE, invalid.state)
+
+        val invalidZone = SolarEventsCalculator.compute(
+            instantMillis = equinoxNoon,
+            latitudeDeg = 51.5074,
+            longitudeDeg = -0.1278,
+            zoneId = "Not/A_Real_Zone",
+            locationConfirmed = true
+        )
+        assertEquals(SolarState.UNAVAILABLE, invalidZone.state)
+        assertEquals(null, SolarEventsCalculator.currentMinutesOfDay(equinoxNoon, "Not/A_Real_Zone"))
+    }
+
+    @Test
+    fun solarCalculator_exactPolesRespectApparentHorizonRefractionBand() {
+        fun polarState(month: Int, day: Int, latitude: Double) = SolarEventsCalculator.compute(
+            instantMillis = utcMillis(2026, month, day, 12, 0),
+            latitudeDeg = latitude,
+            longitudeDeg = 0.0,
+            zoneId = "UTC",
+            locationConfirmed = true
+        ).state
+
+        // NOAA declination crosses the apparent -0.833° horizon between these dates.
+        assertEquals(SolarState.POLAR_NIGHT, polarState(3, 19, 90.0))
+        assertEquals(SolarState.POLAR_DAY, polarState(3, 20, 90.0))
+        // In the southern hemisphere, +0.723° declination still leaves the sun
+        // above the apparent horizon; +1.118° moves it below that threshold.
+        assertEquals(SolarState.POLAR_DAY, polarState(3, 23, -90.0))
+        assertEquals(SolarState.POLAR_NIGHT, polarState(3, 24, -90.0))
+    }
+
+    @Test
+    fun earthObserverCameraCentersTheActualObserverAtPolesAndAntimeridian() {
+        val latitudes = listOf(-90.0, -89.9, -75.0, 0.0, 75.0, 89.9, 90.0)
+        val longitudes = listOf(-180.0, -90.0, 0.0, 90.0, 180.0)
+        latitudes.forEach { latitude ->
+            longitudes.forEach { longitude ->
+                val (rotX, rotY) = EarthWidgetBitmapRenderer.observerCameraRotation(latitude, longitude)
+                val projected = GlobeGeometry.projectLatLon(latitude, longitude, rotX, rotY, zoom = 1f)
+                assertEquals("observer x at $latitude,$longitude", 0f, projected.x, 0.00001f)
+                assertEquals("observer y at $latitude,$longitude", 0f, projected.y, 0.00001f)
+                assertEquals("observer z at $latitude,$longitude", 1f, projected.z, 0.00001f)
+            }
+        }
+    }
+
+    @Test
+    fun wakeConfigEditsRefreshEarthAndTimelineRichWidgetContextImmediately() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = WidgetStateStore(context)
+        var refreshCount = 0
+        val viewModel = DaylightClockViewModel(
+            wallClockProvider = { utcMillis(2026, 6, 15, 10, 0) },
+            widgetStateStore = store,
+            onRefreshWidgets = { refreshCount += 1 }
+        )
+
+        viewModel.updateWakeConfigEntity { it.copy(bedMinutesOfDay = 22 * 60 + 30) }
+
+        assertEquals(22 * 60 + 30, store.loadRichContext().scheduledBedMinutes)
+        assertEquals(1, refreshCount)
     }
 
     @Test
@@ -226,6 +291,6 @@ class WidgetsRedesignRobolectricTest {
         }
         composeRule.onNodeWithTag("installed_widget_501").assertIsDisplayed()
         composeRule.onNodeWithTag("widget_card_w-earth").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("widget_size_w-earth_small").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("widget_size_w-earth_small").assertCountEquals(0)
     }
 }

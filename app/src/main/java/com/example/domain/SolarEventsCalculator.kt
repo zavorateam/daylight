@@ -39,6 +39,7 @@ object SolarEventsCalculator {
     private const val RAD_TO_DEG = 180.0 / Math.PI
     // Standard apparent sunrise/sunset zenith including refraction & solar semi-diameter (90.833 deg)
     private const val OFFICIAL_ZENITH_DEG = 90.833
+    private const val APPARENT_HORIZON_DEG = -0.833
 
     fun compute(
         instantMillis: Long,
@@ -56,7 +57,7 @@ object SolarEventsCalculator {
             return SolarEvents(state = SolarState.UNAVAILABLE)
         }
 
-        val tz = TimeZone.getTimeZone(zoneId.ifBlank { "UTC" })
+        val tz = resolveTimeZone(zoneId) ?: return SolarEvents(state = SolarState.UNAVAILABLE)
         val cal = Calendar.getInstance(tz).apply { timeInMillis = instantMillis }
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
@@ -113,7 +114,11 @@ object SolarEventsCalculator {
 
         val denom = cos(latRad) * cos(declRad)
         val cosHa = if (kotlin.math.abs(denom) < 1e-9) {
-            if (sin(latRad) * sin(declRad) > 0) -2.0 else 2.0
+            // At a geographic pole, solar elevation is constant throughout the day.
+            // Compare it with the same apparent horizon used by the hour-angle equation;
+            // sign-only classification is wrong in the ±0.833° refraction band.
+            val sinElevation = sin(latRad) * sin(declRad)
+            if (sinElevation > sin(APPARENT_HORIZON_DEG * DEG_TO_RAD)) -2.0 else 2.0
         } else {
             (cos(zenithRad) / denom) - tan(latRad) * tan(declRad)
         }
@@ -147,7 +152,7 @@ object SolarEventsCalculator {
                 val sunriseMod = minutesOfDayInZone(sunriseEpochMs, tz)
                 val sunsetMod = minutesOfDayInZone(sunsetEpochMs, tz)
                 val dayLen = ((sunsetEpochMs - sunriseEpochMs) / 60_000L).toInt().coerceIn(0, 1440)
-                val state = if (elevationNowDeg >= -0.833) SolarState.DAY else SolarState.NIGHT
+                val state = if (elevationNowDeg >= APPARENT_HORIZON_DEG) SolarState.DAY else SolarState.NIGHT
 
                 SolarEvents(
                     state = state,
@@ -181,9 +186,20 @@ object SolarEventsCalculator {
         }
     }
 
-    fun currentMinutesOfDay(instantMillis: Long, zoneId: String): Int {
-        val tz = TimeZone.getTimeZone(zoneId.ifBlank { "UTC" })
+    fun currentMinutesOfDay(instantMillis: Long, zoneId: String): Int? {
+        val tz = resolveTimeZone(zoneId) ?: return null
         return minutesOfDayInZone(instantMillis, tz)
+    }
+
+    private fun resolveTimeZone(zoneId: String): TimeZone? {
+        val candidateId = zoneId.trim()
+        if (candidateId.isEmpty()) return null
+        val zone = TimeZone.getTimeZone(candidateId)
+        return zone.takeIf {
+            it.id.equals(candidateId, ignoreCase = true) ||
+                candidateId.equals("GMT", ignoreCase = true) ||
+                candidateId.equals("UTC", ignoreCase = true)
+        }
     }
 
     private fun utcMinutesToEpochMs(year: Int, month: Int, day: Int, utcMinutes: Double): Long {

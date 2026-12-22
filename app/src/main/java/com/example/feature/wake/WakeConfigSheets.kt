@@ -12,11 +12,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +34,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -61,6 +66,50 @@ fun WakeConfigSheet(
 ) {
     val c = DaylightTheme.colors
     var showAnchorPicker by remember { mutableStateOf(false) }
+    var showLastActivityConfirmation by remember { mutableStateOf(false) }
+    var lastActivityOffsetDraft by remember(wake.lastActivityOffsetMin) {
+        mutableIntStateOf(wake.lastActivityOffsetMin.coerceIn(0, 120))
+    }
+
+    if (showLastActivityConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showLastActivityConfirmation = false },
+            title = { Text(stringResource(R.string.wake_cfg_last_activity_observed)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.wake_cfg_last_activity_observed_note))
+                    SliderParam(
+                        label = "${stringResource(R.string.wake_cfg_last_act_label)} $lastActivityOffsetDraft",
+                        value = lastActivityOffsetDraft.toFloat(),
+                        range = 0f..120f,
+                        steps = 119,
+                        onChange = { lastActivityOffsetDraft = it.toInt().coerceIn(0, 120) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    modifier = Modifier.testTag("wake_cfg_last_activity_confirm"),
+                    onClick = {
+                        onUpdateConfig {
+                            it.copy(
+                                lastActivityOffsetMin = lastActivityOffsetDraft,
+                                useLastActivityObservation = true
+                            ).apply { lastActivityOffsetExplicitlyConfirmed = true }
+                        }
+                        showLastActivityConfirmation = false
+                    }
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLastActivityConfirmation = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
 
     if (showAnchorPicker) {
         val initMin = wake.phaseOriginAtEpochMs?.let { ms ->
@@ -536,18 +585,22 @@ fun WakeConfigSheet(
             }
             Switch(
                 checked = wake.useLastActivityObservation,
+                modifier = Modifier.testTag("wake_cfg_last_activity_switch"),
                 onCheckedChange = { enabled ->
-                    onUpdateConfig { it.copy(useLastActivityObservation = enabled) }
+                    if (enabled) {
+                        lastActivityOffsetDraft = wake.lastActivityOffsetMin.coerceIn(0, 120)
+                        showLastActivityConfirmation = true
+                    } else {
+                        onUpdateConfig { it.copy(useLastActivityObservation = false) }
+                    }
                 }
             )
         }
         if (wake.useLastActivityObservation) {
-            IntParamField(
-                label = stringResource(R.string.wake_cfg_last_act_label),
-                value = wake.lastActivityOffsetMin,
-                range = 0..120,
-                testTag = "wake_cfg_last_act_input",
-                onValidValue = { v -> onUpdateConfig { it.copy(lastActivityOffsetMin = v) } }
+            Text(
+                "${stringResource(R.string.wake_cfg_last_act_label)} ${wake.lastActivityOffsetMin}",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.muted
             )
         }
 
@@ -860,11 +913,21 @@ fun LogSleepSessionSheet(
     var bedMin by remember { mutableIntStateOf(23 * 60 + 10) }
     var wakeMin by remember { mutableIntStateOf(7 * 60 + 30) }
     var daysAgo by remember { mutableIntStateOf(1) }
+    var bedConfirmed by remember { mutableStateOf(false) }
+    var wakeConfirmed by remember { mutableStateOf(false) }
+    var dateConfirmed by remember { mutableStateOf(false) }
     var saveInFlight by remember { mutableStateOf(false) }
 
     fun fmtMin(m: Int): String {
         val norm = ((m % 1440) + 1440) % 1440
         return String.format(Locale.ROOT, "%02d:%02d", norm / 60, norm % 60)
+    }
+    val bedConfirmationDescription = stringResource(R.string.sleep_log_bed, fmtMin(bedMin))
+    val wakeConfirmationDescription = stringResource(R.string.sleep_log_wake, fmtMin(wakeMin))
+    val dateConfirmationDescription = if (daysAgo == 0) {
+        stringResource(R.string.sleep_log_date_today)
+    } else {
+        stringResource(R.string.sleep_log_date_days_ago, daysAgo)
     }
 
     Column(
@@ -880,6 +943,16 @@ fun LogSleepSessionSheet(
             steps = 31,
             onChange = { offset -> bedMin = (20 * 60 + (offset / 15f).toInt() * 15) % 1440 }
         )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Checkbox(
+                checked = bedConfirmed,
+                onCheckedChange = { bedConfirmed = it },
+                modifier = Modifier
+                    .testTag("sleep_log_confirm_bed")
+                    .semantics { contentDescription = bedConfirmationDescription }
+            )
+            Text(stringResource(R.string.sleep_log_bed, fmtMin(bedMin)), style = MaterialTheme.typography.bodySmall)
+        }
         SliderParam(
             label = stringResource(R.string.sleep_log_wake, fmtMin(wakeMin)),
             value = wakeMin.toFloat(),
@@ -887,6 +960,16 @@ fun LogSleepSessionSheet(
             steps = 31,
             onChange = { m -> wakeMin = (m / 15f).toInt() * 15 }
         )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Checkbox(
+                checked = wakeConfirmed,
+                onCheckedChange = { wakeConfirmed = it },
+                modifier = Modifier
+                    .testTag("sleep_log_confirm_wake")
+                    .semantics { contentDescription = wakeConfirmationDescription }
+            )
+            Text(stringResource(R.string.sleep_log_wake, fmtMin(wakeMin)), style = MaterialTheme.typography.bodySmall)
+        }
         SliderParam(
             label = if (daysAgo == 0) {
                 stringResource(R.string.sleep_log_date_today)
@@ -898,6 +981,20 @@ fun LogSleepSessionSheet(
             steps = 13,
             onChange = { daysAgo = it.toInt() }
         )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Checkbox(
+                checked = dateConfirmed,
+                onCheckedChange = { dateConfirmed = it },
+                modifier = Modifier
+                    .testTag("sleep_log_confirm_date")
+                    .semantics { contentDescription = dateConfirmationDescription }
+            )
+            Text(
+                if (daysAgo == 0) stringResource(R.string.sleep_log_date_today)
+                else stringResource(R.string.sleep_log_date_days_ago, daysAgo),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         Spacer(modifier = Modifier.height(6.dp))
         ActionButton(
             text = stringResource(R.string.action_save),
@@ -909,7 +1006,7 @@ fun LogSleepSessionSheet(
                     onSave(bedMin, wakeMin, "manual_session", daysAgo)
                 }
             },
-            enabled = !saveInFlight,
+            enabled = !saveInFlight && bedConfirmed && wakeConfirmed && dateConfirmed,
             testTag = "log_sleep_save_button"
         )
     }

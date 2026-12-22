@@ -30,6 +30,8 @@ fun DeliveryStatusCard(
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
+    showFullScreenIntentStatus: Boolean = false,
+    onOpenFullScreenIntentSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
@@ -120,6 +122,43 @@ fun DeliveryStatusCard(
                         onClick = onOpenExactAlarmSettings,
                         testTag = "delivery_open_exact_alarm_settings_button"
                     )
+                }
+            }
+
+            if (showFullScreenIntentStatus) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.delivery_status_full_screen_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.text
+                        )
+                        if (!status.fullScreenIntentAllowed) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.delivery_full_screen_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted
+                            )
+                        }
+                    }
+                    if (status.fullScreenIntentAllowed) {
+                        StatusBadge(
+                            text = stringResource(R.string.delivery_status_granted),
+                            tone = BadgeTone.TEAL
+                        )
+                    } else {
+                        ActionButton(
+                            text = stringResource(R.string.delivery_status_settings_action),
+                            variant = ActionVariant.SECONDARY,
+                            onClick = onOpenFullScreenIntentSettings,
+                            testTag = "delivery_open_full_screen_intent_settings_button"
+                        )
+                    }
                 }
             }
         }

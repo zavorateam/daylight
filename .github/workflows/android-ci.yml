@@ -1,58 +1,53 @@
-name: Android CI and Release Build
+name: Android CI, Security and Release
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main]
+    tags: ["v*"]
   pull_request:
-    branches: [ main, master ]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  test-and-lint:
-    name: Unit and Robolectric Tests
+  test-and-coverage:
+    name: Unit and Robolectric Tests + 100% Coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
+    # CodeQL reads the repository and uploads SARIF only on push/tag; PR analysis is intentionally no-upload.
+    permissions:
+      contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
+        with:
+          egress-policy: audit
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "21"
           cache: gradle
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          # Install the SDK platform required by compileSdk; setup-android v4
-          # no longer requests the removed legacy `tools` package.
-          packages: 'platform-tools platforms;android-37.0'
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
-
-      - name: Ensure debug keystore exists for debug signing config
-        run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
 
       - name: Ensure .env exists from template
         run: |
@@ -60,43 +55,91 @@ jobs:
             cp .env.example .env
           fi
 
-      - name: Run unit and Robolectric tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Run unit, Robolectric, AndroidTest compile, coverage and SBOM tasks
+        run: >-
+          ./gradlew
+          :app:testDebugUnitTest
+          :app:compileDebugAndroidTestKotlin
+          :app:koverXmlReportDebug
+          :app:koverHtmlReportDebug
+          cyclonedxBom
+          --no-daemon --max-workers=2 --stacktrace
 
-      - name: Upload test reports
+      - name: Enforce Kover line, instruction and branch thresholds
+        run: ./gradlew :app:koverVerifyDebug --no-daemon --max-workers=2 --stacktrace
+
+      - name: Enforce 100% method coverage from JaCoCo-compatible XML
+        run: python3 tools/ci/verify_coverage.py app/build/reports/kover/reportDebug.xml
+
+      - name: Validate aggregate CycloneDX SBOM exists
+        run: test -s build/reports/cyclonedx/bom.json
+
+      - name: Upload unit, coverage and SBOM reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-reports
+          name: daylight-ci-test-coverage-sbom-${{ github.sha }}
           path: |
             app/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
+            app/build/reports/kover/
+            build/reports/cyclonedx/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30
 
-  release-build:
-    name: Release APK and AAB Build
-    needs: test-and-lint
+  android-instrumentation:
+    name: Android Instrumentation (API 36 Emulator)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
+    # Scanners read source/history; Dependency Review also needs read access to pull-request metadata.
+    permissions:
+      contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
+        with:
+          egress-policy: audit
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "21"
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+      - name: Set up Android SDK and API 36 emulator image
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: 'platform-tools platforms;android-37.0'
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0 emulator system-images;android-36;google_apis;x86_64"
+
+      - name: Grant the runner user access to KVM
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          sudo chmod 600 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          stat -c '%A %U:%G %n' /dev/kvm
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
+
+      - name: Prepare ephemeral debug keystore
+        run: |
+          keytool -genkeypair -noprompt \
+            -keystore debug.keystore \
+            -storetype JKS \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 2 \
+            -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Ensure .env exists from template
         run: |
@@ -104,53 +147,539 @@ jobs:
             cp .env.example .env
           fi
 
-      - name: Prepare release signing keystore
-        id: keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "${GITHUB_WORKSPACE}/my-upload-key.jks"
-            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
-            echo "signed_mode=production" >> "$GITHUB_OUTPUT"
-          else
-            EPHEMERAL_PASS="ci-ephemeral-$(date +%s)"
-            keytool -genkeypair -v \
-              -keystore "${GITHUB_WORKSPACE}/my-upload-key.jks" \
-              -storepass "$EPHEMERAL_PASS" \
-              -alias upload \
-              -keypass "$EPHEMERAL_PASS" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 365 \
-              -dname "CN=Daylight Clock CI,O=Daylight Clock,C=US"
-            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
-            echo "signed_mode=ci-ephemeral" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Run Android instrumentation suite in CI emulator
+        run: bash tools/ci/run_android_instrumentation.sh
 
-      - name: Assemble release APK and AAB
-        run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
-
-      - name: Clean up keystore file
+      - name: Remove ephemeral debug keystore
         if: always()
-        run: rm -f "${GITHUB_WORKSPACE}/my-upload-key.jks"
+        run: rm -f debug.keystore
 
-      - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload Android instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: daylight-clock-release-apk-${{ steps.keystore.outputs.signed_mode }}
-          path: app/build/outputs/apk/release/*.apk
+          name: daylight-android-instrumentation-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/daylight-instrumentation-logcat.txt
+            ${{ runner.temp }}/daylight-emulator.log
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # CodeQL reads the repository and uploads SARIF only on push/tag; PR analysis is intentionally no-upload.
+    permissions:
+      # CodeQL needs repository read access, PR metadata and SARIF upload permission on push/tag.
+      actions: read
+      contents: read
+      pull-requests: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build_mode: manual
+          - language: actions
+            build_mode: none
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21 for Kotlin extraction
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK for Kotlin extraction
+        if: matrix.language == 'java-kotlin'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Prepare Gradle inputs for Kotlin extraction
+        if: matrix.language == 'java-kotlin'
+        run: |
+          chmod +x gradlew
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build_mode }}
+          queries: security-extended,security-and-quality
+
+      - name: Build Kotlin sources for CodeQL extraction
+        if: matrix.language == 'java-kotlin'
+        run: ./gradlew :app:compileDebugKotlin --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
+
+      - name: Analyze and upload CodeQL results
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:${{ matrix.language }}
+          upload: always
+
+      - name: Analyze pull request without uploading SARIF
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:${{ matrix.language }}
+          upload: never
+
+  security-scan:
+    name: Security Scans (Gitleaks, OSV, Trivy, zizmor, actionlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Scanners read source/history; Dependency Review also needs read access to pull-request metadata.
+    permissions:
+      # Security tools read repository history and pull-request dependency metadata.
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
+        with:
+          egress-policy: audit
+
+      - name: Checkout full history
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go for pinned security CLIs
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.25.x"
+          cache: false
+
+      - name: Install pinned Gitleaks and actionlint
+        id: install-security-tools
+        env:
+          GOBIN: ${{ runner.temp }}/go-bin
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Lint every GitHub Actions workflow
+        id: actionlint
+        continue-on-error: true
+        run: actionlint .github/workflows/*.yml
+
+      - name: Scan current source tree for secrets
+        id: gitleaks-tree
+        continue-on-error: true
+        run: gitleaks dir --redact --exit-code 1 .
+
+      - name: Scan full Git history for secrets
+        id: gitleaks-history
+        continue-on-error: true
+        run: gitleaks git --redact --exit-code 1 .
+
+      - name: Set up JDK 21 for dependency resolution
+        id: setup-security-jdk
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK for Gradle dependency resolution
+        id: setup-security-android
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Generate release dependency SBOM
+        id: generate-sbom
+        continue-on-error: true
+        run: |
+          chmod +x gradlew
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+          ./gradlew cyclonedxBom --no-daemon --max-workers=2 --stacktrace
+          cp build/reports/cyclonedx/bom.json daylight.cdx.json
+
+      - name: Review dependency changes in pull requests
+        id: dependency-review
+        continue-on-error: true
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+
+      - name: Scan dependencies with OSV Scanner
+        id: osv-scan
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |
+            --recursive
+            ./
+
+      - name: Install pinned Trivy
+        id: trivy-setup
+        continue-on-error: true
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.69.3
+
+      - name: Scan source tree for vulnerabilities, misconfiguration and secrets
+        id: trivy-fs
+        if: steps.trivy-setup.outcome == 'success'
+        continue-on-error: true
+        run: >-
+          trivy fs
+          --scanners vuln,misconfig,secret
+          --severity MEDIUM,HIGH,CRITICAL
+          --exit-code 1
+          --no-progress
+          --format json
+          --output trivy-fs-report.json
+          .
+
+      - name: Scan CycloneDX SBOM for vulnerabilities and license findings
+        id: trivy-sbom
+        if: ${{ steps.trivy-setup.outcome == 'success' && steps.generate-sbom.outcome == 'success' }}
+        continue-on-error: true
+        run: >-
+          trivy sbom
+          --scanners vuln
+          --severity MEDIUM,HIGH,CRITICAL
+          --exit-code 1
+          --no-progress
+          --format json
+          --output trivy-sbom-report.json
+          daylight.cdx.json
+
+      - name: Inventory all CycloneDX component licenses
+        id: trivy-license
+        if: ${{ steps.trivy-setup.outcome == 'success' && steps.generate-sbom.outcome == 'success' }}
+        continue-on-error: true
+        run: >-
+          trivy sbom
+          --scanners license
+          --no-progress
+          --format json
+          --output trivy-license-report.json
+          daylight.cdx.json
+
+      - name: Audit GitHub Actions workflows with zizmor
+        id: zizmor
+        continue-on-error: true
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          inputs: .
+          collect: all
+          strict-collection: true
+          fail-on-no-inputs: true
+          online-audits: true
+          persona: auditor
+          min-severity: low
+          min-confidence: medium
+          version: v1.33.1
+          advanced-security: false
+          annotations: true
+
+      - name: Enforce every security scan result
+        if: always()
+        env:
+          INSTALL_TOOLS: ${{ steps.install-security-tools.outcome }}
+          ACTIONLINT: ${{ steps.actionlint.outcome }}
+          GITLEAKS_TREE: ${{ steps.gitleaks-tree.outcome }}
+          GITLEAKS_HISTORY: ${{ steps.gitleaks-history.outcome }}
+          SETUP_JDK: ${{ steps.setup-security-jdk.outcome }}
+          SETUP_ANDROID: ${{ steps.setup-security-android.outcome }}
+          SBOM: ${{ steps.generate-sbom.outcome }}
+          DEPENDENCY_REVIEW: ${{ steps.dependency-review.outcome }}
+          OSV: ${{ steps.osv-scan.outcome }}
+          TRIVY_SETUP: ${{ steps.trivy-setup.outcome }}
+          TRIVY_FS: ${{ steps.trivy-fs.outcome }}
+          TRIVY_SBOM: ${{ steps.trivy-sbom.outcome }}
+          TRIVY_LICENSE: ${{ steps.trivy-license.outcome }}
+          ZIZMOR: ${{ steps.zizmor.outcome }}
+        run: |
+          failed=0
+          for name in INSTALL_TOOLS ACTIONLINT GITLEAKS_TREE GITLEAKS_HISTORY SETUP_JDK SETUP_ANDROID SBOM OSV TRIVY_SETUP ZIZMOR; do
+            value="${!name}"
+            if [ "$value" != success ]; then
+              echo "$name result: ${value:-missing}" >&2
+              failed=1
+            fi
+          done
+          if [ "$DEPENDENCY_REVIEW" != success ] && [ "$DEPENDENCY_REVIEW" != skipped ]; then
+            echo "DEPENDENCY_REVIEW result: ${DEPENDENCY_REVIEW:-missing}" >&2
+            failed=1
+          fi
+          if [ "$TRIVY_FS" != success ] && [ "$TRIVY_FS" != skipped ]; then
+            echo "TRIVY_FS result: ${TRIVY_FS:-missing}" >&2
+            failed=1
+          fi
+          if [ "$TRIVY_SBOM" != success ] && [ "$TRIVY_SBOM" != skipped ]; then
+            echo "TRIVY_SBOM result: ${TRIVY_SBOM:-missing}" >&2
+            failed=1
+          fi
+          if [ "$TRIVY_LICENSE" != success ] && [ "$TRIVY_LICENSE" != skipped ]; then
+            echo "TRIVY_LICENSE result: ${TRIVY_LICENSE:-missing}" >&2
+            failed=1
+          fi
+          exit "$failed"
+
+      - name: Upload SBOM and security scan reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: daylight-security-reports-${{ github.sha }}
+          path: |
+            daylight.cdx.json
+            trivy-fs-report.json
+            trivy-sbom-report.json
+            trivy-license-report.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  dependency-submission:
+    name: Submit Gradle dependency graph
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Dependency submission writes the resolved Gradle dependency graph to GitHub.
+    permissions:
+      # The dependency submission action requires contents:write to publish the graph.
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Prepare Gradle inputs
+        run: |
+          chmod +x gradlew
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+
+      - name: Submit resolved Gradle dependencies to GitHub
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          build-root-directory: .
+          additional-arguments: --no-daemon --max-workers=2
+          cache-provider: basic
+
+  release-build-ci:
+    name: Release Package Validation (ephemeral signing)
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    needs: [test-and-coverage, android-instrumentation, codeql, security-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Grant execute permission for Gradle wrapper
+        run: chmod +x gradlew
+
+      - name: Ensure .env exists from template
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+
+      - name: Prepare ephemeral debug keystore
+        run: |
+          keytool -genkeypair -noprompt \
+            -keystore debug.keystore \
+            -storetype JKS \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 2 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Prepare ephemeral validation keystore
+        id: validation-key
+        run: |
+          EPHEMERAL_PASS="ci-validation-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(openssl rand -hex 12)"
+          echo "::add-mask::$EPHEMERAL_PASS"
+          keytool -genkeypair -noprompt \
+            -keystore "${RUNNER_TEMP}/daylight-validation.jks" \
+            -storetype JKS \
+            -storepass "$EPHEMERAL_PASS" \
+            -alias upload \
+            -keypass "$EPHEMERAL_PASS" \
+            -keyalg RSA \
+            -keysize 3072 \
+            -validity 2 \
+            -dname "CN=Daylight Clock CI Validation,O=ZavoraTeam,C=GB"
+          chmod 600 "${RUNNER_TEMP}/daylight-validation.jks"
+          echo "store_password=$EPHEMERAL_PASS" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble and verify validation artifacts
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/daylight-validation.jks
+          STORE_PASSWORD: ${{ steps.validation-key.outputs.store_password }}
+          KEY_PASSWORD: ${{ steps.validation-key.outputs.store_password }}
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --no-daemon --max-workers=2 --stacktrace
+          bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/release/app-release.apk
+          bash tools/ci/verify_aab_metadata.sh app/build/outputs/bundle/release/app-release.aab
+          bash tools/ci/verify_signatures.sh app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
+          sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab build/reports/cyclonedx/bom.json > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Remove ephemeral validation keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/daylight-validation.jks" debug.keystore
+
+      - name: Upload non-production validation artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: daylight-clock-0.911.2026-validation-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+            build/reports/cyclonedx/bom.json
+            SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload release AAB artifact
-        uses: actions/upload-artifact@v4
+  release-build-production:
+    name: Unverified Release and GitHub publication (ephemeral signing)
+    # Owner-approved exception: publish a clearly marked personal/unverified build even when
+    # validation jobs fail. The app's GitHub marker check is availability confirmation only.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/tags/v0.911.2026' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    # Publishing a GitHub Release requires contents:write; no signing secrets are used.
+    permissions:
+      # This job creates the tag's GitHub Release and uploads its build artifacts.
+      contents: write
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
         with:
-          name: daylight-clock-release-aab-${{ steps.keystore.outputs.signed_mode }}
-          path: app/build/outputs/bundle/release/*.aab
-          if-no-files-found: error
-          retention-days: 30
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify release tag equals the current main tip
+        run: test "$GITHUB_SHA" = "$(git rev-parse origin/main)"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Prepare Gradle inputs
+        run: |
+          chmod +x gradlew
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+
+      - name: Prepare temporary CI signing key
+        id: unverified-build-key
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/daylight-unverified.jks
+        run: |
+          STORE_PASSWORD="ci-unverified-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(openssl rand -hex 12)"
+          echo "::add-mask::$STORE_PASSWORD"
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE_PATH" \
+            -storetype JKS \
+            -storepass "$STORE_PASSWORD" \
+            -alias upload \
+            -keypass "$STORE_PASSWORD" \
+            -keyalg RSA \
+            -keysize 3072 \
+            -validity 365 \
+            -dname "CN=Daylight Clock Unverified CI,O=ZavoraTeam,C=GB"
+          chmod 600 "$KEYSTORE_PATH"
+          echo "store_password=$STORE_PASSWORD" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble and verify unverified artifacts
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/daylight-unverified.jks
+          STORE_PASSWORD: ${{ steps.unverified-build-key.outputs.store_password }}
+          KEY_PASSWORD: ${{ steps.unverified-build-key.outputs.store_password }}
+        run: |
+          ./gradlew :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --no-daemon --max-workers=2 --stacktrace
+          bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/release/app-release.apk
+          bash tools/ci/verify_aab_metadata.sh app/build/outputs/bundle/release/app-release.aab
+          bash tools/ci/verify_signatures.sh app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
+          sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab build/reports/cyclonedx/bom.json > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Remove temporary signing key from runner
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/daylight-unverified.jks"
+
+      - name: Publish GitHub Release 0.911.2026
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/bundle/release/app-release.aab \
+            build/reports/cyclonedx/bom.json \
+            SHA256SUMS.txt \
+            --title "Daylight Clock 0.911.2026 — UNVERIFIED BUILD" \
+            --notes-file docs/releases/0.911.2026.md \
+            --verify-tag

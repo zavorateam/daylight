@@ -66,7 +66,8 @@ import kotlin.math.sin
  * Bounded digit stretch/drift stays crisp on every device size and locale without jitter.
  */
 object AlarmRingingMotion {
-    const val DAWN_RAMP_DURATION_MS: Long = 60_000L
+    // Keep the visual Dawn progression synchronized with AlarmRingPlayer's 45 s fade.
+    const val DAWN_RAMP_DURATION_MS: Long = 45_000L
 
     private val beatEasing = CubicBezierEasing(0.22f, 0.0f, 0.25f, 1.0f)
 
@@ -103,15 +104,21 @@ object AlarmRingingMotion {
             )
         }
 
-        // Smooth bounded pulse aligned to monotonic whole seconds (period = 2 s)
-        val phaseInSecond = (safeElapsed % 1_000L).toFloat() / 1_000f
-        val eased = beatEasing.transform(phaseInSecond)
-        val secWave = if (wholeSec % 2L == 0L) eased else (1f - eased)
+        // Bounded vertical spread grows one second at a time over a four-second
+        // expansion, then relaxes over four seconds. This avoids the old two-second
+        // direction flip that looked like jitter instead of gradual expansion.
+        val spreadPhase = (safeElapsed % 8_000L).toFloat() / 8_000f
+        val spreadProgress = if (spreadPhase <= 0.5f) {
+            spreadPhase * 2f
+        } else {
+            (1f - spreadPhase) * 2f
+        }
+        val easedSpread = beatEasing.transform(spreadProgress.coerceIn(0f, 1f))
         val breathing = 0.5f + 0.5f * sin((safeElapsed / 1_000.0) * PI).toFloat()
 
         val stretchRange = if (dawnMode) 0.055f else 0.075f
-        val digitScaleY = (1.0f + (secWave - 0.5f) * stretchRange * 2f).coerceIn(0.92f, 1.10f)
-        val digitOffsetYPx = ((0.5f - secWave) * if (dawnMode) 8f else 10f).coerceIn(-12f, 12f)
+        val digitScaleY = (1.0f + easedSpread * stretchRange).coerceIn(1.0f, 1.10f)
+        val digitOffsetYPx = (easedSpread * if (dawnMode) 8f else 10f).coerceIn(0f, 12f)
         val glowAlpha = if (dawnMode) {
             (0.24f + 0.44f * dawnProgress + 0.06f * breathing).coerceIn(0.18f, 0.78f)
         } else {
@@ -323,8 +330,11 @@ fun AlarmRingingOverlay(
             ) {
                 StatusBadge(
                     text = stringResource(
-                        if (alarm.dawnMode) R.string.alarm_dawn_ringing_badge
-                        else R.string.notif_alarm_ringing_now
+                        when {
+                            audioStatus == ActiveAlarmAudioStatus.ERROR -> R.string.alarm_ringing_delivery_failed_badge
+                            alarm.dawnMode -> R.string.alarm_dawn_ringing_badge
+                            else -> R.string.notif_alarm_ringing_now
+                        }
                     ),
                     tone = BadgeTone.ACCENT
                 )

@@ -579,10 +579,10 @@ fun WidgetPreview(
                             color = accentColor
                         )
                         TimeDisplay(
-                            text = SolarEventsCalculator.formatMinutes(
-                                SolarEventsCalculator.currentMinutesOfDay(now, rich.observerZoneId.ifBlank { snapshot.homeZoneId }),
-                                rich.use24Hour
-                            ).substringBefore(' '),
+                            text = SolarEventsCalculator.currentMinutesOfDay(
+                                now,
+                                rich.observerZoneId.ifBlank { snapshot.homeZoneId }
+                            )?.let { SolarEventsCalculator.formatMinutes(it, rich.use24Hour).substringBefore(' ') } ?: "—",
                             fontSize = 30.sp,
                             color = textColor
                         )
@@ -672,10 +672,8 @@ fun WidgetPreview(
                     WidgetFamily.TIMER -> com.example.platform.widgets.WidgetTimeMath.formatDurationSeconds(snapshot.timerRemainingSec)
                     WidgetFamily.STOPWATCH -> "00:00"
                     WidgetFamily.WAKE -> snapshot.wakeRecommendedTime.ifBlank { "—" }
-                    else -> SolarEventsCalculator.formatMinutes(
-                        SolarEventsCalculator.currentMinutesOfDay(now, snapshot.homeZoneId),
-                        rich.use24Hour
-                    ).substringBefore(' ')
+                    else -> SolarEventsCalculator.currentMinutesOfDay(now, snapshot.homeZoneId)
+                        ?.let { SolarEventsCalculator.formatMinutes(it, rich.use24Hour).substringBefore(' ') } ?: "—"
                 }
                 val secondaryText = when (family) {
                     WidgetFamily.ALARM -> snapshot.nextAlarmLabel ?: stringResource(R.string.alarm_empty)

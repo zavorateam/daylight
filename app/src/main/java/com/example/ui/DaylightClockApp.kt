@@ -86,6 +86,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
         state.stopwatch,
         state.wake.recommendation,
         state.wake.targetTime,
+        state.wake.loggedSessions,
         state.wake.windowStart,
         state.wake.windowEnd,
         state.wake.observerLocationConfirmed,
@@ -132,6 +133,12 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
 
     val openExactAlarmSettings: () -> Unit = {
         PlatformCapabilities.exactAlarmSettingsIntent(context)?.let { intent ->
+            runCatching { context.startActivity(intent) }
+        }
+    }
+
+    val openFullScreenIntentSettings: () -> Unit = {
+        PlatformCapabilities.fullScreenIntentSettingsIntent(context)?.let { intent ->
             runCatching { context.startActivity(intent) }
         }
     }
@@ -193,7 +200,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     clockFormat = prefs.clockFormat,
                                     showLabel = prefs.showAlarmLabel,
                                     showRepeatDays = prefs.showAlarmRepeatDays,
-                                    showWakeUpCard = prefs.showWakeUpAlarmCard,
+                                    showWakeUpCard = true,
                                     onToggleAlarm = { id, enabled ->
                                         if (!enabled) {
                                             pendingAlarmEnableIds = pendingAlarmEnableIds - id
@@ -379,6 +386,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     onRequestNotifications = requestNotifications,
                                     onOpenNotificationSettings = openNotificationSettings,
                                     onOpenExactAlarmSettings = openExactAlarmSettings,
+                                    onOpenFullScreenIntentSettings = openFullScreenIntentSettings,
                                     onSelectFilter = viewModel::setNotificationFilter,
                                     onMarkAllRead = viewModel::markAllNotificationsRead,
                                     onClearAll = viewModel::clearNotifications,

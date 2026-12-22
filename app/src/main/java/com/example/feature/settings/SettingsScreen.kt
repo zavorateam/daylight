@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +94,9 @@ import com.example.domain.WindowWidthClass
 import com.example.domain.WorldMode
 import com.example.ui.shell.primaryTabLabel
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class SettingsSectionMeta(
     val section: SettingsSection,
@@ -140,6 +144,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+    var githubReleaseState by remember {
+        mutableStateOf<GitHubReleaseUiState>(GitHubReleaseUiState.NotChecked)
+    }
+    val githubReleaseScope = rememberCoroutineScope()
     val useSplit = windowClass >= WindowWidthClass.MEDIUM
 
     Box(
@@ -528,9 +536,9 @@ fun SettingsDetail(
                         ) {
                             SegmentedControl(
                                 options = listOf(
-                                    WorldMode.LIST to stringResource(R.string.world_mode_list_short),
                                     WorldMode.COMBINED to stringResource(R.string.world_mode_combined_short),
-                                    WorldMode.GLOBE to stringResource(R.string.world_mode_globe_short)
+                                    WorldMode.GLOBE to stringResource(R.string.world_mode_globe_short),
+                                    WorldMode.LIST to stringResource(R.string.world_mode_list_short)
                                 ),
                                 selected = preferences.worldClockDefaultMode,
                                 onSelect = { mode ->
@@ -607,14 +615,6 @@ fun SettingsDetail(
                             onCheckedChange = { on -> onUpdatePreferences { it.copy(showAlarmRepeatDays = on) } },
                             contentDescriptionText = stringResource(R.string.setting_alarm_show_days),
                             testTag = "settings_alarm_show_days"
-                        )
-                    }
-                    SettingRow(title = stringResource(R.string.setting_alarm_show_wake_card)) {
-                        SwitchControl(
-                            checked = preferences.showWakeUpAlarmCard,
-                            onCheckedChange = { on -> onUpdatePreferences { it.copy(showWakeUpAlarmCard = on) } },
-                            contentDescriptionText = stringResource(R.string.setting_alarm_show_wake_card),
-                            testTag = "settings_alarm_show_wake_card"
                         )
                     }
                     SettingRow(title = stringResource(R.string.setting_alarm_fade)) {
@@ -1084,6 +1084,92 @@ fun SettingsDetail(
                         )
                     }
                     SettingRow(
+                        title = stringResource(R.string.setting_about_package),
+                        subtitle = BuildConfig.APPLICATION_ID
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.setting_about_unverified_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            text = stringResource(R.string.setting_about_unverified_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        when (val state = githubReleaseState) {
+                            GitHubReleaseUiState.NotChecked -> StatusBadge(
+                                text = stringResource(R.string.setting_about_release_not_checked),
+                                tone = BadgeTone.WARNING
+                            )
+                            GitHubReleaseUiState.Checking -> StatusBadge(
+                                text = stringResource(R.string.setting_about_release_checking),
+                                tone = BadgeTone.ACCENT
+                            )
+                            is GitHubReleaseUiState.Confirmed -> {
+                                StatusBadge(
+                                    text = stringResource(R.string.setting_about_release_confirmed),
+                                    tone = BadgeTone.TEAL
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.setting_about_release_id,
+                                        state.releaseId
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.setting_about_release_code,
+                                        BuildConfig.RELEASE_VERIFICATION_CODE
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            is GitHubReleaseUiState.Failed -> {
+                                StatusBadge(
+                                    text = stringResource(R.string.setting_about_release_failed),
+                                    tone = BadgeTone.DANGER
+                                )
+                                Text(
+                                    text = state.reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                        ActionButton(
+                            text = stringResource(
+                                if (githubReleaseState == GitHubReleaseUiState.Checking)
+                                    R.string.setting_about_release_checking
+                                else R.string.setting_about_release_check
+                            ),
+                            onClick = {
+                                githubReleaseState = GitHubReleaseUiState.Checking
+                                githubReleaseScope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        GitHubReleaseVerifier.check()
+                                    }
+                                    githubReleaseState = when (result) {
+                                        is GitHubReleaseVerification.Confirmed ->
+                                            GitHubReleaseUiState.Confirmed(result.releaseId)
+                                        is GitHubReleaseVerification.Failed ->
+                                            GitHubReleaseUiState.Failed(result.reason)
+                                    }
+                                }
+                            },
+                            enabled = githubReleaseState != GitHubReleaseUiState.Checking,
+                            variant = ActionVariant.SECONDARY,
+                            testTag = "about_check_github_release"
+                        )
+                    }
+                    SettingRow(
                         title = stringResource(R.string.setting_about_model),
                         subtitle = stringResource(R.string.setting_about_model_note)
                     ) {
@@ -1127,6 +1213,13 @@ fun SettingsDetail(
             }
         )
     }
+}
+
+private sealed interface GitHubReleaseUiState {
+    data object NotChecked : GitHubReleaseUiState
+    data object Checking : GitHubReleaseUiState
+    data class Confirmed(val releaseId: Long) : GitHubReleaseUiState
+    data class Failed(val reason: String) : GitHubReleaseUiState
 }
 
 @Composable

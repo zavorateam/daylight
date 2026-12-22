@@ -13,7 +13,8 @@ import kotlin.math.sqrt
 
 /**
  * High-performance equirectangular Earth renderer (NASA Blue Marble daylight relief,
- * NASA Black Marble night city lights, ETOPO topographic heightmap, ocean water mask).
+ * NASA Black Marble night city lights, NOAA ETOPO 2022 v1 60s Ice Surface heightmap
+ * and derived below-sea-level mask).
  *
  * Optimization techniques:
  * - Half-res 512×256 L2-cache-friendly mipmap for silky-smooth interactive dragging

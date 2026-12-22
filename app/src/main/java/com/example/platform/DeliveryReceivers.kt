@@ -17,6 +17,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.DaylightDatabase
@@ -49,6 +50,7 @@ object AlarmRingPlayer {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var fadeRunnable: Runnable? = null
+    private var autoStopFallbackRunnable: Runnable? = null
 
     /**
      * Test hook allowing Robolectric tests to verify owner-scoped audio start/stop/error
@@ -59,6 +61,47 @@ object AlarmRingPlayer {
 
     fun currentOwner(): Pair<Long, Long> = ownerAlarmId to ownerToken
 
+    /** True when this process already attempted the active owner's playback/fallback. */
+    fun hasPlayerFor(alarmId: Long, generationToken: Long): Boolean =
+        ownerAlarmId == alarmId && ownerToken == generationToken
+
+    internal fun hasAutoStopFallbackForTest(): Boolean = autoStopFallbackRunnable != null
+
+    /** In-process last resort when AlarmManager refuses both exact and inexact auto-stop. */
+    fun scheduleAutoStopFallback(
+        context: Context,
+        alarmId: Long,
+        generationToken: Long,
+        delayMs: Long
+    ) {
+        val appContext = context.applicationContext
+        ActiveAlarmStateStore.runIfCurrentRingingOwner(appContext, alarmId, generationToken) {
+            autoStopFallbackRunnable?.let(mainHandler::removeCallbacks)
+            val task = Runnable {
+                val result = ActiveAlarmStateStore.clearIfMatchesResult(
+                    appContext,
+                    alarmId,
+                    generationToken,
+                    ActiveAlarmPhase.AUTO_STOPPED,
+                    forceTransientTerminalOnFailure = true
+                )
+                if (result == ActiveAlarmClearResult.PERSISTED ||
+                    result == ActiveAlarmClearResult.TRANSIENT_TERMINAL
+                ) {
+                    stop(appContext, alarmId, generationToken)
+                    ActiveAlarmStateStore.runIfNoRingingOwner(appContext) {
+                        appContext.getSystemService(NotificationManager::class.java)?.apply {
+                            cancel(AlarmReceiver.notificationTag(alarmId, generationToken), NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                            cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                        }
+                    }
+                }
+            }
+            autoStopFallbackRunnable = task
+            mainHandler.postDelayed(task, delayMs.coerceAtLeast(1_000L))
+        }
+    }
+
     fun start(
         context: Context,
         vibrate: Boolean,
@@ -66,19 +109,35 @@ object AlarmRingPlayer {
         fadeIn: Boolean,
         alarmId: Long = -1L,
         generationToken: Long = 0L,
-        dawnMode: Boolean = false
+        dawnMode: Boolean = false,
+        autoStopFallbackDelayMs: Long? = null
     ) {
         val appContext = context.applicationContext
         mainHandler.post {
+            if (alarmId > 0L) {
+                val persistedOwner = ActiveAlarmStateStore.readActive(appContext)
+                if (persistedOwner == null || !ActiveAlarmStateStore.matchesOwner(persistedOwner, alarmId, generationToken)) {
+                    onAudioEventForTest?.invoke("stale-start-rejected:$alarmId:$generationToken")
+                    return@post
+                }
+            }
             // Idempotent start if same owner is already active
             if (alarmId > 0L && generationToken > 0L &&
                 ownerAlarmId == alarmId && ownerToken == generationToken && activePlayer != null
             ) {
+                autoStopFallbackDelayMs?.let { delay ->
+                    scheduleAutoStopFallback(appContext, alarmId, generationToken, delay)
+                }
                 return@post
             }
             stopOnMain(appContext, targetAlarmId = null, targetToken = null)
             ownerAlarmId = alarmId
             ownerToken = generationToken
+            autoStopFallbackDelayMs?.takeIf { alarmId > 0L && generationToken > 0L }?.let { delay ->
+                // Install only after stopOnMain(), which removes the previous owner's
+                // fallback. This keeps the new generation's fallback alive.
+                scheduleAutoStopFallback(appContext, alarmId, generationToken, delay)
+            }
             val effectiveFade = fadeIn || dawnMode
             val fadeDurationMs = if (dawnMode) DAWN_FADE_IN_DURATION_MS else FADE_IN_DURATION_MS
 
@@ -92,11 +151,14 @@ object AlarmRingPlayer {
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             if (uri == null) {
                 if (vibrate) {
-                    startVibration(appContext)
+                    val vibrationStarted = startVibration(appContext)
                     if (alarmId > 0L) {
                         ActiveAlarmStateStore.updateAudioStatus(
-                            appContext, alarmId, generationToken, ActiveAlarmAudioStatus.VIBRATING_ONLY,
-                            error = "No system alarm tone URI"
+                            appContext,
+                            alarmId,
+                            generationToken,
+                            if (vibrationStarted) ActiveAlarmAudioStatus.VIBRATING_ONLY else ActiveAlarmAudioStatus.ERROR,
+                            error = if (vibrationStarted) "No system alarm tone URI" else "No system alarm tone URI and vibration unavailable"
                         )
                     }
                 } else if (alarmId > 0L) {
@@ -181,11 +243,76 @@ object AlarmRingPlayer {
         }
     }
 
+    /** Starts the media-playback foreground service for production alarm delivery. */
+    fun startForeground(
+        context: Context,
+        vibrate: Boolean,
+        volumePercent: Int,
+        fadeIn: Boolean,
+        alarmId: Long,
+        generationToken: Long,
+        dawnMode: Boolean,
+        autoStopFallbackDelayMs: Long?,
+        label: String,
+        snoozeMinutes: Int
+    ): Boolean {
+        val intent = Intent(context.applicationContext, AlarmPlaybackService::class.java).apply {
+            action = AlarmPlaybackService.ACTION_START
+            putExtra(AlarmPlaybackService.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmPlaybackService.EXTRA_GENERATION_TOKEN, generationToken)
+            putExtra(AlarmPlaybackService.EXTRA_VIBRATE, vibrate)
+            putExtra(AlarmPlaybackService.EXTRA_VOLUME, volumePercent)
+            putExtra(AlarmPlaybackService.EXTRA_FADE_IN, fadeIn)
+            putExtra(AlarmPlaybackService.EXTRA_DAWN_MODE, dawnMode)
+            putExtra(AlarmPlaybackService.EXTRA_AUTO_STOP_FALLBACK_MS, autoStopFallbackDelayMs ?: 0L)
+            putExtra(AlarmPlaybackService.EXTRA_LABEL, label)
+            putExtra(AlarmPlaybackService.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+        }
+        return runCatching {
+            ContextCompat.startForegroundService(context.applicationContext, intent)
+            true
+        }.getOrElse { error ->
+            Log.w(TAG, "Foreground playback service unavailable; attempting in-process playback", error)
+            start(
+                context, vibrate, volumePercent, fadeIn, alarmId, generationToken,
+                dawnMode, autoStopFallbackDelayMs
+            )
+            false
+        }
+    }
+
     /**
      * Stops playback only if [alarmId] and [generationToken] match the current owner
-     * (or unconditionally when [alarmId] is null).
+     * (or, when [alarmId] is null, only when no RINGING owner exists).
      */
     fun stop(context: Context, alarmId: Long? = null, generationToken: Long? = null) {
+        val appContext = context.applicationContext
+        mainHandler.post {
+            if (alarmId != null && alarmId > 0L) {
+                val inProcessMatches = ownerAlarmId == alarmId &&
+                    ((ownerToken <= 0L && (generationToken == null || generationToken <= 0L)) ||
+                        (ownerToken > 0L && generationToken == ownerToken))
+                val persisted = ActiveAlarmStateStore.read(appContext)
+                val persistedMatches = ActiveAlarmStateStore.matchesOwner(
+                    persisted, alarmId, generationToken ?: 0L
+                )
+                if (!inProcessMatches && !persistedMatches) return@post
+                stopOnMain(appContext, alarmId, generationToken)
+                ActiveAlarmStateStore.runIfNoDifferentRingingOwner(
+                    appContext, alarmId, generationToken ?: 0L
+                ) {
+                    appContext.stopService(Intent(appContext, AlarmPlaybackService::class.java))
+                }
+                return@post
+            }
+            ActiveAlarmStateStore.runIfNoRingingOwner(appContext) {
+                stopOnMain(appContext, alarmId, generationToken)
+                appContext.stopService(Intent(appContext, AlarmPlaybackService::class.java))
+            }
+        }
+    }
+
+    internal fun stopFromService(context: Context, alarmId: Long, generationToken: Long) {
         val appContext = context.applicationContext
         mainHandler.post { stopOnMain(appContext, alarmId, generationToken) }
     }
@@ -197,14 +324,14 @@ object AlarmRingPlayer {
         vibrate: Boolean,
         message: String
     ) {
+        val vibrationStarted = vibrate && startVibration(context.applicationContext)
         ActiveAlarmStateStore.updateAudioStatus(
             context.applicationContext,
             alarmId,
             generationToken,
-            if (vibrate) ActiveAlarmAudioStatus.VIBRATING_ONLY else ActiveAlarmAudioStatus.ERROR,
-            error = message
+            if (vibrationStarted) ActiveAlarmAudioStatus.VIBRATING_ONLY else ActiveAlarmAudioStatus.ERROR,
+            error = if (vibrationStarted) message else "$message; vibration unavailable"
         )
-        if (vibrate) startVibration(context.applicationContext)
         onAudioEventForTest?.invoke("error:$alarmId:$generationToken:$message")
     }
 
@@ -216,32 +343,74 @@ object AlarmRingPlayer {
         vibrate: Boolean,
         detail: String?
     ) {
-        Log.w(TAG, "Alarm audio error for id=$alarmId token=$generationToken: $detail")
-        if (activePlayer === failed) {
-            fadeRunnable?.let(mainHandler::removeCallbacks)
-            fadeRunnable = null
-            activePlayer = null
+        var handled = false
+        val ownerMatched = alarmId > 0L && ActiveAlarmStateStore.runIfCurrentRingingOwner(
+            appContext, alarmId, generationToken
+        ) {
+            if (activePlayer === failed && ownerAlarmId == alarmId && ownerToken == generationToken) {
+                handled = true
+                Log.w(TAG, "Alarm audio error for id=$alarmId token=$generationToken: $detail")
+                fadeRunnable?.let(mainHandler::removeCallbacks)
+                fadeRunnable = null
+                activePlayer = null
+            }
+        }
+        if (!ownerMatched || !handled) {
+            // A delayed callback from a replaced generation must never start its
+            // vibration pattern over the newer owner's alarm.
+            if (activePlayer === failed) {
+                fadeRunnable?.let(mainHandler::removeCallbacks)
+                fadeRunnable = null
+                activePlayer = null
+                if (ownerAlarmId == alarmId && ownerToken == generationToken) {
+                    ownerAlarmId = -1L
+                    ownerToken = 0L
+                }
+            }
+            runCatching { failed.release() }
+            return
         }
         runCatching { failed.release() }
-        if (alarmId > 0L) {
-            ActiveAlarmStateStore.updateAudioStatus(
-                appContext,
-                alarmId,
-                generationToken,
-                if (vibrate) ActiveAlarmAudioStatus.VIBRATING_ONLY else ActiveAlarmAudioStatus.ERROR,
-                error = detail ?: "Audio playback failed"
-            )
+        var vibrationStarted = false
+        var statusUpdated = false
+        val stillCurrentOwner = ActiveAlarmStateStore.runIfCurrentRingingOwner(
+            appContext, alarmId, generationToken
+        ) {
+            if (ownerAlarmId == alarmId && ownerToken == generationToken) {
+                statusUpdated = true
+                vibrationStarted = vibrate && startVibration(appContext)
+                ActiveAlarmStateStore.updateAudioStatus(
+                    appContext,
+                    alarmId,
+                    generationToken,
+                    if (vibrationStarted) ActiveAlarmAudioStatus.VIBRATING_ONLY else ActiveAlarmAudioStatus.ERROR,
+                    error = if (vibrationStarted) detail ?: "Audio playback failed" else "${detail ?: "Audio playback failed"}; vibration unavailable"
+                )
+            }
         }
+        if (!stillCurrentOwner || !statusUpdated) return
         onAudioEventForTest?.invoke("error:$alarmId:$generationToken:${detail.orEmpty()}")
     }
+
+    internal fun handlePlayerErrorForTest(
+        context: Context,
+        failed: MediaPlayer,
+        alarmId: Long,
+        generationToken: Long,
+        vibrate: Boolean,
+        detail: String?
+    ) = handlePlayerError(context.applicationContext, failed, alarmId, generationToken, vibrate, detail)
 
     private fun stopOnMain(context: Context, targetAlarmId: Long?, targetToken: Long?) {
         if (targetAlarmId != null && targetAlarmId > 0L && ownerAlarmId > 0L) {
             if (ownerAlarmId != targetAlarmId) return
-            if (targetToken != null && targetToken > 0L && ownerToken > 0L && ownerToken != targetToken) return
+            if (ownerToken > 0L && (targetToken == null || targetToken <= 0L || ownerToken != targetToken)) return
+            if (ownerToken <= 0L && targetToken != null && targetToken > 0L) return
         }
         fadeRunnable?.let(mainHandler::removeCallbacks)
         fadeRunnable = null
+        autoStopFallbackRunnable?.let(mainHandler::removeCallbacks)
+        autoStopFallbackRunnable = null
         activePlayer?.let { player ->
             runCatching { if (player.isPlaying) player.stop() }
             runCatching { player.release() }
@@ -257,17 +426,19 @@ object AlarmRingPlayer {
         }
     }
 
-    private fun startVibration(context: Context) {
-        runCatching {
+    private fun startVibration(context: Context): Boolean {
+        return runCatching {
             val pattern = longArrayOf(0, 500, 350, 500)
-            val vibrator = resolveVibrator(context)
+            val vibrator = resolveVibrator(context) ?: return false
+            if (!vibrator.hasVibrator()) return false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
             } else {
                 @Suppress("DEPRECATION")
-                vibrator?.vibrate(pattern, 0)
+                vibrator.vibrate(pattern, 0)
             }
-        }
+            true
+        }.getOrDefault(false)
     }
 
     private fun resolveVibrator(context: Context): Vibrator? {
@@ -307,36 +478,34 @@ class AlarmReceiver : BroadcastReceiver() {
                 when (action) {
                     ACTION_FIRE_ALARM -> {
                         val isSnooze = intent.getBooleanExtra(EXTRA_IS_SNOOZE, false)
-                        val alarm = repo.getAlarm(alarmId) ?: return@launch
-
-                        // Guard against duplicate delivery of the exact same trigger instant
+                        val alarmEntity = repo.getAlarmEntity(alarmId) ?: return@launch
+                        val alarm = alarmEntity.toDomain()
                         val triggerEpoch = intent.getLongExtra(EXTRA_TRIGGER_EPOCH_MS, 0L)
-                        val existingActive = ActiveAlarmStateStore.readActive(appContext)
-                        if (existingActive != null && existingActive.alarmId == alarmId &&
-                            triggerEpoch > 0L && kotlin.math.abs(existingActive.startedAtEpochMs - triggerEpoch) < 2_000L
-                        ) {
-                            return@launch
+                        if (triggerEpoch <= 0L) return@launch
+                        if (isSnooze) {
+                            val persisted = ActiveAlarmStateStore.read(appContext)
+                            if (!AlarmDeliveryValidation.acceptsSnoozeFire(persisted, alarmId, triggerEpoch)) return@launch
+                        } else {
+                            if (!AlarmDeliveryValidation.acceptsScheduledFire(
+                                    alarmEntity.enabled,
+                                    alarmEntity.nextTriggerEpochMs,
+                                    triggerEpoch
+                                )
+                            ) return@launch
                         }
-
-                        if (!isSnooze) {
-                            if (alarm.repeatDays.isNotEmpty()) {
-                                val nextMs = scheduler.scheduleAlarm(alarm, now + 60_000L)
-                                repo.upsertAlarm(alarm, nextMs)
-                            } else {
-                                repo.upsertAlarm(alarm.copy(enabled = false), null)
-                            }
-                        }
-
                         val timeStr = AlarmScheduleCalculator.formatShortEventTime(now)
                         val label = alarm.label.ifBlank { locContext.getString(R.string.alarm_default_label) }
                         val token = ActiveAlarmStateStore.nextToken(now)
-                        val activeRecord = ActiveAlarmStateStore.markRinging(
+                        // Duplicate detection and publishing are one synchronized store
+                        // transition; two concurrent receiver deliveries cannot both win.
+                        val claim = ActiveAlarmStateStore.claimRinging(
                             appContext,
                             ActiveAlarmRecord(
                                 alarmId = alarm.id,
                                 label = label,
                                 startedAtEpochMs = now,
                                 startedAtElapsedMs = elapsedNow,
+                                triggerEpochMs = triggerEpoch,
                                 isSnooze = isSnooze,
                                 dawnMode = alarm.dawnMode,
                                 snoozeMinutes = alarm.snoozeMinutes,
@@ -350,8 +519,63 @@ class AlarmReceiver : BroadcastReceiver() {
                                 notificationPosted = false
                             )
                         )
+                        val activeRecord = claim.record ?: run {
+                            // FIRST-WINS: a distinct occurrence that loses the active
+                            // slot is consumed, not queued for an unexpected later ring.
+                            // A failed durable claim is different: leave its schedule
+                            // untouched so a later delivery can retry safely.
+                            if (claim.status == ActiveAlarmClaimStatus.ACTIVE_OWNER && !isSnooze) {
+                                runCatching {
+                                    if (alarm.repeatDays.isNotEmpty()) {
+                                        val nextMs = scheduler.scheduleAlarm(alarm, now + 60_000L)
+                                        repo.upsertAlarm(alarm, nextMs)
+                                    } else {
+                                        repo.upsertAlarm(alarm.copy(enabled = false), null)
+                                    }
+                                }
+                            }
+                            return@launch
+                        }
 
-                        repo.logNotification(
+                        // Establish delivery safety before any non-critical Room or
+                        // notification work. A DB/log failure must not leave a claimed
+                        // RINGING record without its timeout or audio attempt.
+                        val autoStopScheduled = runCatching {
+                            scheduler.scheduleAlarmAutoStop(
+                                alarm.id,
+                                now + alarm.autoStopMinutes.coerceIn(1, 120) * 60_000L,
+                                generationToken = activeRecord.generationToken
+                            )
+                        }.getOrDefault(false)
+
+                        AlarmRingPlayer.startForeground(
+                            context = appContext,
+                            vibrate = alarm.vibration,
+                            volumePercent = alarm.volume,
+                            fadeIn = alarm.fadeIn,
+                            alarmId = alarm.id,
+                            generationToken = activeRecord.generationToken,
+                            dawnMode = alarm.dawnMode,
+                            autoStopFallbackDelayMs = if (!autoStopScheduled) {
+                                (activeRecord.startedAtEpochMs + alarm.autoStopMinutes.coerceIn(1, 120) * 60_000L -
+                                    System.currentTimeMillis()).coerceAtLeast(1_000L)
+                            } else null,
+                            label = alarm.label,
+                            snoozeMinutes = alarm.snoozeMinutes
+                        )
+
+                        runCatching {
+                            if (!isSnooze) {
+                                if (alarm.repeatDays.isNotEmpty()) {
+                                    val nextMs = scheduler.scheduleAlarm(alarm, now + 60_000L)
+                                    repo.upsertAlarm(alarm, nextMs)
+                                } else {
+                                    repo.upsertAlarm(alarm.copy(enabled = false), null)
+                                }
+                            }
+                        }
+
+                        runCatching { repo.logNotification(
                             id = now,
                             title = locContext.getString(R.string.notif_alarm_fired_title, label),
                             message = if (isSnooze) {
@@ -364,13 +588,7 @@ class AlarmReceiver : BroadcastReceiver() {
                             targetRoute = AppRoute.ALARMS,
                             unread = true,
                             createdAtEpochMs = now
-                        )
-
-                        scheduler.scheduleAlarmAutoStop(
-                            alarm.id,
-                            now + alarm.autoStopMinutes.coerceIn(1, 120) * 60_000L,
-                            generationToken = activeRecord.generationToken
-                        )
+                        ) }
 
                         val posted = postAlarmNotification(
                             context = locContext,
@@ -380,50 +598,40 @@ class AlarmReceiver : BroadcastReceiver() {
                             snoozeMinutes = alarm.snoozeMinutes,
                             generationToken = activeRecord.generationToken
                         )
-                        ActiveAlarmStateStore.updateNotificationPosted(
-                            appContext,
-                            alarmId,
-                            activeRecord.generationToken,
-                            posted
-                        )
-
-                        // Start audio/vibration with honest owner tracking even when notifications are denied
-                        // so active state store faithfully reflects audioStatus and UI opens immediately on launch.
-                        AlarmRingPlayer.start(
-                            context = appContext,
-                            vibrate = alarm.vibration,
-                            volumePercent = alarm.volume,
-                            fadeIn = alarm.fadeIn,
-                            alarmId = alarm.id,
-                            generationToken = activeRecord.generationToken,
-                            dawnMode = alarm.dawnMode
-                        )
-                        WidgetUpdateCoordinator.refreshAll(appContext)
+                        runCatching {
+                            ActiveAlarmStateStore.updateNotificationPosted(
+                                appContext,
+                                alarmId,
+                                activeRecord.generationToken,
+                                posted
+                            )
+                        }
+                        runCatching { WidgetUpdateCoordinator.refreshAll(appContext) }
                     }
 
                     ACTION_SNOOZE_ALARM -> {
-                        val cleared = ActiveAlarmStateStore.clearIfMatches(
+                        val alarm = repo.getAlarm(alarmId) ?: return@launch
+                        val trigger = AlarmScheduleCalculator.computeSnoozeTrigger(now, alarm.snoozeMinutes)
+                        val snoozeResult = ActiveAlarmStateStore.snoozeIfMatches(
                             appContext,
                             alarmId,
                             incomingToken,
-                            ActiveAlarmPhase.SNOOZED
+                            trigger,
+                            scheduleSnooze = { scheduler.scheduleSnooze(alarm, trigger) },
+                            cancelSnooze = { scheduler.cancelSnooze(alarmId) }
                         )
-                        val active = ActiveAlarmStateStore.readActive(appContext)
-                        if (!cleared && active != null && active.alarmId != alarmId) {
-                            // Stale broadcast for a previous alarm must not silence or cancel current alarm
-                            return@launch
-                        }
-                        if (!cleared && incomingToken > 0L) {
-                            // Stale token for same alarm already dismissed/replaced
-                            return@launch
-                        }
+                        // The store serializes schedule + durable state transition. If
+                        // either fails, the current ring and its auto-stop remain active.
+                        if (snoozeResult != ActiveAlarmClearResult.PERSISTED) return@launch
 
                         AlarmRingPlayer.stop(appContext, alarmId, incomingToken.takeIf { it > 0L })
-                        scheduler.cancelAlarmAutoStop(alarmId)
-                        notifManager?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID + alarmId.toInt())
-                        val alarm = repo.getAlarm(alarmId) ?: return@launch
-                        val trigger = AlarmScheduleCalculator.computeSnoozeTrigger(now, alarm.snoozeMinutes)
-                        scheduler.scheduleSnooze(alarm, trigger)
+                        scheduler.cancelAlarmAutoStop(alarmId, incomingToken)
+                        ActiveAlarmStateStore.runIfNoRingingOwner(appContext) {
+                            notifManager?.apply {
+                                cancel(notificationTag(alarmId, incomingToken), NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                                cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                            }
+                        }
                         val timeStr = AlarmScheduleCalculator.formatShortEventTime(now)
                         repo.logNotification(
                             id = now,
@@ -441,23 +649,25 @@ class AlarmReceiver : BroadcastReceiver() {
                     ACTION_DISMISS_ALARM -> {
                         val isAutoStop = intent.getBooleanExtra(EXTRA_IS_AUTO_STOP, false)
                         val terminal = if (isAutoStop) ActiveAlarmPhase.AUTO_STOPPED else ActiveAlarmPhase.DISMISSED
-                        val cleared = ActiveAlarmStateStore.clearIfMatches(
+                        val clearResult = ActiveAlarmStateStore.clearIfMatchesResult(
                             appContext,
                             alarmId,
                             incomingToken,
-                            terminal
+                            terminal,
+                            forceTransientTerminalOnFailure = isAutoStop
                         )
-                        val active = ActiveAlarmStateStore.readActive(appContext)
-                        if (!cleared && active != null && active.alarmId != alarmId) {
-                            return@launch
-                        }
-                        if (!cleared && incomingToken > 0L) {
-                            return@launch
-                        }
+                        if (clearResult != ActiveAlarmClearResult.PERSISTED &&
+                            clearResult != ActiveAlarmClearResult.TRANSIENT_TERMINAL
+                        ) return@launch
 
                         AlarmRingPlayer.stop(appContext, alarmId, incomingToken.takeIf { it > 0L })
-                        scheduler.cancelAlarmAutoStop(alarmId)
-                        notifManager?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID + alarmId.toInt())
+                        scheduler.cancelAlarmAutoStop(alarmId, incomingToken)
+                        ActiveAlarmStateStore.runIfNoRingingOwner(appContext) {
+                            notifManager?.apply {
+                                cancel(notificationTag(alarmId, incomingToken), NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                                cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                            }
+                        }
                         if (isAutoStop) {
                             val alarm = repo.getAlarm(alarmId)
                             val label = alarm?.label?.ifBlank { locContext.getString(R.string.alarm_default_label) }
@@ -494,68 +704,25 @@ class AlarmReceiver : BroadcastReceiver() {
         if (notifManager == null) return false
         val capabilities = PlatformCapabilities.inspect(context)
         if (!capabilities.notificationsGranted || capabilities.alarmChannelBlocked) return false
-
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            putExtra(EXTRA_OPEN_ALARM_ID, alarmId)
-            putExtra(EXTRA_GENERATION_TOKEN, generationToken)
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+        val notification = AlarmNotificationFactory.build(context, alarmId, label, snoozeMinutes, generationToken)
+        // This tag is generation-specific, so removing it cannot affect a newer owner.
+        runCatching {
+            notifManager.cancel(notificationTag(alarmId, generationToken), NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
         }
-        val openPending = PendingIntent.getActivity(
-            context,
-            40_000 + (alarmId % 5_000L).toInt(),
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_SNOOZE_ALARM
-            putExtra(EXTRA_ALARM_ID, alarmId)
-            putExtra(EXTRA_GENERATION_TOKEN, generationToken)
+        var posted = false
+        val ownerMatched = ActiveAlarmStateStore.runIfCurrentRingingOwner(context, alarmId, generationToken) {
+            posted = runCatching {
+                notifManager.notify(NotificationChannels.ALARM_NOTIFICATION_BASE_ID, notification)
+                true
+            }.getOrDefault(false)
         }
-        val snoozePending = PendingIntent.getBroadcast(
-            context,
-            45_000 + (alarmId % 5_000L).toInt(),
-            snoozeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val dismissIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_DISMISS_ALARM
-            putExtra(EXTRA_ALARM_ID, alarmId)
-            putExtra(EXTRA_GENERATION_TOKEN, generationToken)
-        }
-        val dismissPending = PendingIntent.getBroadcast(
-            context,
-            50_000 + (alarmId % 5_000L).toInt(),
-            dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val builder = NotificationCompat.Builder(context, NotificationChannels.CHANNEL_ALARMS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(label)
-            .setContentText(context.getString(R.string.notif_alarm_ringing_now))
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setContentIntent(openPending)
-            .addAction(0, context.getString(R.string.alarm_snooze_button, snoozeMinutes), snoozePending)
-            .addAction(0, context.getString(R.string.action_stop), dismissPending)
-            .setDeleteIntent(dismissPending)
-
-        if (capabilities.fullScreenIntentAllowed) {
-            builder.setFullScreenIntent(openPending, true)
-        }
-
-        return runCatching {
-            notifManager.notify(NotificationChannels.ALARM_NOTIFICATION_BASE_ID + alarmId.toInt(), builder.build())
-            true
-        }.getOrDefault(false)
+        return ownerMatched && posted
     }
 
     companion object {
+        fun notificationTag(alarmId: Long, generationToken: Long): String =
+            "daylight_alarm_${alarmId}_$generationToken"
+
         const val ACTION_FIRE_ALARM = "com.example.action.FIRE_ALARM"
         const val ACTION_SNOOZE_ALARM = "com.example.action.SNOOZE_ALARM"
         const val ACTION_DISMISS_ALARM = "com.example.action.DISMISS_ALARM"
@@ -733,13 +900,107 @@ class SystemTimeReceiver : BroadcastReceiver() {
                 val repo = DaylightLocalRepository(DaylightDatabase.getInstance(appContext))
                 val scheduler = AndroidAlarmScheduler(appContext)
                 val now = System.currentTimeMillis()
+                val notifManager = appContext.getSystemService(NotificationManager::class.java)
+                // Elapsed realtime and the MediaPlayer instance do not survive a reboot.
+                // Never restore a pre-reboot ringing overlay from the persisted record.
+                if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    val persistedState = ActiveAlarmStateStore.read(appContext)
+                    if (persistedState.phase == ActiveAlarmPhase.RINGING && persistedState.alarmId > 0L) {
+                        val clearResult = ActiveAlarmStateStore.clearIfMatchesResult(
+                                appContext,
+                                persistedState.alarmId,
+                                persistedState.generationToken,
+                                ActiveAlarmPhase.AUTO_STOPPED,
+                                forceTransientTerminalOnFailure = true
+                            )
+                        if (clearResult == ActiveAlarmClearResult.PERSISTED ||
+                            clearResult == ActiveAlarmClearResult.TRANSIENT_TERMINAL
+                        ) {
+                            AlarmRingPlayer.stop(appContext, persistedState.alarmId, persistedState.generationToken)
+                            scheduler.cancelAlarmAutoStop(persistedState.alarmId, persistedState.generationToken)
+                            ActiveAlarmStateStore.runIfNoRingingOwner(appContext) {
+                                notifManager?.cancel(
+                                    AlarmReceiver.notificationTag(persistedState.alarmId, persistedState.generationToken),
+                                    NotificationChannels.ALARM_NOTIFICATION_BASE_ID
+                                )
+                                notifManager?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                                // Remove a notification created by the pre-generation-tag build.
+                                notifManager?.cancel(
+                                    NotificationChannels.ALARM_NOTIFICATION_BASE_ID + persistedState.alarmId.toInt()
+                                )
+                            }
+                        }
+                    }
+                }
 
+                val persistedAlarmState = ActiveAlarmStateStore.read(appContext)
                 repo.getAllAlarms().forEach { alarm ->
                     if (alarm.enabled) {
                         val nextMs = scheduler.scheduleAlarm(alarm, now)
                         repo.upsertAlarm(alarm, nextMs)
                     } else {
                         scheduler.cancelAlarm(alarm.id)
+                    }
+                }
+
+                // Schedule snooze after ordinary alarms have been restored: cancelAlarm()
+                // also cancels the snooze PendingIntent for a disabled one-shot alarm.
+                if (persistedAlarmState.phase == ActiveAlarmPhase.SNOOZED &&
+                    persistedAlarmState.snoozeTriggerEpochMs > 0L
+                ) {
+                    repo.getAlarm(persistedAlarmState.alarmId)?.let { snoozedAlarm ->
+                        ActiveAlarmStateStore.ensureSnoozeScheduled(
+                            appContext,
+                            persistedAlarmState.alarmId,
+                            persistedAlarmState.generationToken,
+                            persistedAlarmState.snoozeTriggerEpochMs,
+                            scheduleSnooze = {
+                                scheduler.scheduleSnooze(snoozedAlarm, persistedAlarmState.snoozeTriggerEpochMs)
+                            },
+                            cancelSnooze = { scheduler.cancelSnooze(persistedAlarmState.alarmId) }
+                        )
+                    }
+                }
+
+                // RTC auto-stop deadlines must be rebased after a wall-clock change.
+                // The remaining duration comes from elapsed realtime on the same boot,
+                // so moving the system clock backward cannot extend an active ring.
+                if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    val activeState = ActiveAlarmStateStore.expireIfNeeded(appContext)
+                    if (!activeState.isRinging && activeState.phase == ActiveAlarmPhase.AUTO_STOPPED &&
+                        activeState.alarmId > 0L
+                    ) {
+                        AlarmRingPlayer.stop(appContext, activeState.alarmId, activeState.generationToken)
+                        scheduler.cancelAlarmAutoStop(activeState.alarmId, activeState.generationToken)
+                        ActiveAlarmStateStore.runIfNoRingingOwner(appContext) {
+                            notifManager?.apply {
+                                cancel(
+                                    AlarmReceiver.notificationTag(activeState.alarmId, activeState.generationToken),
+                                    NotificationChannels.ALARM_NOTIFICATION_BASE_ID
+                                )
+                                cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                            }
+                        }
+                    } else if (activeState.isRinging) {
+                        val activeRing = activeState
+                        val remaining = ActiveAlarmStateStore.remainingAutoStopMs(appContext, activeRing)
+                        if (remaining > 0L) {
+                            val scheduled = runCatching {
+                                scheduler.scheduleAlarmAutoStop(
+                                    activeRing.alarmId,
+                                    System.currentTimeMillis() + remaining,
+                                    activeRing.generationToken
+                                )
+                            }.getOrDefault(false)
+                            if (!scheduled) {
+                                AlarmRingPlayer.scheduleAutoStopFallback(
+                                    appContext,
+                                    activeRing.alarmId,
+                                    activeRing.generationToken,
+                                    remaining
+                                )
+                            }
+                        }
                     }
                 }
 

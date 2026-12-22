@@ -2,6 +2,7 @@ package com.example.data.local
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Ignore
 import androidx.room.PrimaryKey
 import com.example.domain.wake.DaylightBedConfig
 import com.example.domain.wake.DaylightLocationConfig
@@ -96,6 +97,11 @@ data class WakeConfigEntity(
     @ColumnInfo(defaultValue = "0") val useLastActivityObservation: Boolean = false,
     @ColumnInfo(defaultValue = "0") val observerLocationConfirmed: Boolean = false
 ) {
+    // UI-to-ViewModel handoff only. Room deliberately excludes this process-local
+    // confirmation marker; it must never become a schema column or persisted flag.
+    @Ignore
+    var lastActivityOffsetExplicitlyConfirmed: Boolean = false
+
     fun toWakeModelConfig(base: WakeModelConfig = WakeModelConfig()): WakeModelConfig = base.copy(
         timezone = timezone,
         sleepOnset = base.sleepOnset.copy(
@@ -174,7 +180,8 @@ data class WakeConfigEntity(
                 id = 1,
                 timezone = TimeZone.getDefault().id,
                 bedMinutesOfDay = 23 * 60,
-                lastActivityOffsetMin = 8,
+                // A zero placeholder is not an observation; activation requires explicit confirmation.
+                lastActivityOffsetMin = 0,
                 windowStartMinutesOfDay = 7 * 60 + 30,
                 windowEndMinutesOfDay = 8 * 60 + 30,
                 minSleepHours = w.alarm.minimumSleepHours,

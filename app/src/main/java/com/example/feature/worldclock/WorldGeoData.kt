@@ -9,10 +9,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Compact precomputed unit-sphere coordinates loaded from Natural Earth 110m (public domain):
+ * Compact precomputed unit-sphere coordinates generated from Natural Earth 5.1.2 110m (public domain):
  * - 127 land exterior rings (including continents, UK, Ireland, Iceland, Japan, Indonesia,
  *   Philippines, Madagascar, New Zealand, Cuba, Sri Lanka, Taiwan, Arctic Canada, Greenland, Antarctica)
- * - 25 major lakes (including Caspian Sea, Great Lakes, Lake Victoria, Lake Baikal)
+ * - 24 major lakes (including Caspian Sea, Great Lakes, Lake Victoria, Lake Baikal)
  * - 333 land country boundary polylines
  *
  * Each FloatArray stores interleaved unit 3D sphere vectors: [x0, y0, z0, x1, y1, z1, ...].
@@ -46,6 +46,7 @@ class WorldGeoData(
                             val lands = readGroup(dis, landCount)
                             val lakes = readGroup(dis, lakeCount)
                             val borders = readGroup(dis, borderCount)
+                            check(dis.read() == -1) { "Unexpected trailing bytes in geo asset" }
                             WorldGeoData(lands, lakes, borders)
                         }
                     }

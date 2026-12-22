@@ -755,7 +755,7 @@ class Phase4Test {
         val vm = com.example.ui.state.DaylightClockViewModel()
         vm.openNewAlarmEditor()
         vm.updateAlarmDraft {
-            it.copy(label = "Daylight Wake-up", smartWake = true, enabled = false, repeatDays = emptySet())
+            it.copy(label = "Daylight Wake-up", smartWake = true, enabled = false, repeatDays = emptySet(), dawnMode = true)
         }
         vm.saveAlarmDraft()
         val beforeCount = vm.uiState.value.alarms.size
@@ -767,6 +767,7 @@ class Phase4Test {
         assertEquals(existingWake.id, draft?.editingId)
         assertTrue(draft?.smartWake == true)
         assertTrue(draft?.enabled == true)
+        assertTrue(draft?.dawnMode == true)
 
         vm.saveAlarmDraft()
         val afterAlarms = vm.uiState.value.alarms

@@ -74,6 +74,8 @@
     <string name="alarm_duplicated_toast">闹钟已复制</string>
     <string name="alarm_deleted_toast">闹钟已删除</string>
     <string name="alarm_snoozed_toast">已推迟 %1$d 分钟</string>
+    <string name="alarm_snooze_schedule_failed">无法安排稍后提醒，闹钟仍在响。</string>
+    <string name="alarm_change_failed">无法安全停止当前响铃，因此未能修改闹钟。</string>
     <string name="alarm_edit_hint">时间、日期、铃声与稍后提醒</string>
     <string name="alarm_open_wake_hint">调整就寝时间、窗口和模型</string>
     <string name="alarm_delete_confirm_desc">此操作将从列表中删除闹钟 %1$s。</string>
@@ -311,7 +313,7 @@
     <string name="setting_privacy_toast_clear">通知和计时器历史已清除</string>
     <string name="history_cleared_toast">通知和计时器历史已清除</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v10 · 5 组小组件 · Keystore</string>
+    <string name="setting_about_phase">Room v8 · 7 组小组件 · Keystore · MPL-2.0</string>
     <string name="setting_about_model">唤醒模型</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -355,6 +357,8 @@
     <string name="timer_completed_at">完成于 %1$s</string>
     <string name="delivery_status_notif_title">通知权限</string>
     <string name="delivery_status_exact_title">精确闹钟</string>
+    <string name="delivery_status_full_screen_title">全屏闹钟界面</string>
+    <string name="delivery_full_screen_note">Android 可能只显示闹钟通知，而不打开全屏闹钟界面。</string>
     <string name="delivery_status_granted">已允许</string>
     <string name="delivery_status_denied">未授予</string>
     <string name="delivery_status_fallback">备用模式</string>
@@ -621,6 +625,7 @@
     <string name="alarm_field_dawn">晨曦模式</string>
     <string name="alarm_field_dawn_hint">屏幕渐暖微光与柔和音量递增</string>
     <string name="alarm_ringing_audio_error_hint">无法播放闹铃音频，请检查音量。</string>
+    <string name="alarm_ringing_delivery_failed_badge">闹钟信号不可用</string>
     <string name="alarm_ringing_no_notif_hint">已关闭应用通知权限。</string>
     <string name="alarm_ringing_vibrate_fallback">声音不可用 — 已改为震动。</string>
     <string name="notif_alarm_autostopped_msg">已于 %1$s 自动停止</string>
@@ -656,5 +661,4 @@
     <string name="widget_timeline_no_schedule">无启用闹钟或唤醒窗口</string>
     <string name="widget_timeline_title">日间时间轴</string>
     <string name="alarm_add_wake_card">添加 Daylight Wake-up 闹钟</string>
-    <string name="setting_alarm_show_wake_card">Daylight Wake-up 卡片</string>
 </resources>

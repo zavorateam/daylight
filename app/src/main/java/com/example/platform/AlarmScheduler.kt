@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import com.example.MainActivity
 import com.example.domain.AlarmItem
@@ -12,12 +13,13 @@ import com.example.domain.TimerItem
 import java.util.TimeZone
 
 interface AlarmTimerScheduler {
-    /** Returns the scheduled trigger epoch ms if scheduled, or null if alarm disabled/skipped. */
+    /** Returns the trigger epoch ms only when AlarmManager accepts the schedule. */
     fun scheduleAlarm(alarm: AlarmItem, nowEpochMs: Long = System.currentTimeMillis()): Long?
     fun cancelAlarm(alarmId: Long)
-    fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long)
-    fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long = 0L) = Unit
-    fun cancelAlarmAutoStop(alarmId: Long) = Unit
+    fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long): Boolean
+    fun cancelSnooze(alarmId: Long)
+    fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long = 0L): Boolean = false
+    fun cancelAlarmAutoStop(alarmId: Long, generationToken: Long = 0L) = Unit
     fun scheduleTimer(timer: TimerItem)
     fun cancelTimer(timerId: Long)
 }
@@ -27,9 +29,10 @@ object NoOpAlarmTimerScheduler : AlarmTimerScheduler {
         AlarmScheduleCalculator.computeNextTrigger(alarm, nowEpochMs, TimeZone.getDefault())?.triggerEpochMs
 
     override fun cancelAlarm(alarmId: Long) = Unit
-    override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = Unit
-    override fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long) = Unit
-    override fun cancelAlarmAutoStop(alarmId: Long) = Unit
+    override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = true
+    override fun cancelSnooze(alarmId: Long) = Unit
+    override fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long): Boolean = false
+    override fun cancelAlarmAutoStop(alarmId: Long, generationToken: Long) = Unit
     override fun scheduleTimer(timer: TimerItem) = Unit
     override fun cancelTimer(timerId: Long) = Unit
 }
@@ -42,7 +45,6 @@ class AndroidAlarmScheduler(
         get() = context.getSystemService(AlarmManager::class.java)
 
     override fun scheduleAlarm(alarm: AlarmItem, nowEpochMs: Long): Long? {
-        cancelAlarmAutoStop(alarm.id)
         if (!alarm.enabled) {
             cancelAlarm(alarm.id)
             return null
@@ -53,28 +55,32 @@ class AndroidAlarmScheduler(
             timeZone = TimeZone.getDefault()
         ) ?: return null
 
-        scheduleAlarmAt(
+        val scheduled = scheduleAlarmAt(
             alarmId = alarm.id,
             triggerEpochMs = next.triggerEpochMs,
             isSnooze = false,
             label = alarm.label
         )
-        return next.triggerEpochMs
+        return next.triggerEpochMs.takeIf { scheduled }
     }
 
-    override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) {
+    override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long): Boolean =
         scheduleAlarmAt(
             alarmId = alarm.id,
             triggerEpochMs = triggerEpochMs,
             isSnooze = true,
             label = alarm.label
         )
+
+    override fun cancelSnooze(alarmId: Long) {
+        cancelAlarmPendingIntent(alarmId, snoozeRequestCode(alarmId), "snooze")
     }
 
-    override fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long) {
-        val am = alarmManager ?: return
+    override fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long): Boolean {
+        val am = alarmManager ?: return false
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_DISMISS_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/auto-stop/$generationToken")
             putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
             putExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN, generationToken)
             putExtra(AlarmReceiver.EXTRA_IS_AUTO_STOP, true)
@@ -86,30 +92,45 @@ class AndroidAlarmScheduler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
-        if (canExact) {
+        val scheduled = if (canExact) {
             runCatching {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
-            }.onFailure {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+                true
+            }.getOrElse {
+                runCatching {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+                    true
+                }.getOrDefault(false)
             }
         } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+            runCatching {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+                true
+            }.getOrDefault(false)
         }
+        if (!scheduled) {
+            am.cancel(pendingIntent)
+            pendingIntent.cancel()
+        }
+        return scheduled
     }
 
-    override fun cancelAlarmAutoStop(alarmId: Long) {
+    override fun cancelAlarmAutoStop(alarmId: Long, generationToken: Long) {
         val am = alarmManager ?: return
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_DISMISS_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/auto-stop/$generationToken")
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             autoStopRequestCode(alarmId),
             intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        ) ?: return
-        am.cancel(pendingIntent)
-        pendingIntent.cancel()
+        )
+        if (pendingIntent != null) {
+            am.cancel(pendingIntent)
+            pendingIntent.cancel()
+        }
     }
 
     private fun scheduleAlarmAt(
@@ -117,10 +138,11 @@ class AndroidAlarmScheduler(
         triggerEpochMs: Long,
         isSnooze: Boolean,
         label: String
-    ) {
-        val am = alarmManager ?: return
+    ): Boolean {
+        val am = alarmManager ?: return false
         val fireIntent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_FIRE_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/${if (isSnooze) "snooze" else "fire"}")
             putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
             putExtra(AlarmReceiver.EXTRA_IS_SNOOZE, isSnooze)
             putExtra(AlarmReceiver.EXTRA_ALARM_LABEL, label)
@@ -136,6 +158,7 @@ class AndroidAlarmScheduler(
 
         val showIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
+            data = Uri.parse("daylight://alarm/$alarmId/show/${if (isSnooze) "snooze" else "fire"}")
             putExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID, alarmId)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -152,36 +175,54 @@ class AndroidAlarmScheduler(
             true
         }
 
-        if (canExact) {
+        val scheduled = if (canExact) {
             runCatching {
                 val info = AlarmManager.AlarmClockInfo(triggerEpochMs, showPendingIntent)
                 am.setAlarmClock(info, pendingIntent)
-            }.onFailure {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+                true
+            }.getOrElse {
+                runCatching {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+                    true
+                }.getOrDefault(false)
             }
         } else {
             // Honest graceful fallback when user has not granted exact alarm privilege
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+            runCatching {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
+                true
+            }.getOrDefault(false)
         }
+        if (!scheduled) {
+            am.cancel(pendingIntent)
+            pendingIntent.cancel()
+            showPendingIntent.cancel()
+        }
+        return scheduled
     }
 
     override fun cancelAlarm(alarmId: Long) {
+        // Auto-stop belongs to the currently ringing generation, not the future
+        // scheduled occurrence. Stop/Snooze/auto-stop explicitly cancel that PI.
+        cancelAlarmPendingIntent(alarmId, alarmRequestCode(alarmId), "fire")
+        cancelSnooze(alarmId)
+    }
+
+    private fun cancelAlarmPendingIntent(alarmId: Long, requestCode: Int, kind: String) {
         val am = alarmManager ?: return
-        cancelAlarmAutoStop(alarmId)
-        listOf(alarmRequestCode(alarmId), snoozeRequestCode(alarmId)).forEach { code ->
-            val intent = Intent(context, AlarmReceiver::class.java).apply {
-                action = AlarmReceiver.ACTION_FIRE_ALARM
-            }
-            val pi = PendingIntent.getBroadcast(
-                context,
-                code,
-                intent,
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-            )
-            if (pi != null) {
-                am.cancel(pi)
-                pi.cancel()
-            }
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_FIRE_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/$kind")
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            am.cancel(pi)
+            pi.cancel()
         }
     }
 
@@ -194,6 +235,7 @@ class AndroidAlarmScheduler(
         val am = alarmManager ?: return
         val fireIntent = Intent(context, TimerReceiver::class.java).apply {
             action = TimerReceiver.ACTION_FIRE_TIMER
+            data = Uri.parse("daylight://timer/${timer.id}/fire")
             putExtra(TimerReceiver.EXTRA_TIMER_ID, timer.id)
             putExtra(TimerReceiver.EXTRA_DEADLINE_MS, deadline)
         }
@@ -223,6 +265,7 @@ class AndroidAlarmScheduler(
         val am = alarmManager ?: return
         val intent = Intent(context, TimerReceiver::class.java).apply {
             action = TimerReceiver.ACTION_FIRE_TIMER
+            data = Uri.parse("daylight://timer/$timerId/fire")
         }
         val pi = PendingIntent.getBroadcast(
             context,

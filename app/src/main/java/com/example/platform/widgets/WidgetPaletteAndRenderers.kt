@@ -113,6 +113,10 @@ object EarthWidgetBitmapRenderer {
     const val DEFAULT_SIZE_PX = 256
     const val MAX_SIZE_PX = 320
 
+    internal fun observerCameraRotation(observerLatDeg: Double, observerLonDeg: Double): Pair<Float, Float> =
+        Math.toRadians(observerLatDeg.coerceIn(-90.0, 90.0)).toFloat() to
+            -Math.toRadians(observerLonDeg.coerceIn(-180.0, 180.0)).toFloat()
+
     fun render(
         context: Context?,
         instantMillis: Long,
@@ -129,15 +133,10 @@ object EarthWidgetBitmapRenderer {
         val hasValidObserver = observerLatDeg != null && observerLonDeg != null &&
             !observerLatDeg.isNaN() && !observerLonDeg.isNaN() &&
             observerLatDeg in -90.0..90.0 && observerLonDeg in -180.0..180.0
-        val rotX = if (hasValidObserver) {
-            Math.toRadians(observerLatDeg!!.coerceIn(-75.0, 75.0)).toFloat()
+        val (rotX, rotY) = if (hasValidObserver) {
+            observerCameraRotation(observerLatDeg!!, observerLonDeg!!)
         } else {
-            0.35f
-        }
-        val rotY = if (hasValidObserver) {
-            -Math.toRadians(observerLonDeg!!).toFloat()
-        } else {
-            (-kotlin.math.atan2(sun.x, sun.z) + 0.55).toFloat()
+            0.35f to (-kotlin.math.atan2(sun.x, sun.z) + 0.55).toFloat()
         }
 
         val texture = textureOverride ?: context?.let { runCatching { GlobeTextureData.load(it) }.getOrNull() }
@@ -502,19 +501,20 @@ object DayTimelineWidgetBitmapRenderer {
         }
 
         // Current time cursor
-        val nowMin = SolarEventsCalculator.currentMinutesOfDay(input.instantMillis, input.zoneId)
-        val nowX = barLeft + (nowMin / 1440f) * barW
-        val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = p.text
-            strokeWidth = 3f
-            strokeCap = Paint.Cap.ROUND
+        SolarEventsCalculator.currentMinutesOfDay(input.instantMillis, input.zoneId)?.let { nowMin ->
+            val nowX = barLeft + (nowMin / 1440f) * barW
+            val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = p.text
+                strokeWidth = 3f
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(nowX, barTop - 6f, nowX, barTop + barH + 6f, cursorPaint)
+            val cursorDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = p.text
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(nowX, barTop - 6f, 4f, cursorDot)
         }
-        canvas.drawLine(nowX, barTop - 6f, nowX, barTop + barH + 6f, cursorPaint)
-        val cursorDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = p.text
-            style = Paint.Style.FILL
-        }
-        canvas.drawCircle(nowX, barTop - 6f, 4f, cursorDot)
 
         // Honest message when solar events are unavailable / polar
         val statusMsg = when (solar.state) {
