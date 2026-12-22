@@ -194,7 +194,7 @@ data class WakeUiState(
     val ediCoveragePercent: Int = 0,
     val psgConnected: Boolean = false,
     val bedMinutesOfDay: Int = 23 * 60,
-    val lastActivityOffsetMin: Int = 8,
+    val lastActivityOffsetMin: Int = 0,
     val useLastActivityObservation: Boolean = false,
     val windowStartMinutesOfDay: Int = 7 * 60 + 30,
     val windowEndMinutesOfDay: Int = 8 * 60 + 30,
@@ -310,7 +310,7 @@ data class AppPreferences(
     val firstWeekdayMonday: Boolean = true,
     val showNavLabels: Boolean = true,
     val homeScreenTab: PrimaryTab = PrimaryTab.ALARMS,
-    val worldClockDefaultMode: WorldMode = WorldMode.LIST,
+    val worldClockDefaultMode: WorldMode = WorldMode.COMBINED,
     val visibleTabs: Set<PrimaryTab> = PrimaryTab.entries.toSet(),
     val appOfflineMode: Boolean = true,
     val dataSaver: Boolean = false,
@@ -327,8 +327,7 @@ data class AppPreferences(
     val timerKeepScreenOn: Boolean = true,
     val timerSoundName: String = SYSTEM_DEFAULT_ALARM_SOUND,
     val showAlarmLabel: Boolean = true,
-    val showAlarmRepeatDays: Boolean = true,
-    val showWakeUpAlarmCard: Boolean = true
+    val showAlarmRepeatDays: Boolean = true
 )
 
 sealed interface DownMenuRoute {

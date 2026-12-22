@@ -102,6 +102,7 @@ class DaylightLocalRepository(
     // ===== Alarms =====
     suspend fun getAllAlarms(): List<AlarmItem> = alarmDao.getAll().map { it.toDomain() }
     suspend fun getAlarm(id: Long): AlarmItem? = alarmDao.getById(id)?.toDomain()
+    suspend fun getAlarmEntity(id: Long): AlarmEntity? = alarmDao.getById(id)
 
     suspend fun upsertAlarm(item: AlarmItem, nextTriggerEpochMs: Long?) {
         alarmDao.upsert(AlarmEntity.fromDomain(item, nextTriggerEpochMs))

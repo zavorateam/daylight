@@ -24,8 +24,6 @@ import com.example.domain.CityItem
 import com.example.domain.ClockFormat
 import com.example.domain.ClockStyle
 import com.example.domain.WidgetFamily
-import com.example.domain.WidgetInstanceConfig
-import com.example.domain.WidgetSize
 import com.example.domain.WindowWidthClass
 import com.example.domain.WorldMode
 import com.example.domain.wake.ModelSleepSession
@@ -36,7 +34,7 @@ import com.example.feature.wake.SleepHistoryScreen
 import com.example.feature.stopwatch.StopwatchReadout
 import com.example.feature.settings.ShapeControl
 import com.example.feature.settings.ThemePalettePicker
-import com.example.feature.widgets.WidgetInstance
+import com.example.feature.widgets.WidgetConfiguratorSheet
 import com.example.feature.worldclock.WorldClockScreen
 import androidx.test.core.app.ApplicationProvider
 import java.time.Instant
@@ -53,31 +51,32 @@ class AccessibilityP3ScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun widgetSizeOptionsExposeSelectedRadioStateAndFortyEightDpTargets() {
+    fun widgetConfiguratorPaletteOptionsExposeSelectedRadioStateAndFortyEightDpTargets() {
+        val selectedPalette = mutableStateOf(com.example.domain.WidgetPaletteId.OCEAN)
+        val showSecondary = mutableStateOf(true)
         composeRule.setContent {
             DaylightClockTheme {
-                WidgetInstance(
-                    config = WidgetInstanceConfig(
-                        id = "world_1",
-                        family = WidgetFamily.WORLD,
-                        title = "World clock",
-                        size = WidgetSize.SMALL,
-                        style = ClockStyle.DIGITAL
-                    ),
-                    onSizeChange = {},
-                    onConfigure = {}
+                WidgetConfiguratorSheet(
+                    family = WidgetFamily.EARTH,
+                    style = ClockStyle.DIGITAL,
+                    paletteId = selectedPalette.value,
+                    showSecondary = showSecondary.value,
+                    onChangeStyle = {},
+                    onChangePalette = { selectedPalette.value = it },
+                    onChangeSecondary = { showSecondary.value = it }
                 )
             }
         }
 
-        composeRule.onNodeWithTag("widget_size_world_1_small")
+        composeRule.onNodeWithTag("widget_palette_ocean")
             .assertIsSelected()
             .assertHeightIsAtLeast(48.dp)
             .assertHasClickAction()
-        composeRule.onNodeWithTag("widget_size_world_1_large").assertHasClickAction()
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val previewDescription = "${context.getString(R.string.style_digital)}, ${context.getString(R.string.widget_size_small)}"
-        composeRule.onNode(hasContentDescription(previewDescription)).assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_palette_graphite").assertHasClickAction().performClick()
+        composeRule.runOnIdle {
+            org.junit.Assert.assertEquals(com.example.domain.WidgetPaletteId.GRAPHITE, selectedPalette.value)
+        }
+        composeRule.onNodeWithTag("widget_palette_graphite").assertIsSelected()
     }
 
     @Test

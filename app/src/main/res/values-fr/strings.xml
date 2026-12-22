@@ -74,6 +74,8 @@
     <string name="alarm_duplicated_toast">Alarme dupliquée</string>
     <string name="alarm_deleted_toast">Alarme supprimée</string>
     <string name="alarm_snoozed_toast">Répétition dans %1$d min</string>
+    <string name="alarm_snooze_schedule_failed">Impossible de programmer le rappel. L’alarme sonne toujours.</string>
+    <string name="alarm_change_failed">Impossible de modifier l’alarme car son déclenchement actif n’a pas pu être arrêté en toute sécurité.</string>
     <string name="alarm_edit_hint">Heure, jours, son et répétition</string>
     <string name="alarm_open_wake_hint">Régler le coucher, la fenêtre et le modèle</string>
     <string name="alarm_delete_confirm_desc">Cette action supprimera l\'alarme %1$s de votre liste.</string>
@@ -311,7 +313,7 @@
     <string name="setting_privacy_toast_clear">Historique des notifications et des minuteurs effacé</string>
     <string name="history_cleared_toast">Historique des notifications et des minuteurs effacé</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v10 · 5 widgets · Keystore</string>
+    <string name="setting_about_phase">Room v8 · 5 widgets · Keystore</string>
     <string name="setting_about_model">Modèle de réveil</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -355,6 +357,8 @@
     <string name="timer_completed_at">Terminé à %1$s</string>
     <string name="delivery_status_notif_title">Autorisation de notifications</string>
     <string name="delivery_status_exact_title">Alarmes exactes</string>
+    <string name="delivery_status_full_screen_title">Écran d’alarme plein écran</string>
+    <string name="delivery_full_screen_note">Android peut afficher la notification sans ouvrir l’écran d’alarme plein écran.</string>
     <string name="delivery_status_granted">Autorisé</string>
     <string name="delivery_status_denied">Refusé</string>
     <string name="delivery_status_fallback">Mode secours</string>
@@ -621,6 +625,7 @@
     <string name="alarm_field_dawn">Mode Aube</string>
     <string name="alarm_field_dawn_hint">Halo chaud progressif et volume croissant en douceur</string>
     <string name="alarm_ringing_audio_error_hint">Audio indisponible. Vérifiez le volume.</string>
+    <string name="alarm_ringing_delivery_failed_badge">Signal d’alarme indisponible</string>
     <string name="alarm_ringing_no_notif_hint">Les notifications sont désactivées.</string>
     <string name="alarm_ringing_vibrate_fallback">Son indisponible — vibration active.</string>
     <string name="notif_alarm_autostopped_msg">Arrêtée automatiquement à %1$s</string>
@@ -656,5 +661,4 @@
     <string name="widget_timeline_no_schedule">Aucune alarme ni fenêtre active</string>
     <string name="widget_timeline_title">Frise du jour</string>
     <string name="alarm_add_wake_card">Ajouter une alarme Daylight Wake-up</string>
-    <string name="setting_alarm_show_wake_card">Carte Daylight Wake-up</string>
 </resources>

@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -98,8 +101,8 @@ class SettingsScreenRobolectricTest {
         composeRule.onNodeWithTag("theme_mode_scheduled").assertIsDisplayed()
 
         // Misleading language subtitle was removed
-        composeRule.onNodeWithText("Independent of device system language", substring = true)
-            .assertDoesNotExist()
+        composeRule.onAllNodesWithText("Independent of device system language", substring = true)
+            .assertCountEquals(0)
     }
 
     @Test
@@ -108,7 +111,7 @@ class SettingsScreenRobolectricTest {
             section = SettingsSection.APPEARANCE,
             initialPrefs = AppPreferences(dynamicColor = true)
         )
-        composeRule.onNodeWithTag("palette_midnight_plum").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("palette_midnight_plum").assertCountEquals(0)
     }
 
     @Test
@@ -139,20 +142,9 @@ class SettingsScreenRobolectricTest {
     }
 
     @Test
-    fun alarms_togglesWakeUpCardVisibilityPreference() {
-        var latest = AppPreferences(showWakeUpAlarmCard = true)
-        renderSettings(
-            section = SettingsSection.ALARMS,
-            initialPrefs = latest,
-            onPrefsChanged = { latest = it }
-        )
-
-        composeRule.onNodeWithTag("settings_alarm_show_wake_card")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-        composeRule.waitForIdle()
-        assertEquals(false, latest.showWakeUpAlarmCard)
+    fun alarmsSectionDoesNotAddWakeCardSettingOutsideWidgetsFreeze() {
+        renderSettings(section = SettingsSection.ALARMS)
+        composeRule.onAllNodesWithTag("settings_alarm_show_wake_card").assertCountEquals(0)
     }
 
     @Test
@@ -162,9 +154,9 @@ class SettingsScreenRobolectricTest {
             initialPrefs = AppPreferences(weatherSourceEnabled = true)
         )
 
-        composeRule.onNodeWithText("CC-BY-4.0", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("open-meteo.com/en/terms", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("non-commercial", substring = true).assertDoesNotExist()
+        composeRule.onAllNodesWithText("CC-BY-4.0", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("open-meteo.com/en/terms", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("non-commercial", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -175,10 +167,9 @@ class SettingsScreenRobolectricTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("$WAKE_MODEL_VERSION (Kotlin)")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Room v10", substring = true)
+        composeRule.onNodeWithText("Room v8", substring = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Phase 03", substring = true)
-            .assertDoesNotExist()
+        composeRule.onAllNodesWithText("Phase 03", substring = true).assertCountEquals(0)
     }
 
     @Test

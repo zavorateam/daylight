@@ -1,7 +1,9 @@
 package com.example.platform
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.SystemClock
+import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,11 +24,35 @@ enum class ActiveAlarmAudioStatus {
     ERROR
 }
 
+enum class ActiveAlarmClearResult {
+    PERSISTED,
+    TRANSIENT_TERMINAL,
+    PERSISTENCE_FAILED_ACTIVE,
+    SCHEDULE_FAILED,
+    NOT_MATCHED
+}
+
+enum class ActiveAlarmClaimStatus {
+    CLAIMED,
+    DUPLICATE,
+    ACTIVE_OWNER,
+    STALE_SNOOZE,
+    PERSISTENCE_FAILED
+}
+
+data class ActiveAlarmClaimResult(
+    val status: ActiveAlarmClaimStatus,
+    val record: ActiveAlarmRecord? = null
+)
+
 data class ActiveAlarmRecord(
     val alarmId: Long = -1L,
     val label: String = "",
     val startedAtEpochMs: Long = 0L,
     val startedAtElapsedMs: Long = 0L,
+    val triggerEpochMs: Long = 0L,
+    val snoozeTriggerEpochMs: Long = 0L,
+    val bootCount: Int = -1,
     val isSnooze: Boolean = false,
     val dawnMode: Boolean = false,
     val snoozeMinutes: Int = 10,
@@ -56,6 +82,9 @@ object ActiveAlarmStateStore {
     private const val KEY_LABEL = "label"
     private const val KEY_STARTED_EPOCH = "started_epoch_ms"
     private const val KEY_STARTED_ELAPSED = "started_elapsed_ms"
+    private const val KEY_TRIGGER_EPOCH = "trigger_epoch_ms"
+    private const val KEY_SNOOZE_TRIGGER_EPOCH = "snooze_trigger_epoch_ms"
+    private const val KEY_BOOT_COUNT = "boot_count"
     private const val KEY_IS_SNOOZE = "is_snooze"
     private const val KEY_DAWN_MODE = "dawn_mode"
     private const val KEY_SNOOZE_MINUTES = "snooze_minutes"
@@ -73,6 +102,13 @@ object ActiveAlarmStateStore {
     private val mutableState = MutableStateFlow(ActiveAlarmRecord())
     val state: StateFlow<ActiveAlarmRecord> = mutableState.asStateFlow()
 
+    // A failed synchronous write is kept visible in this process and marked as ERROR.
+    // It is deliberately transient: after process death only the durable value remains.
+    private var transientRecord: ActiveAlarmRecord? = null
+
+    internal var forceCommitFailureForTest: Boolean = false
+    internal var sharedPreferencesForTest: SharedPreferences? = null
+
     @Volatile
     private var lastToken = 0L
 
@@ -84,17 +120,58 @@ object ActiveAlarmStateStore {
         }
     }
 
-    fun markRinging(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord {
+    internal fun markRinging(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord {
+        val result = claimRinging(context, record)
+        return result.record ?: error("Alarm slot claim rejected: ${result.status}")
+    }
+
+    /**
+     * Atomically claims the single active slot. The current RINGING/SNOOZED owner
+     * cannot be displaced. The sole in-place transition is that owner's exact,
+     * persisted snooze deadline returning from SNOOZED to RINGING.
+     */
+    fun claimRinging(context: Context, record: ActiveAlarmRecord): ActiveAlarmClaimResult {
         synchronized(lock) {
-            val normalized = record.copy(
-                phase = ActiveAlarmPhase.RINGING,
-                generationToken = if (record.generationToken > 0L) record.generationToken else nextToken(record.startedAtEpochMs)
-            )
-            persistLocked(context, normalized)
+            val current = expireRingingIfNeeded(context, readLocked(context))
+            if (current.alarmId == record.alarmId && record.triggerEpochMs > 0L &&
+                current.triggerEpochMs == record.triggerEpochMs
+            ) {
+                return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.DUPLICATE)
+            }
+            when (current.phase) {
+                ActiveAlarmPhase.RINGING ->
+                    return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.ACTIVE_OWNER)
+                ActiveAlarmPhase.SNOOZED -> {
+                    val isExactSnoozeResume = record.alarmId == current.alarmId &&
+                        record.isSnooze && record.triggerEpochMs > 0L &&
+                        record.triggerEpochMs == current.snoozeTriggerEpochMs
+                    if (!isExactSnoozeResume) {
+                        return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.ACTIVE_OWNER)
+                    }
+                }
+                else -> if (record.isSnooze) {
+                    return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.STALE_SNOOZE)
+                }
+            }
+            val normalized = normalizeRingingRecord(context, record)
+            // A receiver must not start audio or publish a ringing UI unless the
+            // generation claim is durable. SharedPreferences may expose a failed
+            // commit's in-memory editor values, so pin the previous record in the
+            // process-local overlay until a later successful transition.
+            if (!persistLocked(context, normalized)) {
+                transientRecord = current
+                mutableState.value = current
+                return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.PERSISTENCE_FAILED)
+            }
+            transientRecord = null
             mutableState.value = normalized
-            return normalized
+            return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.CLAIMED, normalized)
         }
     }
+
+    /** Compatibility helper for callers/tests that only need the claimed record. */
+    fun markRingingUnlessDuplicate(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord? =
+        claimRinging(context, record).record
 
     fun updateAudioStatus(
         context: Context,
@@ -105,10 +182,9 @@ object ActiveAlarmStateStore {
     ) {
         synchronized(lock) {
             val current = readLocked(context)
-            if (!matchesOwner(current, alarmId, generationToken)) return
+            if (!current.isRinging || !matchesOwner(current, alarmId, generationToken)) return
             val updated = current.copy(audioStatus = status, lastError = error)
-            persistLocked(context, updated)
-            mutableState.value = updated
+            persistAndPublishLocked(context, updated)
         }
     }
 
@@ -120,43 +196,219 @@ object ActiveAlarmStateStore {
     ) {
         synchronized(lock) {
             val current = readLocked(context)
-            if (!matchesOwner(current, alarmId, generationToken)) return
+            if (!current.isRinging || !matchesOwner(current, alarmId, generationToken)) return
             val updated = current.copy(notificationPosted = posted)
-            persistLocked(context, updated)
-            mutableState.value = updated
+            persistAndPublishLocked(context, updated)
         }
     }
 
     /**
      * Transitions the active ringing record to [terminalPhase] only if it matches the given
-     * [alarmId] and [generationToken] (when provided > 0). Returns true if cleared.
+     * [alarmId] and the exact positive generation token for tokened records.
+     * Returns true if the in-process record was transitioned to the terminal phase.
      */
     fun clearIfMatches(
         context: Context,
         alarmId: Long,
         generationToken: Long,
-        terminalPhase: ActiveAlarmPhase
-    ): Boolean {
+        terminalPhase: ActiveAlarmPhase,
+        snoozeTriggerEpochMs: Long? = null,
+        forceTransientTerminalOnFailure: Boolean = false
+    ): Boolean = clearIfMatchesResult(
+        context,
+        alarmId,
+        generationToken,
+        terminalPhase,
+        snoozeTriggerEpochMs,
+        forceTransientTerminalOnFailure
+    ) == ActiveAlarmClearResult.PERSISTED
+
+    fun clearIfMatchesResult(
+        context: Context,
+        alarmId: Long,
+        generationToken: Long,
+        terminalPhase: ActiveAlarmPhase,
+        snoozeTriggerEpochMs: Long? = null,
+        forceTransientTerminalOnFailure: Boolean = false
+    ): ActiveAlarmClearResult {
         synchronized(lock) {
             val current = readLocked(context)
-            if (!current.isRinging) return false
-            if (!matchesOwner(current, alarmId, generationToken)) return false
+            if (!current.isRinging) return ActiveAlarmClearResult.NOT_MATCHED
+            if (!matchesOwner(current, alarmId, generationToken)) return ActiveAlarmClearResult.NOT_MATCHED
             val updated = current.copy(
                 phase = terminalPhase,
+                snoozeTriggerEpochMs = if (terminalPhase == ActiveAlarmPhase.SNOOZED) {
+                    snoozeTriggerEpochMs?.takeIf { it > 0L } ?: current.snoozeTriggerEpochMs
+                } else 0L,
                 audioStatus = ActiveAlarmAudioStatus.IDLE,
                 notificationPosted = false
             )
-            persistLocked(context, updated)
-            mutableState.value = updated
-            return true
+            if (persistLocked(context, updated)) {
+                transientRecord = null
+                mutableState.value = updated
+                return ActiveAlarmClearResult.PERSISTED
+            }
+            // User Stop/Snooze must fail closed: retain the active ring so the UI
+            // can retry, instead of pretending a non-durable dismissal succeeded.
+            // Expiry/reboot may force a terminal in-process tombstone because their
+            // time/boot predicates independently prevent replay in this process.
+            val failed = if (forceTransientTerminalOnFailure) {
+                updated.copy(audioStatus = ActiveAlarmAudioStatus.ERROR, lastError = "Unable to persist active alarm state")
+            } else {
+                current.copy(audioStatus = ActiveAlarmAudioStatus.ERROR, lastError = "Unable to persist active alarm state")
+            }
+            transientRecord = failed
+            mutableState.value = failed
+            return if (forceTransientTerminalOnFailure) {
+                ActiveAlarmClearResult.TRANSIENT_TERMINAL
+            } else {
+                ActiveAlarmClearResult.PERSISTENCE_FAILED_ACTIVE
+            }
         }
+    }
+
+    /**
+     * Schedules the durable snooze occurrence and changes RINGING -> SNOOZED
+     * under the same process lock. A failed schedule or failed persistence leaves
+     * the current ring as owner; a failed persistence also cancels the speculative PI.
+     */
+    fun snoozeIfMatches(
+        context: Context,
+        alarmId: Long,
+        generationToken: Long,
+        snoozeTriggerEpochMs: Long,
+        scheduleSnooze: () -> Boolean,
+        cancelSnooze: () -> Unit
+    ): ActiveAlarmClearResult {
+        synchronized(lock) {
+            val current = readLocked(context)
+            if (!current.isRinging || !matchesOwner(current, alarmId, generationToken) ||
+                snoozeTriggerEpochMs <= 0L
+            ) return ActiveAlarmClearResult.NOT_MATCHED
+
+            val scheduled = runCatching(scheduleSnooze).getOrDefault(false)
+            if (!scheduled) {
+                runCatching(cancelSnooze)
+                return ActiveAlarmClearResult.SCHEDULE_FAILED
+            }
+
+            val updated = current.copy(
+                phase = ActiveAlarmPhase.SNOOZED,
+                snoozeTriggerEpochMs = snoozeTriggerEpochMs,
+                audioStatus = ActiveAlarmAudioStatus.IDLE,
+                notificationPosted = false
+            )
+            if (persistLocked(context, updated)) {
+                transientRecord = null
+                mutableState.value = updated
+                return ActiveAlarmClearResult.PERSISTED
+            }
+
+            runCatching(cancelSnooze)
+            transientRecord = current
+            mutableState.value = current
+            return ActiveAlarmClearResult.PERSISTENCE_FAILED_ACTIVE
+        }
+    }
+
+    /** Re-arms a persisted snooze only while the exact same generation/deadline still owns it. */
+    fun ensureSnoozeScheduled(
+        context: Context,
+        alarmId: Long,
+        generationToken: Long,
+        snoozeTriggerEpochMs: Long,
+        scheduleSnooze: () -> Boolean,
+        cancelSnooze: () -> Unit
+    ): Boolean {
+        synchronized(lock) {
+            val current = readLocked(context)
+            if (current.phase != ActiveAlarmPhase.SNOOZED || current.alarmId != alarmId ||
+                current.generationToken != generationToken ||
+                current.snoozeTriggerEpochMs != snoozeTriggerEpochMs || snoozeTriggerEpochMs <= 0L
+            ) return false
+            val scheduled = runCatching(scheduleSnooze).getOrDefault(false)
+            if (!scheduled) runCatching(cancelSnooze)
+            return scheduled
+        }
+    }
+
+    /** Clears a matching persisted snooze owner before its alarm row is disabled/deleted. */
+    fun clearSnoozedIfMatches(context: Context, alarmId: Long, generationToken: Long): Boolean {
+        synchronized(lock) {
+            val current = readLocked(context)
+            if (current.phase != ActiveAlarmPhase.SNOOZED || current.alarmId != alarmId ||
+                !matchesOwner(current, alarmId, generationToken)
+            ) return true
+            val dismissed = current.copy(
+                phase = ActiveAlarmPhase.DISMISSED,
+                snoozeTriggerEpochMs = 0L,
+                audioStatus = ActiveAlarmAudioStatus.IDLE,
+                notificationPosted = false
+            )
+            if (persistLocked(context, dismissed)) {
+                transientRecord = null
+                mutableState.value = dismissed
+                return true
+            }
+            transientRecord = current
+            mutableState.value = current
+            return false
+        }
+    }
+
+    /**
+     * Runs a short external side effect only while the exact generation still owns
+     * the RINGING slot. The store lock prevents a terminal transition/new claim from
+     * interleaving between validation and the side effect.
+     */
+    fun runIfCurrentRingingOwner(
+        context: Context,
+        alarmId: Long,
+        generationToken: Long,
+        action: () -> Unit
+    ): Boolean = synchronized(lock) {
+        val current = readLocked(context)
+        if (!current.isRinging || !matchesOwner(current, alarmId, generationToken)) {
+            return@synchronized false
+        }
+        action()
+        true
+    }
+
+    /**
+     * Runs terminal cleanup only while no RINGING generation exists. This prevents
+     * an older generation from canceling the shared foreground notification posted
+     * by a newer owner after the old generation's durable terminal transition.
+     */
+    fun runIfNoRingingOwner(context: Context, action: () -> Unit): Boolean = synchronized(lock) {
+        if (readLocked(context).isRinging) return@synchronized false
+        action()
+        true
+    }
+
+    /**
+     * Runs a generation-scoped service side effect when there is no different
+     * RINGING owner. The target may still be the current owner (for an explicit
+     * stop), but an intervening claim by another generation blocks the effect.
+     */
+    fun runIfNoDifferentRingingOwner(
+        context: Context,
+        alarmId: Long,
+        generationToken: Long,
+        action: () -> Unit
+    ): Boolean = synchronized(lock) {
+        val current = readLocked(context)
+        if (current.isRinging && !matchesOwner(current, alarmId, generationToken)) {
+            return@synchronized false
+        }
+        action()
+        true
     }
 
     fun clearAll(context: Context, terminalPhase: ActiveAlarmPhase = ActiveAlarmPhase.DISMISSED) {
         synchronized(lock) {
             val updated = ActiveAlarmRecord(phase = terminalPhase)
-            persistLocked(context, updated)
-            mutableState.value = updated
+            persistAndPublishLocked(context, updated)
         }
     }
 
@@ -168,6 +420,33 @@ object ActiveAlarmStateStore {
         }
     }
 
+    /** Expires a ringing generation using elapsed realtime when boot identity is known. */
+    fun expireIfNeeded(context: Context): ActiveAlarmRecord = synchronized(lock) {
+        val record = expireRingingIfNeeded(context, readLocked(context))
+        mutableState.value = record
+        record
+    }
+
+    /** Remaining duration for the persisted auto-stop deadline, independent of wall-clock edits on the same boot. */
+    fun remainingAutoStopMs(
+        context: Context,
+        record: ActiveAlarmRecord,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        nowElapsedMs: Long = SystemClock.elapsedRealtime()
+    ): Long {
+        if (!record.isRinging) return 0L
+        val nowBoot = currentBootCount(context)
+        val sameKnownBoot = nowBoot >= 0 && record.bootCount >= 0 && nowBoot == record.bootCount
+        val bootChanged = nowBoot >= 0 && record.bootCount >= 0 && nowBoot != record.bootCount
+        if (bootChanged) return 0L
+        val durationMs = record.autoStopMinutes.coerceIn(1, 120) * 60_000L
+        return if (sameKnownBoot && record.startedAtElapsedMs > 0L) {
+            (record.startedAtElapsedMs + durationMs - nowElapsedMs).coerceAtLeast(0L)
+        } else {
+            (record.startedAtEpochMs + durationMs - nowEpochMs).coerceAtLeast(0L)
+        }
+    }
+
     fun readActive(context: Context): ActiveAlarmRecord? {
         val record = read(context)
         return record.takeIf { it.isRinging }
@@ -175,14 +454,54 @@ object ActiveAlarmStateStore {
 
     fun matchesOwner(record: ActiveAlarmRecord, alarmId: Long, generationToken: Long): Boolean {
         if (record.alarmId != alarmId) return false
-        if (generationToken > 0L && record.generationToken > 0L) {
-            return record.generationToken == generationToken
+        // A tokenless legacy action must not be a wildcard for a newer generation.
+        if (record.generationToken > 0L) {
+            return generationToken > 0L && record.generationToken == generationToken
         }
-        return true
+        return generationToken <= 0L
+    }
+
+    fun currentBootCount(context: Context): Int = runCatching {
+        Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    }.getOrDefault(-1)
+
+    private fun normalizeRingingRecord(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord = record.copy(
+        phase = ActiveAlarmPhase.RINGING,
+        bootCount = record.bootCount.takeIf { it >= 0 } ?: currentBootCount(context),
+        generationToken = if (record.generationToken > 0L) record.generationToken else nextToken(record.startedAtEpochMs)
+    )
+
+    /**
+     * A lost Handler fallback or missed AlarmManager delivery must not let an
+     * already-expired RINGING generation block every later alarm indefinitely.
+     * Same-boot expiry uses elapsed realtime so wall-clock edits cannot extend it.
+     */
+    private fun expireRingingIfNeeded(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord {
+        if (!record.isRinging) return record
+        if (remainingAutoStopMs(context, record) > 0L) return record
+
+        val terminal = record.copy(
+            phase = ActiveAlarmPhase.AUTO_STOPPED,
+            snoozeTriggerEpochMs = 0L,
+            audioStatus = ActiveAlarmAudioStatus.IDLE,
+            notificationPosted = false
+        )
+        if (!persistLocked(context, terminal)) {
+            // A transient tombstone is safe here: the old generation has already
+            // exceeded its bounded delivery window. After process death, the
+            // durable RINGING record is checked and expired again on the next fire.
+            transientRecord = terminal
+        } else {
+            transientRecord = null
+        }
+        mutableState.value = terminal
+        return terminal
     }
 
     private fun readLocked(context: Context): ActiveAlarmRecord {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        transientRecord?.let { return it }
+        val prefs = sharedPreferencesForTest
+            ?: context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val alarmId = prefs.getLong(KEY_ALARM_ID, -1L)
         val phaseName = prefs.getString(KEY_PHASE, ActiveAlarmPhase.IDLE.name)
         val phase = ActiveAlarmPhase.entries.firstOrNull { it.name == phaseName } ?: ActiveAlarmPhase.IDLE
@@ -190,11 +509,14 @@ object ActiveAlarmStateStore {
         val audioStatus = ActiveAlarmAudioStatus.entries.firstOrNull { it.name == audioName } ?: ActiveAlarmAudioStatus.IDLE
         val token = prefs.getLong(KEY_GENERATION_TOKEN, 0L)
         if (token > lastToken) lastToken = token
-        return ActiveAlarmRecord(
+        val stored = ActiveAlarmRecord(
             alarmId = alarmId,
             label = prefs.getString(KEY_LABEL, "").orEmpty(),
             startedAtEpochMs = prefs.getLong(KEY_STARTED_EPOCH, 0L),
             startedAtElapsedMs = prefs.getLong(KEY_STARTED_ELAPSED, 0L),
+            triggerEpochMs = prefs.getLong(KEY_TRIGGER_EPOCH, 0L),
+            snoozeTriggerEpochMs = prefs.getLong(KEY_SNOOZE_TRIGGER_EPOCH, 0L),
+            bootCount = prefs.getInt(KEY_BOOT_COUNT, -1),
             isSnooze = prefs.getBoolean(KEY_IS_SNOOZE, false),
             dawnMode = prefs.getBoolean(KEY_DAWN_MODE, false),
             snoozeMinutes = prefs.getInt(KEY_SNOOZE_MINUTES, 10),
@@ -208,15 +530,55 @@ object ActiveAlarmStateStore {
             notificationPosted = prefs.getBoolean(KEY_NOTIFICATION_POSTED, false),
             lastError = prefs.getString(KEY_LAST_ERROR, null)
         )
+        if (stored.isRinging && stored.generationToken <= 0L) {
+            // Upgrade an in-flight pre-generation record before accepting any legacy
+            // tokenless notification/AlarmManager action against it.
+            val upgraded = stored.copy(
+                generationToken = nextToken(stored.startedAtEpochMs),
+                bootCount = stored.bootCount.takeIf { it >= 0 } ?: currentBootCount(context)
+            )
+            if (persistLocked(context, upgraded)) {
+                mutableState.value = upgraded
+                return upgraded
+            }
+            val failed = upgraded.copy(
+                audioStatus = ActiveAlarmAudioStatus.ERROR,
+                lastError = "Unable to persist upgraded active alarm generation"
+            )
+            transientRecord = failed
+            mutableState.value = failed
+            return failed
+        }
+        return stored
     }
 
-    private fun persistLocked(context: Context, record: ActiveAlarmRecord) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
+    private fun persistAndPublishLocked(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord {
+        return if (persistLocked(context, record)) {
+            transientRecord = null
+            mutableState.value = record
+            record
+        } else {
+            val failed = record.copy(
+                audioStatus = ActiveAlarmAudioStatus.ERROR,
+                lastError = "Unable to persist active alarm state"
+            )
+            transientRecord = failed
+            mutableState.value = failed
+            failed
+        }
+    }
+
+    private fun persistLocked(context: Context, record: ActiveAlarmRecord): Boolean {
+        val prefs = sharedPreferencesForTest
+            ?: context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
             .putLong(KEY_ALARM_ID, record.alarmId)
             .putString(KEY_LABEL, record.label)
             .putLong(KEY_STARTED_EPOCH, record.startedAtEpochMs)
             .putLong(KEY_STARTED_ELAPSED, record.startedAtElapsedMs)
+            .putLong(KEY_TRIGGER_EPOCH, record.triggerEpochMs)
+            .putLong(KEY_SNOOZE_TRIGGER_EPOCH, record.snoozeTriggerEpochMs)
+            .putInt(KEY_BOOT_COUNT, record.bootCount)
             .putBoolean(KEY_IS_SNOOZE, record.isSnooze)
             .putBoolean(KEY_DAWN_MODE, record.dawnMode)
             .putInt(KEY_SNOOZE_MINUTES, record.snoozeMinutes)
@@ -229,6 +591,22 @@ object ActiveAlarmStateStore {
             .putString(KEY_AUDIO_STATUS, record.audioStatus.name)
             .putBoolean(KEY_NOTIFICATION_POSTED, record.notificationPosted)
             .putString(KEY_LAST_ERROR, record.lastError)
-            .commit()
+        return !forceCommitFailureForTest && editor.commit()
     }
+}
+
+internal object AlarmDeliveryValidation {
+    fun acceptsScheduledFire(
+        alarmEnabled: Boolean,
+        expectedTriggerEpochMs: Long?,
+        incomingTriggerEpochMs: Long
+    ): Boolean = alarmEnabled && incomingTriggerEpochMs > 0L &&
+        expectedTriggerEpochMs != null && expectedTriggerEpochMs == incomingTriggerEpochMs
+
+    fun acceptsSnoozeFire(
+        record: ActiveAlarmRecord,
+        alarmId: Long,
+        incomingTriggerEpochMs: Long
+    ): Boolean = incomingTriggerEpochMs > 0L && record.alarmId == alarmId &&
+        record.phase == ActiveAlarmPhase.SNOOZED && record.snoozeTriggerEpochMs == incomingTriggerEpochMs
 }

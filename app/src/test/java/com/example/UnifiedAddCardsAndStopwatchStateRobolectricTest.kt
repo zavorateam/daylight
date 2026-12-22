@@ -10,11 +10,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.sqlite.db.SupportSQLiteDatabase
-import androidx.sqlite.db.SupportSQLiteOpenHelper
-import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
-import androidx.test.core.app.ApplicationProvider
-import com.example.data.local.DaylightDatabase
 import com.example.design.DaylightClockTheme
 import com.example.domain.AlarmItem
 import com.example.domain.ClockFormat
@@ -213,38 +208,4 @@ class UnifiedAddCardsAndStopwatchStateRobolectricTest {
         assertFalse(hasBorderModifier())
     }
 
-    @Test
-    fun migration9To10_addsShowWakeUpAlarmCardWithDefaultTrue() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val dbName = "migration_9_10_test.db"
-        context.deleteDatabase(dbName)
-        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
-            .name(dbName)
-            .callback(object : SupportSQLiteOpenHelper.Callback(9) {
-                override fun onCreate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS preferences (
-                            id INTEGER NOT NULL PRIMARY KEY,
-                            homeScreenTab TEXT NOT NULL,
-                            worldClockDefaultMode TEXT NOT NULL
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL("INSERT INTO preferences (id, homeScreenTab, worldClockDefaultMode) VALUES (1, 'ALARMS', 'LIST')")
-                }
-
-                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-            })
-            .build()
-        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
-        val rawDb = helper.writableDatabase
-        DaylightDatabase.MIGRATION_9_10.migrate(rawDb)
-        rawDb.query("SELECT id, showWakeUpAlarmCard FROM preferences WHERE id = 1").use { cursor ->
-            assertTrue(cursor.moveToFirst())
-            assertEquals(1, cursor.getInt(1))
-        }
-        helper.close()
-        context.deleteDatabase(dbName)
-    }
 }

@@ -64,14 +64,25 @@ class AlarmRingingUiRobolectricTest {
         val t30 = AlarmRingingMotion.compute(30_000L, dawnMode = true, reduceMotion = false)
         val t60 = AlarmRingingMotion.compute(60_000L, dawnMode = true, reduceMotion = false)
         assertEquals(0f, t0.dawnProgress, 0.001f)
-        assertEquals(0.5f, t30.dawnProgress, 0.001f)
+        assertEquals(2f / 3f, t30.dawnProgress, 0.001f)
         assertEquals(1f, t60.dawnProgress, 0.001f)
+        assertEquals(1f, AlarmRingingMotion.compute(45_000L, dawnMode = true, reduceMotion = false).dawnProgress, 0.001f)
         assertTrue(t60.glowAlpha > t0.glowAlpha)
 
+        val spread0 = AlarmRingingMotion.compute(0L, dawnMode = false, reduceMotion = false)
+        val spread1 = AlarmRingingMotion.compute(1_000L, dawnMode = false, reduceMotion = false)
+        val spread2 = AlarmRingingMotion.compute(2_000L, dawnMode = false, reduceMotion = false)
+        val spread3 = AlarmRingingMotion.compute(3_000L, dawnMode = false, reduceMotion = false)
+        val spread4 = AlarmRingingMotion.compute(4_000L, dawnMode = false, reduceMotion = false)
+        assertTrue(spread1.digitScaleY > spread0.digitScaleY)
+        assertTrue(spread2.digitScaleY > spread1.digitScaleY)
+        assertTrue(spread3.digitScaleY > spread2.digitScaleY)
+        assertTrue(spread4.digitScaleY > spread3.digitScaleY)
+
         for (ms in 0L..10_000L step 250L) {
-            val f = AlarmRingingMotion.compute(ms, dawnMode = false, reduceMotion = false)
-            assertTrue(f.digitScaleY in 0.92f..1.10f)
-            assertTrue(f.digitOffsetYPx in -12f..12f)
+            val frame = AlarmRingingMotion.compute(ms, dawnMode = false, reduceMotion = false)
+            assertTrue(frame.digitScaleY in 1.0f..1.10f)
+            assertTrue(frame.digitOffsetYPx in 0f..12f)
         }
 
         val reduced = AlarmRingingMotion.compute(1_500L, dawnMode = true, reduceMotion = true)
@@ -126,6 +137,29 @@ class AlarmRingingUiRobolectricTest {
         }
         composeRule.onNodeWithTag("ringing_overlay_normal").assertIsDisplayed()
         composeRule.onNodeWithTag("ringing_period_label").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_delivery_warning").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_snooze_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("ringing_stop_button").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ru")
+    fun ringingOverlay_audioFailureShowsLocalizedDeliveryUnavailableBadge() {
+        composeRule.setContent {
+            DaylightClockTheme {
+                AlarmRingingOverlay(
+                    alarm = sampleAlarm(),
+                    clockFormat = ClockFormat.H24,
+                    audioStatus = ActiveAlarmAudioStatus.ERROR,
+                    notificationPosted = true,
+                    onSnooze = {},
+                    onStop = {},
+                    elapsedOverrideMsForTest = 1_000L
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Сигнал будильника недоступен").assertIsDisplayed()
         composeRule.onNodeWithTag("ringing_delivery_warning").assertIsDisplayed()
         composeRule.onNodeWithTag("ringing_snooze_button").assertIsDisplayed()
         composeRule.onNodeWithTag("ringing_stop_button").assertIsDisplayed()

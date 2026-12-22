@@ -74,6 +74,8 @@
     <string name="alarm_duplicated_toast">Alarm duplicated</string>
     <string name="alarm_deleted_toast">Alarm deleted</string>
     <string name="alarm_snoozed_toast">Snoozed for %1$d min</string>
+    <string name="alarm_snooze_schedule_failed">Could not schedule snooze. Alarm is still ringing.</string>
+    <string name="alarm_change_failed">Could not update this alarm because its active delivery could not be safely stopped.</string>
     <string name="alarm_edit_hint">Time, days, sound &amp; snooze</string>
     <string name="alarm_open_wake_hint">Adjust bedtime, window, and model</string>
     <string name="alarm_delete_confirm_desc">This will remove alarm %1$s from your list.</string>
@@ -346,7 +348,7 @@
     <string name="setting_privacy_toast_clear">Notification and timer history cleared</string>
     <string name="history_cleared_toast">Notification and timer history cleared</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v10 · 5 widget families · Keystore</string>
+    <string name="setting_about_phase">Room v8 · 5 widget families · Keystore</string>
     <string name="setting_about_model">Wake-up model</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -390,6 +392,8 @@
     <string name="timer_completed_at">Completed at %1$s</string>
     <string name="delivery_status_notif_title">Notification permission</string>
     <string name="delivery_status_exact_title">Exact alarms</string>
+    <string name="delivery_status_full_screen_title">Full-screen alarm screen</string>
+    <string name="delivery_full_screen_note">Android may show the alarm notification without opening the full-screen alarm screen.</string>
     <string name="delivery_status_granted">Allowed</string>
     <string name="delivery_status_denied">Not granted</string>
     <string name="delivery_status_fallback">Fallback mode</string>
@@ -656,6 +660,7 @@
     <string name="alarm_field_dawn">Dawn mode</string>
     <string name="alarm_field_dawn_hint">Gradual warm screen glow and softer volume ramp</string>
     <string name="alarm_ringing_audio_error_hint">Alarm audio could not play. Check device volume.</string>
+    <string name="alarm_ringing_delivery_failed_badge">Alarm signal unavailable</string>
     <string name="alarm_ringing_no_notif_hint">Notifications are off for Daylight Clock.</string>
     <string name="alarm_ringing_vibrate_fallback">Sound unavailable — vibrating instead.</string>
     <string name="notif_alarm_autostopped_msg">Stopped automatically at %1$s</string>
@@ -691,5 +696,4 @@
     <string name="widget_timeline_no_schedule">No active alarm or wake window</string>
     <string name="widget_timeline_title">Day timeline</string>
     <string name="alarm_add_wake_card">Add Daylight Wake-up alarm</string>
-    <string name="setting_alarm_show_wake_card">Daylight Wake-up card</string>
 </resources>

@@ -2,7 +2,11 @@
 
 ![Daylight Clock concept banner](docs/media/hero_banner.jpg)
 
-Daylight Clock is a standalone, local-first Android clock application built with Kotlin, Jetpack Compose, and Material 3. It combines a world clock with an interactive 3D Earth globe, vertical alarm cards, multiple independent timers, a monotonic stopwatch, the Daylight Wake-up 0.3.1 optimization model, sleep history, five Android home-screen widget families, and opt-in device integrations.
+Daylight Clock is a local-first Android clock application built with Kotlin, Jetpack Compose, and Material 3. It combines a world clock with an interactive 3D Earth globe, alarms with optional Dawn presentation, multiple independent timers, a monotonic stopwatch, the Daylight Wake-up 0.3.1 optimization model, sleep history, seven Android home-screen widget families, and opt-in device integrations.
+
+**Release identity:** `ru.zavorateam.daylightclock.vkmpzq` · `0.911.2026` (`versionCode=1`).
+
+This package ID is distinct from the earlier AI Studio prototype package. Android installs it as a separate application; prototype data is not upgraded or migrated.
 
 ## Visual Overview
 
@@ -14,7 +18,7 @@ Actual screenshot captured on a device running Daylight Clock (Stopwatch view, M
 
 ### Presentation Concepts
 
-The following concept render illustrates the five Android home-screen widget families in the Midnight Plum and Coral design language. It is not a live emulator capture.
+The following concept render illustrates an earlier five-family widget draft in the Midnight Plum and Coral design language. The current catalog has seven families; this image is not a complete catalog or a live emulator capture.
 
 ![Daylight Clock widget families concept](docs/media/widgets_concept.jpg)
 
@@ -22,13 +26,13 @@ The following concept render illustrates the five Android home-screen widget fam
 
 - **World Clock and Interactive Globe**: Spherical OpenGL ES 3D Earth renderer with displaced elevation relief, physically oriented solar terminator, night-side city lights, drag rotation, pinch zoom, UTC time scrubber, city markers, and a labeled 2D Canvas fallback. Supports globe-only, list-only, and combined views.
 - **System Timezone Sync and Catalog**: Built-in catalog of 131 world cities across 13 regions with automatic country localization and system timezone discovery.
-- **Alarms**: Vertical reference-matched cards with active coral and inactive plum states, repeat weekdays, sound selection, fade-in, vibration, Snooze, auto-dismiss, context menu, and alarm delivery via Android scheduling APIs and notification channels.
+- **Alarms**: Vertical cards with repeat weekdays, sound selection, fade-in, vibration, Snooze, auto-stop, optional Dawn presentation, generation-scoped delivery actions, and notification channels.
 - **Timers**: Multiple independent countdown timers backed by absolute completion instants so remaining time survives lifecycle recreation.
 - **Stopwatch**: Monotonic elapsed-time tracking with lap splits, deltas, best/average/worst metrics, and running-state visual border.
 - **Daylight Wake-up 0.3.1 and Sleep History**: Faithful Kotlin port of the reference Python 0.3.1 model (exact exponential Process S, optional anchored five-harmonic Process C, log-normal NREM-REM cycles, Monte Carlo uncertainty quantiles, and room daylight transfer). Validated by a parity unit-test suite. Personalization remains disabled when required biological or PSG/EDI inputs are missing.
-- **Home Screen Widgets**: Five native Android `AppWidgetProvider` families (World Clock, Alarm, Timer, Stopwatch, Daylight Wake-up) with small, medium, and large layouts, per-instance configuration, OS-friendly deadline `Chronometer` updates, and deep links back into the app.
-- **Opt-In Integrations and Secure Storage**: Optional Calendar Provider access, coarse device location (with manual coordinate override), Open-Meteo weather fetch, and Home Assistant over HTTPS or restricted local-network HTTP, with tokens encrypted via Android Keystore (`AES/GCM/NoPadding`). Every integration is disabled by default and requires explicit user opt-in.
-- **Localization**: Full resource coverage (548 keys) across English (default), Russian, Simplified Chinese, Hindi, Spanish, Arabic (with RTL layout support), and French, plus an independent in-app language picker.
+- **Home Screen Widgets**: Seven native Android `AppWidgetProvider` families (Earth, Day Timeline, World Clock, Alarm, Timer, Stopwatch, and Daylight Wake-up) with per-instance palette/secondary-field configuration, OS-friendly deadline `Chronometer` updates where applicable, and deep links back into the app.
+- **Opt-In Integrations and Secure Storage**: Optional Calendar Provider access, coarse device location (with manual coordinate override), Open-Meteo weather fetch, and Home Assistant over HTTPS or restricted local-network HTTP, with tokens encrypted via Android Keystore (`AES/GCM/NoPadding`). Every integration is disabled by default and requires explicit user opt-in. Open-Meteo's free API is for non-commercial use and requires CC BY 4.0 attribution; commercial distribution requires owner-approved commercial terms.
+- **Localization**: Seven resource locales: English (default), Russian, Simplified Chinese, Hindi, Spanish, Arabic (RTL), and French, plus an in-app language picker. Locale key coverage is not yet fully at parity; missing translations fall back to default resources.
 - **Theming**: Four central-token palettes paired with Light, Dark, System, and Scheduled modes, Dynamic Color option, shared corner radius, card/time scaling, surface opacity, and Reduce Motion support.
 
 ## Architecture
@@ -49,14 +53,14 @@ The codebase follows a layered MVVM structure with immutable state holders (`Vie
 | Phase 01 | Native visual shell, design tokens, synthetic screens, 3D PBR globe | Completed |
 | Phase 02 | Timezone-aware clocks, alarms, timers, stopwatch, Room persistence, notifications | Completed |
 | Phase 03 | Kotlin Daylight Wake-up 0.3.1 port and Python parity validation | Completed |
-| Phase 04 | Five Android AppWidget families, opt-in integrations, Android Keystore storage | Completed |
-| Phase 05 | Adaptive, accessibility, privacy, lifecycle, and visual QA review | Pending |
+| Phase 04 | Seven Android AppWidget families, opt-in integrations, Android Keystore storage | Implemented; release validation ongoing |
+| Phase 05 | Adaptive UI, accessibility, privacy, alarm lifecycle, and visual QA | In progress; device acceptance pending |
 
 Detailed task tracking, including deferred design unification items, is maintained in [TASK.md](TASK.md).
 
 ## Requirements and Build Instructions
 
-- JDK 17 (Gradle Kotlin DSL, AGP 9.1.1, Kotlin 2.4.21)
+- JDK 21 (Gradle 9.3.1, AGP 9.1.1, Kotlin 2.4.21; CI uses JDK 21 for Robolectric SDK 36)
 - Android SDK (compileSdk 37, targetSdk 37, minSdk 24)
 - No API keys are required for core app functionality, offline alarms/timers/stopwatch, or the Daylight Wake-up 0.3.1 local model.
 
@@ -74,7 +78,7 @@ Detailed task tracking, including deferred design unification items, is maintain
 
 ### Build Release APK and AAB
 
-Configure release signing through environment variables matching `app/build.gradle.kts`:
+Configure release signing through environment variables matching `app/build.gradle.kts`. A production upload key is required for distributable builds and updates; a temporary validation key only verifies packaging and must not be used as a production signing identity:
 
 ```bash
 export KEYSTORE_PATH=/path/to/my-upload-key.jks
@@ -86,14 +90,19 @@ export KEY_PASSWORD=your_key_password
 
 Do not commit keystores, `.env`, or `local.properties` files to version control.
 
-## GitHub Actions CI
+## GitHub Actions CI and security
 
-The workflow at `.github/workflows/android-ci.yml` runs on every push and pull request to `main`/`master`:
+The CI pipeline runs:
 
-1. Executes `./gradlew :app:testDebugUnitTest` and uploads HTML and XML test reports.
-2. Builds real release artifacts (`:app:assembleRelease` and `:app:bundleRelease`).
-   - If repository secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` are configured, the workflow signs the release with your production upload key.
-   - Otherwise, it generates a temporary CI keystore so release compilation, packaging, and artifact verification still run cleanly.
+1. JUnit/Robolectric tests, AndroidTest Kotlin compilation, Kover coverage reports and strict 100% instruction/line/branch/method coverage gates.
+2. Android instrumentation tests on a clean API 36 emulator in GitHub Actions.
+3. CodeQL for `java-kotlin` and GitHub Actions, with `security-extended` and `security-and-quality` query suites.
+4. Gitleaks over the checked-out source and full Git history, OSV Scanner, Trivy filesystem and SBOM scans, pull-request dependency review, zizmor, and actionlint.
+5. CycloneDX aggregate SBOM generation, weekly Dependabot updates for Gradle and GitHub Actions, and weekly OpenSSF Scorecard analysis.
+
+All third-party GitHub Actions are pinned to full commit SHAs. Job permissions are scoped to the minimum required. CodeQL and Scorecard upload SARIF to the repository Security tab; OSV, Trivy, Gitleaks and coverage reports are retained as workflow logs/artifacts.
+
+Non-tag CI builds use a temporary validation key and are not distributable. The exact `v0.911.2026` tag selects the protected `production-signing` environment; after all required checks pass, the workflow verifies package/version metadata and production signatures and automatically creates the GitHub Release with APK, AAB, SBOM and SHA-256 checksums. No production key exists yet, so the tag and publication step must remain unused until the owner provisions the protected environment secrets. Google Play publication is separate.
 
 ## Privacy and Model Notes
 
@@ -105,4 +114,12 @@ The workflow at `.github/workflows/android-ci.yml` runs on every push and pull r
 
 ## License
 
-Typography assets are distributed under the SIL Open Font License 1.1. Application source code licensing should be declared by the repository owner prior to public distribution.
+First-party application source code is licensed under the Mozilla Public License 2.0 (MPL-2.0); see [`LICENSE`](LICENSE). Third-party dependencies, fonts, geographic data, imagery and documentation media are not relicensed by MPL-2.0 and retain their respective terms. See [`THIRD_PARTY_NOTICES/`](THIRD_PARTY_NOTICES/) for attribution and license details. Do not assume that an asset is MPL-2.0 merely because it is stored in this repository.
+
+## CI and security validation
+
+Release acceptance is gated by GitHub Actions on the exact candidate SHA: JUnit/Robolectric with 100% instruction, line, branch and method coverage; API 36 emulator instrumentation; CodeQL for Java/Kotlin and GitHub Actions; Gitleaks; OSV Scanner; Trivy filesystem, SBOM and license inventory; Dependency Review; zizmor; actionlint; and CycloneDX SBOM generation. OpenSSF Scorecard and Dependabot run on their configured schedules. The nonstandard scenario matrix is maintained in [`docs/testing/ADVERSARIAL_SCENARIOS.md`](docs/testing/ADVERSARIAL_SCENARIOS.md). A green local build or a previous CI run does not substitute for a green run on the exact release candidate SHA.
+
+### Rebuilding the Android globe data
+
+The five globe resources bundled by Android are generated from pinned NASA imagery, NOAA ETOPO 2022 CC0 data and Natural Earth public-domain vector data. Their upstream URLs, transformations, usage notes and source/output SHA-256 checksums are recorded in [`THIRD_PARTY_NOTICES/Earth-Data.txt`](THIRD_PARTY_NOTICES/Earth-Data.txt), [`tools/globe-assets.sha256`](tools/globe-assets.sha256) and [`tools/globe-generated-assets.sha256`](tools/globe-generated-assets.sha256). To regenerate them, install Python 3.14 dependencies from `tools/requirements-globe.txt`, then run `PYTHON_BIN=/usr/bin/python3.14 bash tools/generate_globe_assets.sh`. The script replaces only `earth_day.jpg`, `earth_night.jpg`, `earth_bump.png`, `earth_water.png` and `world_geo_v1.bin` under `app/src/main/res/raw`.

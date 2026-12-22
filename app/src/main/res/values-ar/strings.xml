@@ -74,6 +74,8 @@
     <string name="alarm_duplicated_toast">تم نسخ المنبه</string>
     <string name="alarm_deleted_toast">تم حذف المنبه</string>
     <string name="alarm_snoozed_toast">تمت الغفوة لمدة %1$d د</string>
+    <string name="alarm_snooze_schedule_failed">تعذرت جدولة الغفوة. لا يزال المنبّه يرن.</string>
+    <string name="alarm_change_failed">تعذر تغيير المنبّه لأنه لم يمكن إيقاف تشغيله الحالي بأمان.</string>
     <string name="alarm_edit_hint">الوقت والأيام والصوت والغفوة</string>
     <string name="alarm_open_wake_hint">ضبط وقت النوم والنافذة والنموذج</string>
     <string name="alarm_delete_confirm_desc">سيؤدي هذا إلى حذف المنبه %1$s من قائمتك.</string>
@@ -311,7 +313,7 @@
     <string name="setting_privacy_toast_clear">تم مسح سجل الإشعارات والمؤقتات</string>
     <string name="history_cleared_toast">تم مسح سجل الإشعارات والمؤقتات</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v10 · 5 ودجت · Keystore</string>
+    <string name="setting_about_phase">Room v8 · 5 ودجت · Keystore</string>
     <string name="setting_about_model">نموذج الاستيقاظ</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -355,6 +357,8 @@
     <string name="timer_completed_at">اكتمل عند %1$s</string>
     <string name="delivery_status_notif_title">إذن الإشعارات</string>
     <string name="delivery_status_exact_title">المنبهات الدقيقة</string>
+    <string name="delivery_status_full_screen_title">شاشة المنبّه بملء الشاشة</string>
+    <string name="delivery_full_screen_note">قد يعرض Android إشعار المنبّه دون فتح شاشة المنبّه بملء الشاشة.</string>
     <string name="delivery_status_granted">مسموح</string>
     <string name="delivery_status_denied">غير ممنوح</string>
     <string name="delivery_status_fallback">الوضع الاحتياطي</string>
@@ -621,6 +625,7 @@
     <string name="alarm_field_dawn">وضع الفجر</string>
     <string name="alarm_field_dawn_hint">توهج دافئ تدريجي للشاشة ورفع ناعم للصوت</string>
     <string name="alarm_ringing_audio_error_hint">تعذر تشغيل صوت المنبه. تحقق من مستوى الصوت.</string>
+    <string name="alarm_ringing_delivery_failed_badge">إشارة المنبه غير متاحة</string>
     <string name="alarm_ringing_no_notif_hint">الإشعارات متوقفة لهذا التطبيق.</string>
     <string name="alarm_ringing_vibrate_fallback">الصوت غير متاح — الاهتزاز نشط.</string>
     <string name="notif_alarm_autostopped_msg">توقف تلقائياً في %1$s</string>
@@ -656,5 +661,4 @@
     <string name="widget_timeline_no_schedule">لا يوجد منبه أو نافذة نشطة</string>
     <string name="widget_timeline_title">الجدول اليومي</string>
     <string name="alarm_add_wake_card">إضافة منبه Daylight Wake-up</string>
-    <string name="setting_alarm_show_wake_card">بطاقة Daylight Wake-up</string>
 </resources>

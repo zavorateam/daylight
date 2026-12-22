@@ -74,6 +74,8 @@
     <string name="alarm_duplicated_toast">Будильник дублирован</string>
     <string name="alarm_deleted_toast">Будильник удалён</string>
     <string name="alarm_snoozed_toast">Отложено на %1$d мин</string>
+    <string name="alarm_snooze_schedule_failed">Не удалось отложить будильник. Сигнал продолжает звучать.</string>
+    <string name="alarm_change_failed">Не удалось изменить будильник: его текущее срабатывание не удалось безопасно остановить.</string>
     <string name="alarm_edit_hint">Время, дни, звук и Snooze</string>
     <string name="alarm_open_wake_hint">Настроить сон, окно и модель</string>
     <string name="alarm_delete_confirm_desc">Это действие удалит будильник %1$s из списка.</string>
@@ -346,7 +348,7 @@
     <string name="setting_privacy_toast_clear">История уведомлений и таймеров очищена</string>
     <string name="history_cleared_toast">История уведомлений и таймеров очищена</string>
     <string name="setting_about_app">Daylight Clock</string>
-    <string name="setting_about_phase">Room v10 · 5 виджетов · Keystore</string>
+    <string name="setting_about_phase">Room v8 · 5 виджетов · Keystore</string>
     <string name="setting_about_model">Модель пробуждения</string>
     <string name="setting_about_model_note">Daylight Wake-up · Process S/C · Monte Carlo</string>
     <string name="setting_about_model_ver">0.3.1 (Kotlin)</string>
@@ -390,6 +392,8 @@
     <string name="timer_completed_at">Завершён в %1$s</string>
     <string name="delivery_status_notif_title">Разрешение на уведомления</string>
     <string name="delivery_status_exact_title">Точные будильники</string>
+    <string name="delivery_status_full_screen_title">Полноэкранный экран будильника</string>
+    <string name="delivery_full_screen_note">Android может показать уведомление будильника, не открывая полноэкранный экран.</string>
     <string name="delivery_status_granted">Разрешено</string>
     <string name="delivery_status_denied">Не выдано</string>
     <string name="delivery_status_fallback">Резервный режим</string>
@@ -656,6 +660,7 @@
     <string name="alarm_field_dawn">Режим «Рассвет»</string>
     <string name="alarm_field_dawn_hint">Плавное тёплое свечение экрана и мягкое нарастание звука</string>
     <string name="alarm_ringing_audio_error_hint">Не удалось воспроизвести звук будильника. Проверьте громкость.</string>
+    <string name="alarm_ringing_delivery_failed_badge">Сигнал будильника недоступен</string>
     <string name="alarm_ringing_no_notif_hint">Уведомления для Daylight Clock отключены.</string>
     <string name="alarm_ringing_vibrate_fallback">Звук недоступен — работает вибрация.</string>
     <string name="notif_alarm_autostopped_msg">Остановлен автоматически в %1$s</string>
@@ -691,5 +696,4 @@
     <string name="widget_timeline_no_schedule">Нет активного будильника или окна</string>
     <string name="widget_timeline_title">Шкала дня</string>
     <string name="alarm_add_wake_card">Добавить Daylight Wake-up будильник</string>
-    <string name="setting_alarm_show_wake_card">Карточка Daylight Wake-up</string>
 </resources>

@@ -16,4 +16,12 @@
 local.properties
 .env
 debug.keystore
+*.jks
+*.keystore
+*.p12
+*.pfx
+daylight.cdx.json
+trivy-*-report.json
+SHA256SUMS.txt
+scorecard.sarif
 .android-preview/

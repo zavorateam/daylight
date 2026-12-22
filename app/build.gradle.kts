@@ -1,4 +1,7 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+import org.cyclonedx.gradle.CyclonedxDirectTask
+import org.cyclonedx.model.Component
 
 plugins {
   alias(libs.plugins.android.application)
@@ -6,18 +9,22 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+  alias(libs.plugins.kover)
 }
+
+group = "ru.zavorateam.daylightclock"
+version = "0.911.2026"
 
 android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.daylightclock.vkmpzq"
+    applicationId = "ru.zavorateam.daylightclock.vkmpzq"
     minSdk = 24
     targetSdk = 37
     versionCode = 1
-    versionName = "1.0"
+    versionName = "0.911.2026"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -142,4 +149,35 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+}
+
+// Coverage is collected from the complete debug production source set and JVM/Robolectric tests.
+// Device instrumentation is validated in a separate CI emulator job; Kover does not instrument it.
+kover {
+  reports {
+    variant("debug") {
+      xml {
+        xmlFile = layout.buildDirectory.file("reports/kover/reportDebug.xml").get().asFile
+      }
+      html {
+        htmlDir = layout.buildDirectory.dir("reports/kover/htmlDebug").get().asFile
+      }
+      verify {
+        rule {
+          minBound(100, CoverageUnit.LINE)
+          minBound(100, CoverageUnit.INSTRUCTION)
+          minBound(100, CoverageUnit.BRANCH)
+        }
+      }
+    }
+  }
+}
+
+// The release SBOM must describe the actual release runtime/compile graph, not test tooling.
+tasks.named<CyclonedxDirectTask>("cyclonedxDirectBom") {
+  includeConfigs = listOf("releaseRuntimeClasspath", "releaseCompileClasspath")
+  testConfigs = emptyList()
+  projectType = Component.Type.APPLICATION
+  failOnUnresolvedDependencies = true
+  schemaVersion = "1.6"
 }

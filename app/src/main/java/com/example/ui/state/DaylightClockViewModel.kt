@@ -64,7 +64,15 @@ class DaylightClockViewModel(
     private val repository: DaylightLocalRepository? = null,
     private val scheduler: AlarmTimerScheduler = NoOpAlarmTimerScheduler,
     private val onStopRingAudio: (Long?, Long?) -> Unit = { _, _ -> },
-    private val onClearActiveAlarm: (Long, Long, com.example.platform.ActiveAlarmPhase) -> Unit = { _, _, _ -> },
+    private val onClearActiveAlarm: (Long, Long, com.example.platform.ActiveAlarmPhase, Long?) -> Boolean = { _, _, _, _ -> true },
+    private val onSnoozeActiveAlarm: (AlarmItem, Long, Long) -> Boolean = { alarm, token, trigger ->
+        val scheduled = scheduler.scheduleSnooze(alarm, trigger)
+        if (!scheduled) false else {
+            onClearActiveAlarm(alarm.id, token, com.example.platform.ActiveAlarmPhase.SNOOZED, trigger)
+                .also { cleared -> if (!cleared) scheduler.cancelSnooze(alarm.id) }
+        }
+    },
+    private val onCancelAlarmOwner: (Long) -> Boolean = { true },
     private val defaultAlarmLabel: String = "Alarm",
     private val defaultTimerLabel: String = "Timer",
     private val timerCompletedFormat: (String) -> String = { "Completed at $it" },
@@ -94,6 +102,9 @@ class DaylightClockViewModel(
     private var timerCreationInFlight = false
     private var cachedCityEntities: Map<String, SavedCityEntity> = emptyMap()
     private var cachedWakeConfig: WakeConfigEntity = WakeConfigEntity.createDefault()
+    // Confirmation is deliberately process-local: a persisted legacy `true` flag cannot
+    // prove that the offset itself was explicitly reviewed by the user in this session.
+    private var confirmedLastActivityOffsetMin: Int? = null
     private var wakeComputeJob: Job? = null
     private var initialLaunchRouteApplied: Boolean = false
     private val navigationRevision = AtomicLong(0L)
@@ -239,6 +250,11 @@ class DaylightClockViewModel(
             repo.observeWakeConfig().collect { cfg ->
                 val validated = runCatching { cfg.withPythonCompatibleGeometry() }
                 validated.onSuccess { safeCfg ->
+                    if (safeCfg.lastActivityOffsetMin != cachedWakeConfig.lastActivityOffsetMin ||
+                        safeCfg.useLastActivityObservation != cachedWakeConfig.useLastActivityObservation
+                    ) {
+                        confirmedLastActivityOffsetMin = null
+                    }
                     cachedWakeConfig = safeCfg
                     syncWakeUiFromConfig(safeCfg)
                     recomputeWakeRecommendation()
@@ -463,6 +479,10 @@ class DaylightClockViewModel(
     }
 
     fun openAlarmFromIntent(alarmId: Long, generationToken: Long = 0L) {
+        if (generationToken <= 0L) {
+            navigate(AppRoute.ALARMS)
+            return
+        }
         val requestRevision = navigationRevision.incrementAndGet()
         val existing = _uiState.value.alarms.firstOrNull { it.id == alarmId }
         if (existing != null) {
@@ -603,6 +623,10 @@ class DaylightClockViewModel(
 
     // ===== Alarms =====
     fun toggleAlarm(id: Long, enabled: Boolean) {
+        if (!enabled && !onCancelAlarmOwner(id)) {
+            _uiState.update { it.copy(toast = UiText.Resource(R.string.alarm_change_failed)) }
+            return
+        }
         val now = wallClockProvider()
         var updatedAlarm: AlarmItem? = null
         val exactAllowed = _uiState.value.deliveryStatus.exactAlarmsAllowed
@@ -623,7 +647,15 @@ class DaylightClockViewModel(
                     UiText.AlarmScheduled(p.lessThanMinute, p.days, p.hours, p.minutes, exactAllowed)
                 } else null
             } else null
-            state.copy(alarms = list, toast = toast ?: state.toast)
+            state.copy(
+                alarms = list,
+                ringingAlarm = if (!enabled && state.ringingAlarm?.id == id) null else state.ringingAlarm,
+                ringingToken = if (!enabled && state.ringingAlarm?.id == id) 0L else state.ringingToken,
+                ringingAudioStatus = if (!enabled && state.ringingAlarm?.id == id) {
+                    com.example.platform.ActiveAlarmAudioStatus.IDLE
+                } else state.ringingAudioStatus,
+                toast = toast ?: state.toast
+            )
         }
 
         updatedAlarm?.let { alarm ->
@@ -790,10 +822,19 @@ class DaylightClockViewModel(
     }
 
     fun deleteAlarm(alarmId: Long) {
+        if (!onCancelAlarmOwner(alarmId)) {
+            _uiState.update { it.copy(toast = UiText.Resource(R.string.alarm_change_failed)) }
+            return
+        }
         scheduler.cancelAlarm(alarmId)
         _uiState.update { state ->
             state.copy(
                 alarms = state.alarms.filterNot { it.id == alarmId },
+                ringingAlarm = if (state.ringingAlarm?.id == alarmId) null else state.ringingAlarm,
+                ringingToken = if (state.ringingAlarm?.id == alarmId) 0L else state.ringingToken,
+                ringingAudioStatus = if (state.ringingAlarm?.id == alarmId) {
+                    com.example.platform.ActiveAlarmAudioStatus.IDLE
+                } else state.ringingAudioStatus,
                 downMenuStack = emptyList(),
                 toast = UiText.Resource(R.string.alarm_deleted_toast)
             )
@@ -807,8 +848,12 @@ class DaylightClockViewModel(
         val current = _uiState.value.ringingAlarm
         val token = _uiState.value.ringingToken
         if (current != null) {
-            scheduler.cancelAlarmAutoStop(current.id)
-            onClearActiveAlarm(current.id, token, com.example.platform.ActiveAlarmPhase.DISMISSED)
+            val cleared = onClearActiveAlarm(current.id, token, com.example.platform.ActiveAlarmPhase.DISMISSED, null)
+            if (!cleared) {
+                _uiState.update { it.copy(ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.ERROR) }
+                return
+            }
+            scheduler.cancelAlarmAutoStop(current.id, token)
         }
         onStopRingAudio(current?.id, token.takeIf { it > 0L })
         _uiState.update {
@@ -826,11 +871,14 @@ class DaylightClockViewModel(
         val current = _uiState.value.ringingAlarm ?: return
         val token = _uiState.value.ringingToken
         val mins = current.snoozeMinutes
-        scheduler.cancelAlarmAutoStop(current.id)
-        onClearActiveAlarm(current.id, token, com.example.platform.ActiveAlarmPhase.SNOOZED)
-        onStopRingAudio(current.id, token.takeIf { it > 0L })
         val trigger = AlarmScheduleCalculator.computeSnoozeTrigger(wallClockProvider(), mins)
-        scheduler.scheduleSnooze(current, trigger)
+        val snoozed = onSnoozeActiveAlarm(current, token, trigger)
+        if (!snoozed) {
+            _uiState.update { it.copy(toast = UiText.Resource(R.string.alarm_snooze_schedule_failed)) }
+            return
+        }
+        scheduler.cancelAlarmAutoStop(current.id, token)
+        onStopRingAudio(current.id, token.takeIf { it > 0L })
         _uiState.update { state ->
             state.copy(
                 ringingAlarm = null,
@@ -1259,7 +1307,8 @@ class DaylightClockViewModel(
                     phaseOriginAtEpochMs = cfg.phaseOriginAtEpochMs,
                     bedMinutesOfDay = cfg.bedMinutesOfDay,
                     lastActivityOffsetMin = cfg.lastActivityOffsetMin,
-                    useLastActivityObservation = cfg.useLastActivityObservation,
+                    useLastActivityObservation = cfg.useLastActivityObservation &&
+                        confirmedLastActivityOffsetMin == cfg.lastActivityOffsetMin,
                     windowStartMinutesOfDay = cfg.windowStartMinutesOfDay,
                     windowEndMinutesOfDay = cfg.windowEndMinutesOfDay,
                     minSleepHours = cfg.minSleepHours,
@@ -1347,6 +1396,7 @@ class DaylightClockViewModel(
         }
         val sessions = _uiState.value.wake.loggedSessions.filterNot { it.source == "health_connect" }
         val now = wallClockProvider()
+        val confirmedLastActivityOffset = confirmedLastActivityOffsetMin
         wakeComputeJob?.cancel()
         wakeComputeJob = viewModelScope.launch {
             _uiState.update {
@@ -1355,7 +1405,11 @@ class DaylightClockViewModel(
             val result = withContext(Dispatchers.Default) {
                 runCatching {
                     val (bedMs, winStartMs, winEndMs) = buildNightTimestamps(cfg, now)
-                    val lastActivityMs = if (cfg.useLastActivityObservation && cfg.lastActivityOffsetMin >= 0) {
+                    val lastActivityMs = if (
+                        cfg.useLastActivityObservation &&
+                        confirmedLastActivityOffset == cfg.lastActivityOffsetMin &&
+                        cfg.lastActivityOffsetMin >= 0
+                    ) {
                         bedMs + cfg.lastActivityOffsetMin * 60_000L
                     } else null
                     val currentSession = ModelSleepSession(
@@ -1444,17 +1498,29 @@ class DaylightClockViewModel(
     }
 
     fun updateWakeConfigEntity(transform: (WakeConfigEntity) -> WakeConfigEntity) {
-        val next = runCatching { transform(cachedWakeConfig).withPythonCompatibleGeometry() }
+        val previous = cachedWakeConfig
+        val next = runCatching { transform(previous).withPythonCompatibleGeometry() }
             .getOrElse { error ->
                 reportWakeGeometryError(error)
                 return
             }
+        val explicitlyConfirmed = next.lastActivityOffsetExplicitlyConfirmed
+        next.lastActivityOffsetExplicitlyConfirmed = false
+        confirmedLastActivityOffsetMin = when {
+            !next.useLastActivityObservation -> null
+            explicitlyConfirmed -> next.lastActivityOffsetMin
+            next.lastActivityOffsetMin != previous.lastActivityOffsetMin -> null
+            else -> confirmedLastActivityOffsetMin
+        }
         cachedWakeConfig = next
         syncWakeUiFromConfig(next)
         repository?.let { repo ->
             viewModelScope.launch { repo.saveWakeConfig(next) }
         }
         recomputeWakeRecommendation()
+        // WakeConfig controls Earth/Timeline observer and bedtime data. Refresh
+        // the rich widget snapshot immediately instead of waiting for onResume.
+        runCatching { syncWidgetsSnapshot() }
     }
 
     private fun reportWakeGeometryError(error: Throwable) {
@@ -1602,6 +1668,7 @@ class DaylightClockViewModel(
                 soundName = SYSTEM_DEFAULT_ALARM_SOUND,
                 volume = existing.volume,
                 fadeIn = existing.fadeIn,
+                dawnMode = existing.dawnMode,
                 vibration = existing.vibration,
                 snoozeMinutes = existing.snoozeMinutes,
                 autoStopMinutes = existing.autoStopMinutes,
@@ -1803,7 +1870,6 @@ class DaylightClockViewModel(
             .put("globalClockStyle", prefs.globalClockStyle.name)
             .put("homeScreenTab", prefs.homeScreenTab.name)
             .put("worldClockDefaultMode", prefs.worldClockDefaultMode.name)
-            .put("showWakeUpAlarmCard", prefs.showWakeUpAlarmCard)
             .put("screenCornerRadiusDp", prefs.screenCornerRadiusDp)
             .put("offlineMode", prefs.appOfflineMode)
         root.put("preferences", prefsJson)
@@ -1882,19 +1948,31 @@ class DaylightClockViewModel(
     fun syncWidgetsSnapshot() {
         val store = widgetStateStore ?: return
         val state = _uiState.value
+        val nowEpochMs = wallClockProvider()
         val configuredHome = state.cities.firstOrNull { it.id == state.homeCityId }
         val homeZoneId = configuredHome?.zoneId ?: TimeZone.getDefault().id
         val homeCityName = configuredHome?.displayName ?: homeZoneId
         val tz = TimeZone.getTimeZone(homeZoneId)
-        val offsetHours = tz.getOffset(wallClockProvider()) / 3_600_000.0
-        val offsetStr = if (offsetHours % 1.0 == 0.0) {
-            val h = offsetHours.toInt()
-            if (h >= 0) "UTC+$h" else "UTC$h"
-        } else {
-            val sign = if (offsetHours >= 0) "+" else ""
-            String.format(Locale.ROOT, "UTC%s%.1f", sign, offsetHours)
-        }
-        val nextAlarm = state.alarms.firstOrNull { it.enabled } ?: state.alarms.firstOrNull()
+        val homeZoneValid = tz.id.equals(homeZoneId, ignoreCase = true) ||
+            homeZoneId.equals("UTC", ignoreCase = true) || homeZoneId.equals("GMT", ignoreCase = true)
+        val offsetHours = if (homeZoneValid) tz.getOffset(nowEpochMs) / 3_600_000.0 else null
+        val offsetStr = offsetHours?.let { offset ->
+            if (offset % 1.0 == 0.0) {
+                val h = offset.toInt()
+                if (h >= 0) "UTC+$h" else "UTC$h"
+            } else {
+                val sign = if (offset >= 0) "+" else ""
+                String.format(Locale.ROOT, "UTC%s%.1f", sign, offset)
+            }
+        }.orEmpty()
+        val nextAlarmSchedule = state.alarms.asSequence()
+            .filter { it.enabled }
+            .mapNotNull { alarm ->
+                AlarmScheduleCalculator.computeNextTrigger(alarm, nowEpochMs, TimeZone.getDefault())
+                    ?.let { alarm to it }
+            }
+            .minByOrNull { (_, schedule) -> schedule.triggerEpochMs }
+        val nextAlarm = nextAlarmSchedule?.first
         val activeTimer = state.timers.firstOrNull { it.running } ?: state.timers.firstOrNull()
         val worldCfg = state.widgets.firstOrNull { it.family == com.example.domain.WidgetFamily.WORLD }
         val alarmCfg = state.widgets.firstOrNull { it.family == com.example.domain.WidgetFamily.ALARM }
@@ -1928,7 +2006,7 @@ class DaylightClockViewModel(
                 }.orEmpty(),
                 wakeStatusLabel = state.wake.recommendation?.meta?.recommendationStatus.orEmpty(),
                 wakeShowSecondary = wakeCfg?.showSecondaryField ?: true,
-                updatedAtEpochMs = wallClockProvider()
+                updatedAtEpochMs = nowEpochMs
             )
         )
         val defaultWidgetPalette = when (state.preferences.paletteId) {
@@ -1951,12 +2029,27 @@ class DaylightClockViewModel(
             else -> Double.NaN
         }
         val resolvedZone = if (observerConfirmed) state.wake.timezone else homeZoneId
-        val hasConfirmedWakeSchedule = state.wake.recommendation != null || state.wake.loggedSessions.isNotEmpty()
-        val scheduledWakeMin = when {
-            nextAlarm != null && nextAlarm.enabled -> nextAlarm.hour24 * 60 + nextAlarm.minute
-            state.wake.recommendation != null -> (state.wake.windowStartMinutesOfDay + state.wake.windowEndMinutesOfDay) / 2
-            else -> null
+        // Historical sessions and wake recommendations are not confirmed plans.
+        // The Timeline marker represents an actual enabled alarm's next trigger only.
+        val observerTimeZone = TimeZone.getTimeZone(resolvedZone)
+        val observerZoneValid = observerTimeZone.id.equals(resolvedZone, ignoreCase = true) ||
+            resolvedZone.equals("UTC", ignoreCase = true) || resolvedZone.equals("GMT", ignoreCase = true)
+        val scheduledWakeMin = nextAlarmSchedule?.second?.triggerEpochMs?.takeIf { observerZoneValid }?.let { triggerEpochMs ->
+            val targetCalendar = Calendar.getInstance(observerTimeZone).apply { timeInMillis = triggerEpochMs }
+            val nowCalendar = Calendar.getInstance(observerTimeZone).apply { timeInMillis = nowEpochMs }
+            val belongsToToday = targetCalendar.get(Calendar.YEAR) == nowCalendar.get(Calendar.YEAR) &&
+                targetCalendar.get(Calendar.DAY_OF_YEAR) == nowCalendar.get(Calendar.DAY_OF_YEAR)
+            if (belongsToToday) {
+                targetCalendar.get(Calendar.HOUR_OF_DAY) * 60 + targetCalendar.get(Calendar.MINUTE)
+            } else {
+                null
+            }
         }
+        // WakeConfig starts at 23:00. Treat only a non-default value as evidence
+        // that the user explicitly configured a planned bedtime; never project the
+        // untouched default as a confirmed bed-entry event.
+        val scheduledBedMin = state.wake.bedMinutesOfDay
+            .takeIf { it in 0..1439 && it != 23 * 60 }
         val earthCfg = state.widgets.firstOrNull { it.family == com.example.domain.WidgetFamily.EARTH }
         val timelineCfg = state.widgets.firstOrNull { it.family == com.example.domain.WidgetFamily.DAY_TIMELINE }
         store.saveRichContext(
@@ -1966,9 +2059,9 @@ class DaylightClockViewModel(
                 observerLon = resolvedLon,
                 observerZoneId = resolvedZone,
                 locationLabel = if (observerConfirmed) state.wake.addressLabel.ifBlank { homeCityName } else homeCityName,
-                scheduledBedMinutes = if (hasConfirmedWakeSchedule) state.wake.bedMinutesOfDay else null,
+                scheduledBedMinutes = scheduledBedMin,
                 scheduledWakeMinutes = scheduledWakeMin,
-                hasConfirmedSchedule = nextAlarm?.enabled == true || hasConfirmedWakeSchedule,
+                hasConfirmedSchedule = scheduledBedMin != null || scheduledWakeMin != null,
                 activeRingingAlarmLabel = state.ringingAlarm?.label,
                 defaultPaletteId = defaultWidgetPalette,
                 use24Hour = use24Hour,
@@ -1976,7 +2069,7 @@ class DaylightClockViewModel(
                 earthShowSecondary = earthCfg?.showSecondaryField ?: true,
                 timelinePaletteId = timelineCfg?.paletteId ?: defaultWidgetPalette,
                 timelineShowSecondary = timelineCfg?.showSecondaryField ?: true,
-                updatedAtEpochMs = wallClockProvider()
+                updatedAtEpochMs = nowEpochMs
             )
         )
         runCatching { onRefreshWidgets() }
@@ -2395,7 +2488,15 @@ class DaylightClockViewModel(
         private val repository: DaylightLocalRepository,
         private val scheduler: AlarmTimerScheduler,
         private val onStopRingAudio: (Long?, Long?) -> Unit,
-        private val onClearActiveAlarm: (Long, Long, com.example.platform.ActiveAlarmPhase) -> Unit = { _, _, _ -> },
+        private val onClearActiveAlarm: (Long, Long, com.example.platform.ActiveAlarmPhase, Long?) -> Boolean = { _, _, _, _ -> true },
+        private val onSnoozeActiveAlarm: (AlarmItem, Long, Long) -> Boolean = { alarm, token, trigger ->
+            val scheduled = scheduler.scheduleSnooze(alarm, trigger)
+            if (!scheduled) false else {
+                onClearActiveAlarm(alarm.id, token, com.example.platform.ActiveAlarmPhase.SNOOZED, trigger)
+                    .also { cleared -> if (!cleared) scheduler.cancelSnooze(alarm.id) }
+            }
+        },
+        private val onCancelAlarmOwner: (Long) -> Boolean = { true },
         private val defaultAlarmLabel: String = "Alarm",
         private val defaultTimerLabel: String = "Timer",
         private val timerCompletedFormat: (String) -> String = { "Completed at $it" },
@@ -2413,6 +2514,8 @@ class DaylightClockViewModel(
                 scheduler = scheduler,
                 onStopRingAudio = onStopRingAudio,
                 onClearActiveAlarm = onClearActiveAlarm,
+                onSnoozeActiveAlarm = onSnoozeActiveAlarm,
+                onCancelAlarmOwner = onCancelAlarmOwner,
                 defaultAlarmLabel = defaultAlarmLabel,
                 defaultTimerLabel = defaultTimerLabel,
                 timerCompletedFormat = timerCompletedFormat,
