@@ -11,5 +11,5 @@ plugins {
 version = "0.911.2026"
 
 tasks.cyclonedxBom {
-  schemaVersion = "1.6"
+  schemaVersion.set(org.cyclonedx.Version.VERSION_16)
 }

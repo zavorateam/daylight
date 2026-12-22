@@ -175,9 +175,9 @@ kover {
 
 // The release SBOM must describe the actual release runtime/compile graph, not test tooling.
 tasks.named<CyclonedxDirectTask>("cyclonedxDirectBom") {
-  includeConfigs = listOf("releaseRuntimeClasspath", "releaseCompileClasspath")
-  testConfigs = emptyList()
-  projectType = Component.Type.APPLICATION
-  failOnUnresolvedDependencies = true
-  schemaVersion = "1.6"
+  includeConfigs.set(listOf("releaseRuntimeClasspath", "releaseCompileClasspath"))
+  testConfigs.set(emptyList())
+  projectType.set(Component.Type.APPLICATION)
+  failOnUnresolvedDependencies.set(true)
+  schemaVersion.set(org.cyclonedx.Version.VERSION_16)
 }

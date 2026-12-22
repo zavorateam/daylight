@@ -43,7 +43,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
@@ -113,7 +113,7 @@ jobs:
       - name: Set up Android SDK and API 36 emulator image
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37 build-tools;37.0.0 emulator system-images;android-36;google_apis;x86_64"
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0 emulator system-images;android-36;google_apis;x86_64"
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
@@ -217,14 +217,14 @@ jobs:
         run: ./gradlew :app:compileDebugKotlin --no-daemon --max-workers=2 --stacktrace
 
       - name: Analyze and upload CodeQL results
-        if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.fork == false && github.actor != 'dependabot[bot]') }}
+        if: ${{ github.event_name != 'pull_request' }}
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: /language:${{ matrix.language }}
           upload: always
 
-      - name: Analyze fork pull request without uploading SARIF
-        if: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]') }}
+      - name: Analyze pull request without uploading SARIF
+        if: ${{ github.event_name == 'pull_request' }}
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: /language:${{ matrix.language }}

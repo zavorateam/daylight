@@ -73,7 +73,7 @@ def generate_elevation_and_water(source: Path, output_dir: Path) -> None:
         raise ValueError(f"Implausible global water fraction: {water_share:.4f}")
 
     water_pixels = np.rint(np.clip(water_fraction, 0.0, 1.0) * 255.0).astype(np.uint8)
-    Image.fromarray(water_pixels, mode="L").save(
+    Image.fromarray(water_pixels).save(
         output_dir / "earth_water.png", format="PNG", optimize=True, compress_level=9
     )
 
@@ -81,7 +81,7 @@ def generate_elevation_and_water(source: Path, output_dir: Path) -> None:
     bump_pixels = np.rint(land_height / MAX_LAND_ELEVATION_METERS * 255.0).astype(np.uint8)
     if int(bump_pixels.max()) < 240 or int(bump_pixels.min()) != 0:
         raise ValueError("ETOPO elevation normalization produced an invalid bump map")
-    Image.fromarray(bump_pixels, mode="L").save(
+    Image.fromarray(bump_pixels).save(
         output_dir / "earth_bump.png", format="PNG", optimize=True, compress_level=9
     )
 
