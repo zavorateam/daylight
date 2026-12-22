@@ -1,5 +1,5 @@
 [versions]
-agp = "9.1.1"
+agp = "9.5.3"
 kover = "0.9.11"
 cyclonedxBom = "3.6.1"
 coreKtx = "1.18.0"
