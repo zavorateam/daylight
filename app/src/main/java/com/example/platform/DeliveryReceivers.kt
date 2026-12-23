@@ -464,11 +464,14 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val pendingResult = goAsync()
         val appContext = context.applicationContext
-        val locContext = AppLocaleManager.localizedContext(appContext)
-        NotificationChannels.ensureCreated(locContext)
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // Keep all fallible setup after goAsync inside the completion guard.
+                // Locale or channel initialization must never leak the BroadcastReceiver
+                // pending result if the platform rejects a setup operation.
+                val locContext = AppLocaleManager.localizedContext(appContext)
+                NotificationChannels.ensureCreated(locContext)
                 val repo = DaylightLocalRepository(DaylightDatabase.getInstance(appContext))
                 val scheduler = AndroidAlarmScheduler(appContext)
                 val now = System.currentTimeMillis()

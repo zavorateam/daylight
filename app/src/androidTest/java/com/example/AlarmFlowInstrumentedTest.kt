@@ -45,24 +45,31 @@ class AlarmFlowInstrumentedTest {
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     private var createdAlarmId: Long? = null
-    private var originalPostNotificationsGranted: Boolean? = null
-    private var originalExactAlarmAppOpMode: Int? = null
 
     @Before
     fun grantNotificationPermissionForAlarmActions() {
-        // Capture every state before changing either permission or app-op.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            originalPostNotificationsGranted =
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                    PackageManager.PERMISSION_GRANTED
+        // Persist the original platform state before changing it. Permission revocation
+        // can SIGKILL this target process, so restoration must run from the host script
+        // after connectedDebugAndroidTest exits, not from @After in this process.
+        val originalPostNotificationsGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            null
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val originalExactAlarmAppOpMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val appOps = context.getSystemService(AppOpsManager::class.java)
-            originalExactAlarmAppOpMode = appOps.checkOpNoThrow(
+            appOps.checkOpNoThrow(
                 SCHEDULE_EXACT_ALARM_OP,
                 context.applicationInfo.uid,
                 context.packageName
             )
+        } else {
+            null
+        }
+        context.openFileOutput(PLATFORM_PERMISSION_STATE_FILE, Context.MODE_PRIVATE).bufferedWriter().use { writer ->
+            originalPostNotificationsGranted?.let { writer.appendLine("post_notifications=$it") }
+            originalExactAlarmAppOpMode?.let { writer.appendLine("exact_alarm_app_op_mode=$it") }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -86,106 +93,52 @@ class AlarmFlowInstrumentedTest {
 
     @After
     fun cleanUpAlarmDeliveryState() {
-        try {
-            val database = runCatching { DaylightDatabase.getInstance(context) }.getOrNull()
-            val matchingRows = database?.let { db ->
-                runCatching {
-                    runBlocking {
-                        withContext(Dispatchers.IO) {
-                            db.alarmDao().getAll().filter { it.label == TEST_ALARM_LABEL }
-                        }
+        val database = runCatching { DaylightDatabase.getInstance(context) }.getOrNull()
+        val matchingRows = database?.let { db ->
+            runCatching {
+                runBlocking {
+                    withContext(Dispatchers.IO) {
+                        db.alarmDao().getAll().filter { it.label == TEST_ALARM_LABEL }
                     }
-                }.getOrDefault(emptyList())
-            }.orEmpty()
-            val scheduler = runCatching { AndroidAlarmScheduler(context) }.getOrNull()
-            val active = runCatching { ActiveAlarmStateStore.read(context) }.getOrNull()
-            val alarmIds = (
-                matchingRows.map { it.id } +
-                    listOfNotNull(createdAlarmId) +
-                    listOfNotNull(active?.takeIf { it.label == TEST_ALARM_LABEL }?.alarmId)
-                ).toSet()
+                }
+            }.getOrDefault(emptyList())
+        }.orEmpty()
+        val scheduler = runCatching { AndroidAlarmScheduler(context) }.getOrNull()
+        val active = runCatching { ActiveAlarmStateStore.read(context) }.getOrNull()
+        val alarmIds = (
+            matchingRows.map { it.id } +
+                listOfNotNull(createdAlarmId) +
+                listOfNotNull(active?.takeIf { it.label == TEST_ALARM_LABEL }?.alarmId)
+            ).toSet()
 
-            // Each cleanup action is isolated so one platform/Room failure cannot skip
-            // the remaining cleanup or replace the test's original assertion failure.
-            active?.takeIf { it.alarmId in alarmIds }?.let { owned ->
-                runCatching {
-                    context.getSystemService(NotificationManager::class.java)?.cancel(
-                        AlarmReceiver.notificationTag(owned.alarmId, owned.generationToken),
-                        NotificationChannels.ALARM_NOTIFICATION_BASE_ID
-                    )
-                }
-                if (owned.generationToken > 0L) {
-                    runCatching { AlarmRingPlayer.stop(context, owned.alarmId, owned.generationToken) }
-                    runCatching { scheduler?.cancelAlarmAutoStop(owned.alarmId, owned.generationToken) }
-                }
-                runCatching { ActiveAlarmStateStore.clearAll(context, ActiveAlarmPhase.DISMISSED) }
-                runCatching {
-                    ActiveAlarmStateStore.runIfNoRingingOwner(context) {
-                        context.getSystemService(NotificationManager::class.java)
-                            ?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
-                    }
-                }
-                runCatching { InstrumentationRegistry.getInstrumentation().waitForIdleSync() }
+        // Each cleanup action is isolated so one platform/Room failure cannot skip
+        // the remaining cleanup or replace the test's original assertion failure.
+        active?.takeIf { it.alarmId in alarmIds }?.let { owned ->
+            runCatching {
+                context.getSystemService(NotificationManager::class.java)?.cancel(
+                    AlarmReceiver.notificationTag(owned.alarmId, owned.generationToken),
+                    NotificationChannels.ALARM_NOTIFICATION_BASE_ID
+                )
             }
-            alarmIds.forEach { id ->
-                runCatching { scheduler?.cancelAlarm(id) }
-                runCatching { scheduler?.cancelSnooze(id) }
-                runCatching {
-                    database?.let { db ->
-                        runBlocking { withContext(Dispatchers.IO) { db.alarmDao().deleteById(id) } }
-                    }
+            if (owned.generationToken > 0L) {
+                runCatching { AlarmRingPlayer.stop(context, owned.alarmId, owned.generationToken) }
+                runCatching { scheduler?.cancelAlarmAutoStop(owned.alarmId, owned.generationToken) }
+            }
+            runCatching { ActiveAlarmStateStore.clearAll(context, ActiveAlarmPhase.DISMISSED) }
+            runCatching {
+                ActiveAlarmStateStore.runIfNoRingingOwner(context) {
+                    context.getSystemService(NotificationManager::class.java)
+                        ?.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
                 }
             }
-        } finally {
-            // Restore test-environment state even if setup or alarm cleanup failed.
-            val restorationFailures = mutableListOf<Throwable>()
-            originalPostNotificationsGranted?.let { wasGranted ->
-                runCatching {
-                    val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
-                    if (wasGranted) {
-                        uiAutomation.grantRuntimePermission(
-                            context.packageName,
-                            Manifest.permission.POST_NOTIFICATIONS
-                        )
-                    } else {
-                        uiAutomation.revokeRuntimePermission(
-                            context.packageName,
-                            Manifest.permission.POST_NOTIFICATIONS
-                        )
-                    }
-                }.onFailure { restorationFailures += AssertionError("Failed to restore POST_NOTIFICATIONS", it) }
-                runCatching {
-                    val isGranted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                        PackageManager.PERMISSION_GRANTED
-                    assertEquals("POST_NOTIFICATIONS grant state was not restored", wasGranted, isGranted)
-                }.onFailure { restorationFailures += it }
-            }
-            originalExactAlarmAppOpMode?.let { mode ->
-                runCatching {
-                    val modeName = when (mode) {
-                        AppOpsManager.MODE_ALLOWED -> "allow"
-                        AppOpsManager.MODE_IGNORED -> "ignore"
-                        AppOpsManager.MODE_ERRORED -> "deny"
-                        AppOpsManager.MODE_DEFAULT -> "default"
-                        AppOpsManager.MODE_FOREGROUND -> "foreground"
-                        else -> error("Unsupported SCHEDULE_EXACT_ALARM app-op mode: $mode")
-                    }
-                    executeShellCommand(
-                        "appops set ${context.packageName} SCHEDULE_EXACT_ALARM $modeName"
-                    )
-                }.onFailure { restorationFailures += AssertionError("Failed to restore SCHEDULE_EXACT_ALARM app-op", it) }
-                runCatching {
-                    val restoredMode = context.getSystemService(AppOpsManager::class.java).checkOpNoThrow(
-                        SCHEDULE_EXACT_ALARM_OP,
-                        context.applicationInfo.uid,
-                        context.packageName
-                    )
-                    assertEquals("SCHEDULE_EXACT_ALARM app-op mode was not restored", mode, restoredMode)
-                }.onFailure { restorationFailures += it }
-            }
-            if (restorationFailures.isNotEmpty()) {
-                throw AssertionError("Failed to restore the test's original platform permission state").apply {
-                    restorationFailures.forEach(::addSuppressed)
+            runCatching { InstrumentationRegistry.getInstrumentation().waitForIdleSync() }
+        }
+        alarmIds.forEach { id ->
+            runCatching { scheduler?.cancelAlarm(id) }
+            runCatching { scheduler?.cancelSnooze(id) }
+            runCatching {
+                database?.let { db ->
+                    runBlocking { withContext(Dispatchers.IO) { db.alarmDao().deleteById(id) } }
                 }
             }
         }
@@ -302,6 +255,7 @@ class AlarmFlowInstrumentedTest {
 
     private companion object {
         const val SCHEDULE_EXACT_ALARM_OP = "android:schedule_exact_alarm"
+        const val PLATFORM_PERMISSION_STATE_FILE = "daylight-instrumentation-permissions.txt"
         const val TEST_ALARM_LABEL = "Instrumented one-shot"
     }
 }

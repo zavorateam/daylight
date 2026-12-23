@@ -146,6 +146,65 @@ class AlarmSchedulerRobolectricTest {
         assertEquals("only snooze and auto-stop schedules should remain", 2, shadowAlarmManager.scheduledAlarms.size)
     }
 
+    @Test
+    fun autoStopWithExactPermissionUsesExactAllowWhileIdleAndGenerationScopedIdentity() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+        val scheduled = AndroidAlarmScheduler(context)
+            .scheduleAlarmAutoStop(ALARM_ID, NOW + 15 * 60_000L, AUTO_STOP_TOKEN)
+
+        assertTrue(scheduled)
+        val alarm = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
+        assertEquals(NOW + 15 * 60_000L, alarm.triggerAtTime)
+        assertEquals(ShadowAlarmManager.WINDOW_EXACT, alarm.windowLengthMs)
+        assertTrue(alarm.allowWhileIdle)
+        assertEquals(autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN), alarm.operation)
+    }
+
+    @Test
+    fun autoStopWithoutExactPermissionUsesInexactAllowWhileIdle() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+
+        val scheduled = AndroidAlarmScheduler(context)
+            .scheduleAlarmAutoStop(ALARM_ID, NOW + 15 * 60_000L, AUTO_STOP_TOKEN)
+
+        assertTrue(scheduled)
+        val alarm = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
+        assertEquals(ShadowAlarmManager.WINDOW_HEURISTIC, alarm.windowLengthMs)
+        assertTrue(alarm.allowWhileIdle)
+        assertEquals(autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN), alarm.operation)
+    }
+
+    @Test
+    @Config(shadows = [FailingExactAutoStopShadow::class])
+    fun autoStopExactRejectionFallsBackToInexactAllowWhileIdle() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+        val scheduled = AndroidAlarmScheduler(context)
+            .scheduleAlarmAutoStop(ALARM_ID, NOW + 15 * 60_000L, AUTO_STOP_TOKEN)
+
+        assertTrue(scheduled)
+        val alarm = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(ShadowAlarmManager.WINDOW_HEURISTIC, alarm.windowLengthMs)
+        assertTrue(alarm.allowWhileIdle)
+        assertEquals(autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN), alarm.operation)
+    }
+
+    @Test
+    @Config(shadows = [FailingAllAutoStopSchedulingShadow::class])
+    fun autoStopRejectingBothSchedulesReturnsFalseAndCancelsPendingIntentEvenIfManagerCancelThrows() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+        val scheduled = AndroidAlarmScheduler(context)
+            .scheduleAlarmAutoStop(ALARM_ID, NOW + 15 * 60_000L, AUTO_STOP_TOKEN)
+
+        assertEquals(false, scheduled)
+        assertTrue("failed auto-stop must leave no registered alarms", shadowAlarmManager.scheduledAlarms.isEmpty())
+        assertNull("failed auto-stop must cancel its PendingIntent", autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN))
+    }
+
     private fun firePendingIntent(alarmId: Long): PendingIntent? {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_FIRE_ALARM
@@ -252,5 +311,31 @@ class FailingAllAlarmSchedulingShadow : ShadowAlarmManager() {
     @Implementation
     override fun setAndAllowWhileIdle(type: Int, triggerAtMillis: Long, operation: PendingIntent) {
         throw SecurityException("Simulated inexact alarm rejection")
+    }
+}
+
+@Implements(AlarmManager::class)
+class FailingExactAutoStopShadow : ShadowAlarmManager() {
+    @Implementation
+    override fun setExactAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
+        throw SecurityException("Simulated exact auto-stop rejection")
+    }
+}
+
+@Implements(AlarmManager::class)
+class FailingAllAutoStopSchedulingShadow : ShadowAlarmManager() {
+    @Implementation
+    override fun setExactAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
+        throw SecurityException("Simulated exact auto-stop rejection")
+    }
+
+    @Implementation
+    override fun setAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
+        throw SecurityException("Simulated inexact auto-stop rejection")
+    }
+
+    @Implementation
+    override fun cancel(operation: PendingIntent) {
+        throw SecurityException("Simulated AlarmManager cancel failure")
     }
 }

@@ -238,8 +238,10 @@ class AlarmRingingUiRobolectricTest {
 
         ready = true
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("alarm_schedule_failed_1").assertIsDisplayed()
-        composeRule.onNodeWithText("Not scheduled").assertIsDisplayed()
+        // AlarmCard merges descendant semantics into its card-level content description.
+        // Inspect the unmerged tree to assert that the warning badge itself is visible.
+        composeRule.onNodeWithTag("alarm_schedule_failed_1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Not scheduled", useUnmergedTree = true).assertIsDisplayed()
         val cardDescription = composeRule.onNodeWithTag("alarm_card_1")
             .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString()
         assertTrue(cardDescription.contains("Could not schedule this alarm. It remains enabled in your list, but it will not ring until scheduling succeeds."))

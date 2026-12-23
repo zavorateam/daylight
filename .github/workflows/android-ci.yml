@@ -606,6 +606,7 @@ jobs:
           bash tools/ci/verify_signatures.sh app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
           sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab build/reports/cyclonedx/bom.json > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
 
       - name: Remove ephemeral validation keystore
         if: always()
@@ -706,6 +707,9 @@ jobs:
           sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab build/reports/cyclonedx/bom.json PRODUCTION_SIGNER_SHA256.txt BUILD_METADATA.txt > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Verify production SHA-256 manifest
+        run: sha256sum --check SHA256SUMS.txt
+
       - name: Attest production artifacts
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -736,6 +740,14 @@ jobs:
               --source-digest "$GITHUB_SHA" \
               --source-ref "$GITHUB_REF"
           done
+
+      - name: Revalidate release tag and main tip immediately before publication
+        run: |
+          git fetch --no-tags origin \
+            main:refs/ci/verify-main \
+            "refs/tags/${GITHUB_REF_NAME}:refs/ci/verify-release-tag"
+          test "$(git rev-parse 'refs/ci/verify-release-tag^{commit}')" = "$GITHUB_SHA"
+          test "$(git rev-parse refs/ci/verify-main)" = "$GITHUB_SHA"
 
       - name: Publish verified GitHub Release 0.912.2026
         env:

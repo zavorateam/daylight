@@ -87,7 +87,7 @@ class AndroidAlarmScheduler(
     }
 
     override fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long): Boolean {
-        val am = alarmManager ?: return false
+        val am = runCatching { alarmManager }.getOrNull() ?: return false
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_DISMISS_ALARM
             data = Uri.parse("daylight://alarm/$alarmId/auto-stop/$generationToken")
@@ -95,13 +95,18 @@ class AndroidAlarmScheduler(
             putExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN, generationToken)
             putExtra(AlarmReceiver.EXTRA_IS_AUTO_STOP, true)
         }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            autoStopRequestCode(alarmId),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+        val pendingIntent = runCatching {
+            PendingIntent.getBroadcast(
+                context,
+                autoStopRequestCode(alarmId),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }.getOrNull() ?: return false
+        // A permission-query failure must not suppress the inexact safety timeout.
+        val canExact = runCatching {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+        }.getOrDefault(false)
         val scheduled = if (canExact) {
             runCatching {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pendingIntent)
@@ -119,8 +124,10 @@ class AndroidAlarmScheduler(
             }.getOrDefault(false)
         }
         if (!scheduled) {
-            am.cancel(pendingIntent)
-            pendingIntent.cancel()
+            // Cancellation is best-effort, but failure in one API must not prevent
+            // cleanup of the other PendingIntent identity.
+            runCatching { am.cancel(pendingIntent) }
+            runCatching { pendingIntent.cancel() }
         }
         return scheduled
     }
