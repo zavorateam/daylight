@@ -4,9 +4,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -233,7 +234,7 @@ class AlarmRingingUiRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("alarm_schedule_failed_1").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("alarm_schedule_failed_1").assertCountEquals(0)
 
         ready = true
         composeRule.waitForIdle()
@@ -245,10 +246,10 @@ class AlarmRingingUiRobolectricTest {
 
         currentAlarm = currentAlarm.copy(enabled = false)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("alarm_schedule_failed_1").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("alarm_schedule_failed_1").assertCountEquals(0)
 
         currentAlarm = currentAlarm.copy(enabled = true, nextTriggerEpochMs = 1_735_700_000_000L)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("alarm_schedule_failed_1").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("alarm_schedule_failed_1").assertCountEquals(0)
     }
 }

@@ -59,7 +59,7 @@ class AlarmFlowInstrumentedTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val appOps = context.getSystemService(AppOpsManager::class.java)
             originalExactAlarmAppOpMode = appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_SCHEDULE_EXACT_ALARM,
+                SCHEDULE_EXACT_ALARM_OP,
                 context.applicationInfo.uid,
                 context.packageName
             )
@@ -176,7 +176,7 @@ class AlarmFlowInstrumentedTest {
                 }.onFailure { restorationFailures += AssertionError("Failed to restore SCHEDULE_EXACT_ALARM app-op", it) }
                 runCatching {
                     val restoredMode = context.getSystemService(AppOpsManager::class.java).checkOpNoThrow(
-                        AppOpsManager.OPSTR_SCHEDULE_EXACT_ALARM,
+                        SCHEDULE_EXACT_ALARM_OP,
                         context.applicationInfo.uid,
                         context.packageName
                     )
@@ -301,6 +301,7 @@ class AlarmFlowInstrumentedTest {
     }
 
     private companion object {
+        const val SCHEDULE_EXACT_ALARM_OP = "android:schedule_exact_alarm"
         const val TEST_ALARM_LABEL = "Instrumented one-shot"
     }
 }
