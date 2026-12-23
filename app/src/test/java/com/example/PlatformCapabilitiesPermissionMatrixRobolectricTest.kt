@@ -33,6 +33,8 @@ import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 
+private const val OPSTR_USE_FULL_SCREEN_INTENT = "android:use_full_screen_intent"
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], shadows = [PlatformNotificationManagerShadow::class])
 class PlatformCapabilitiesPermissionMatrixRobolectricTest {
@@ -67,8 +69,8 @@ class PlatformCapabilitiesPermissionMatrixRobolectricTest {
             ShadowAlarmManager.setCanScheduleExactAlarms(true)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            originalFullScreenIntentMode = readAppOpMode(AppOpsManager.OPSTR_USE_FULL_SCREEN_INTENT)
-            setAppOpMode(AppOpsManager.OPSTR_USE_FULL_SCREEN_INTENT, AppOpsManager.MODE_ALLOWED)
+            originalFullScreenIntentMode = readAppOpMode(OPSTR_USE_FULL_SCREEN_INTENT)
+            setAppOpMode(OPSTR_USE_FULL_SCREEN_INTENT, AppOpsManager.MODE_ALLOWED)
         }
         shadowOf(notificationManager).setNotificationsEnabled(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -90,7 +92,7 @@ class PlatformCapabilitiesPermissionMatrixRobolectricTest {
             ShadowAlarmManager.setCanScheduleExactAlarms(originalExactAlarmsAllowed)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            setAppOpMode(AppOpsManager.OPSTR_USE_FULL_SCREEN_INTENT, originalFullScreenIntentMode)
+            setAppOpMode(OPSTR_USE_FULL_SCREEN_INTENT, originalFullScreenIntentMode)
         }
     }
 
@@ -203,14 +205,14 @@ class PlatformCapabilitiesPermissionMatrixRobolectricTest {
     @Test
     @Config(sdk = [34])
     fun api34FullScreenIntentAllowedIsReported() {
-        setAppOpMode(AppOpsManager.OPSTR_USE_FULL_SCREEN_INTENT, AppOpsManager.MODE_ALLOWED)
+        setAppOpMode(OPSTR_USE_FULL_SCREEN_INTENT, AppOpsManager.MODE_ALLOWED)
         assertTrue(PlatformCapabilities.inspect(context).fullScreenIntentAllowed)
     }
 
     @Test
     @Config(sdk = [34])
     fun api34FullScreenIntentDeniedIsReported() {
-        setAppOpMode(AppOpsManager.OPSTR_USE_FULL_SCREEN_INTENT, AppOpsManager.MODE_IGNORED)
+        setAppOpMode(OPSTR_USE_FULL_SCREEN_INTENT, AppOpsManager.MODE_IGNORED)
         assertFalse(PlatformCapabilities.inspect(context).fullScreenIntentAllowed)
     }
 
@@ -289,7 +291,7 @@ class PlatformNotificationManagerShadow : org.robolectric.shadows.ShadowNotifica
         val app = RuntimeEnvironment.getApplication()
         val appOps = app.getSystemService(AppOpsManager::class.java)
         return appOps.checkOpNoThrow(
-            AppOpsManager.OPSTR_USE_FULL_SCREEN_INTENT,
+            OPSTR_USE_FULL_SCREEN_INTENT,
             Process.myUid(),
             app.packageName
         ) == AppOpsManager.MODE_ALLOWED

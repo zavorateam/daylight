@@ -45,7 +45,7 @@ test -n "$expected_fingerprint"
 [[ "$expected_pinned_fingerprint" =~ ^[A-F0-9]{64}$ ]]
 test "$apk_signer_count" -eq 1
 test "$aab_signer_count" -eq 1
-if [ -n "$reported_apk_signer_count" ]; then test "$reported_apk_signer_count" = 1; fi
+test "$reported_apk_signer_count" = 1
 test "$aab_signature_block_count" -eq 1
 printf 'Pinned signer SHA-256: %s\nKeystore signer SHA-256: %s\nAPK signer SHA-256: %s\nAAB signer SHA-256: %s\n' \
   "$expected_pinned_fingerprint" "$expected_fingerprint" "$apk_fingerprint" "$aab_fingerprint"

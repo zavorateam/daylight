@@ -13,7 +13,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import android.os.ParcelFileDescriptor
 import com.example.data.local.DaylightDatabase
@@ -123,7 +123,7 @@ class AlarmFlowInstrumentedTest {
     fun oneShotAlarmCanBeSavedToggledRungSnoozedAndStopped() {
         // Create through the production editor and leave all weekday chips off.
         composeRule.onNodeWithTag("alarm_add_button").performClick()
-        composeRule.onNodeWithTag("alarm_editor_label_input").performTextInput(TEST_ALARM_LABEL)
+        composeRule.onNodeWithTag("alarm_editor_label_input").performTextReplacement(TEST_ALARM_LABEL)
         (1..5).forEach { day -> composeRule.onNodeWithTag("alarm_day_chip_$day").performClick() }
         composeRule.onNodeWithTag("alarm_save_button").performClick()
 

@@ -183,9 +183,13 @@ class AlarmReceiverIntegrationRobolectricTest {
         )
 
         awaitCondition("enabled alarm receives a persisted next trigger") {
-            runBlocking { repository.getAlarm(ALARM_ID)?.let { it.enabled && it.nextTriggerEpochMs != null } == true }
+            runBlocking {
+                repository.getAlarmEntity(ALARM_ID)?.let {
+                    it.enabled && it.nextTriggerEpochMs != null
+                } == true
+            }
         }
-        val persisted = repository.getAlarm(ALARM_ID)!!
+        val persisted = repository.getAlarmEntity(ALARM_ID)!!
         assertTrue(persisted.enabled)
         assertNotNull(persisted.nextTriggerEpochMs)
         assertNotNull("resync must install the AlarmReceiver PendingIntent", firePendingIntent())
@@ -224,7 +228,7 @@ class AlarmReceiverIntegrationRobolectricTest {
         assertEquals(
             "delivery starts the playback foreground service",
             AlarmPlaybackService::class.java.name,
-            shadowOf(context).getNextStartedService()?.component?.className
+            applicationShadow.getNextStartedService()?.component?.className
         )
         assertNotNull("delivery schedules a generation-scoped auto-stop", autoStopPendingIntent(owner.generationToken))
         assertNotNull(

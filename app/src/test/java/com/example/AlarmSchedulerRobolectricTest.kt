@@ -46,15 +46,20 @@ class AlarmSchedulerRobolectricTest {
 
     @After
     fun tearDown() {
-        shadowAlarmManager.cancelAll()
-        listOfNotNull(
-            firePendingIntent(ALARM_ID),
-            showPendingIntent(ALARM_ID),
-            snoozeFirePendingIntent(ALARM_ID),
-            snoozeShowPendingIntent(ALARM_ID),
-            autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN)
-        ).forEach(PendingIntent::cancel)
-        ShadowAlarmManager.setCanScheduleExactAlarms(originalExactAlarmsAllowed)
+        try {
+            listOfNotNull(
+                firePendingIntent(ALARM_ID),
+                showPendingIntent(ALARM_ID),
+                snoozeFirePendingIntent(ALARM_ID),
+                snoozeShowPendingIntent(ALARM_ID),
+                autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN)
+            ).forEach { pendingIntent ->
+                alarmManager.cancel(pendingIntent)
+                pendingIntent.cancel()
+            }
+        } finally {
+            ShadowAlarmManager.setCanScheduleExactAlarms(originalExactAlarmsAllowed)
+        }
     }
 
     @Test
