@@ -49,11 +49,21 @@ class AndroidAlarmScheduler(
             cancelAlarm(alarm.id)
             return null
         }
+        // A missing AlarmManager cannot accept this occurrence; clear only stale
+        // ordinary-alarm intents so an older occurrence cannot fire or open the app.
+        if (alarmManager == null) {
+            cancelOrdinaryAlarmIntents(alarm.id)
+            return null
+        }
         val next = AlarmScheduleCalculator.computeNextTrigger(
             alarm = alarm,
             nowEpochMs = nowEpochMs,
             timeZone = TimeZone.getDefault()
-        ) ?: return null
+        ) ?: run {
+            // Keep snooze and generation-scoped auto-stop intents independent.
+            cancelOrdinaryAlarmIntents(alarm.id)
+            return null
+        }
 
         val scheduled = scheduleAlarmAt(
             alarmId = alarm.id,
@@ -139,7 +149,10 @@ class AndroidAlarmScheduler(
         isSnooze: Boolean,
         label: String
     ): Boolean {
-        val am = alarmManager ?: return false
+        val am = alarmManager ?: run {
+            if (!isSnooze) cancelOrdinaryAlarmIntents(alarmId)
+            return false
+        }
         val fireIntent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_FIRE_ALARM
             data = Uri.parse("daylight://alarm/$alarmId/${if (isSnooze) "snooze" else "fire"}")
@@ -206,6 +219,40 @@ class AndroidAlarmScheduler(
         // scheduled occurrence. Stop/Snooze/auto-stop explicitly cancel that PI.
         cancelAlarmPendingIntent(alarmId, alarmRequestCode(alarmId), "fire")
         cancelSnooze(alarmId)
+    }
+
+    /**
+     * Removes only the ordinary future-fire broadcast and its AlarmClockInfo
+     * show activity. Snooze and generation-scoped auto-stop use distinct intents
+     * and are deliberately left untouched.
+     */
+    private fun cancelOrdinaryAlarmIntents(alarmId: Long) {
+        val fireIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_FIRE_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/fire")
+        }
+        val firePendingIntent = PendingIntent.getBroadcast(
+            context,
+            alarmRequestCode(alarmId),
+            fireIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        firePendingIntent?.let { pendingIntent ->
+            alarmManager?.cancel(pendingIntent)
+            pendingIntent.cancel()
+        }
+
+        val showIntent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("daylight://alarm/$alarmId/show/fire")
+        }
+        val showPendingIntent = PendingIntent.getActivity(
+            context,
+            alarmRequestCode(alarmId),
+            showIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        showPendingIntent?.cancel()
     }
 
     private fun cancelAlarmPendingIntent(alarmId: Long, requestCode: Int, kind: String) {

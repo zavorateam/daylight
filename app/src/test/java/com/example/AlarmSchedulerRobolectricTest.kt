@@ -1,0 +1,252 @@
+package com.example
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import com.example.domain.AlarmItem
+import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
+import com.example.platform.AlarmReceiver
+import com.example.platform.AndroidAlarmScheduler
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAlarmManager
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AlarmSchedulerRobolectricTest {
+
+    private lateinit var context: Context
+    private lateinit var alarmManager: AlarmManager
+    private lateinit var shadowAlarmManager: ShadowAlarmManager
+    private var originalExactAlarmsAllowed = true
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        alarmManager = context.getSystemService(AlarmManager::class.java)
+        shadowAlarmManager = shadowOf(alarmManager)
+        originalExactAlarmsAllowed = alarmManager.canScheduleExactAlarms()
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+    }
+
+    @After
+    fun tearDown() {
+        shadowAlarmManager.cancelAll()
+        listOfNotNull(
+            firePendingIntent(ALARM_ID),
+            showPendingIntent(ALARM_ID),
+            snoozeFirePendingIntent(ALARM_ID),
+            snoozeShowPendingIntent(ALARM_ID),
+            autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN)
+        ).forEach(PendingIntent::cancel)
+        ShadowAlarmManager.setCanScheduleExactAlarms(originalExactAlarmsAllowed)
+    }
+
+    @Test
+    fun exactAlarmPrivilege_selectsAlarmClockScheduling() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+        val trigger = AndroidAlarmScheduler(context).scheduleAlarm(sampleAlarm(), NOW)
+
+        assertNotNull(trigger)
+        val scheduled = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(AlarmManager.RTC_WAKEUP, scheduled.type)
+        assertEquals(trigger, scheduled.triggerAtTime)
+        assertNotNull("exact branch must use AlarmClockInfo", scheduled.alarmClockInfo)
+        assertFalse(scheduled.allowWhileIdle)
+        assertNotNull(scheduled.operation)
+    }
+
+    @Test
+    fun missingExactAlarmPrivilege_usesAllowWhileIdleFallback() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+
+        val trigger = AndroidAlarmScheduler(context).scheduleAlarm(sampleAlarm(), NOW)
+
+        assertNotNull(trigger)
+        val scheduled = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(AlarmManager.RTC_WAKEUP, scheduled.type)
+        assertEquals(trigger, scheduled.triggerAtTime)
+        assertNull("inexact branch must not register AlarmClockInfo", scheduled.alarmClockInfo)
+        assertTrue(scheduled.allowWhileIdle)
+        assertNotNull(scheduled.operation)
+    }
+
+    @Test
+    @Config(shadows = [FailingAlarmClockShadow::class])
+    fun exactAlarmClockException_fallsBackToAllowWhileIdle() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+        val trigger = AndroidAlarmScheduler(context).scheduleAlarm(sampleAlarm(), NOW)
+
+        assertNotNull(trigger)
+        val scheduled = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(trigger, scheduled.triggerAtTime)
+        assertNull(scheduled.alarmClockInfo)
+        assertTrue(scheduled.allowWhileIdle)
+    }
+
+    @Test
+    @Config(shadows = [FailingAllAlarmSchedulingShadow::class])
+    fun rejectedExactAndInexactScheduling_returnsNullAndCancelsFireAndShowPendingIntents() {
+        val alarm = sampleAlarm()
+
+        val result = AndroidAlarmScheduler(context).scheduleAlarm(alarm, NOW)
+
+        assertNull(result)
+        assertTrue("failed scheduling must leave no registered alarms", shadowAlarmManager.scheduledAlarms.isEmpty())
+        assertNull(firePendingIntent(alarm.id))
+        assertNull(showPendingIntent(alarm.id))
+    }
+
+    @Test
+    fun computeFailure_returnsNullAndCancelsStaleOrdinaryPendingIntentsOnly() {
+        val scheduler = AndroidAlarmScheduler(context)
+        val validAlarm = sampleAlarm()
+        val invalidRepeatDays = sampleAlarm().copy(repeatDays = setOf(0, 8, 99))
+        assertNotNull(scheduler.scheduleAlarm(validAlarm, NOW))
+        assertTrue(scheduler.scheduleSnooze(validAlarm, NOW + 60_000L))
+        assertTrue(scheduler.scheduleAlarmAutoStop(validAlarm.id, NOW + 15 * 60_000L, AUTO_STOP_TOKEN))
+
+        val snoozeFireBefore = snoozeFirePendingIntent(validAlarm.id)
+        val snoozeShowBefore = snoozeShowPendingIntent(validAlarm.id)
+        val autoStopBefore = autoStopPendingIntent(validAlarm.id, AUTO_STOP_TOKEN)
+        assertNotNull(snoozeFireBefore)
+        assertNotNull(snoozeShowBefore)
+        assertNotNull(autoStopBefore)
+
+        val result = scheduler.scheduleAlarm(invalidRepeatDays, NOW)
+
+        assertNull(result)
+        assertNull("stale ordinary fire broadcast must be cancelled", firePendingIntent(invalidRepeatDays.id))
+        assertNull("stale ordinary show activity must be cancelled", showPendingIntent(invalidRepeatDays.id))
+        assertEquals("snooze fire identity must remain untouched", snoozeFireBefore, snoozeFirePendingIntent(validAlarm.id))
+        assertEquals("snooze show identity must remain untouched", snoozeShowBefore, snoozeShowPendingIntent(validAlarm.id))
+        assertEquals("generation-scoped auto-stop identity must remain untouched", autoStopBefore,
+            autoStopPendingIntent(validAlarm.id, AUTO_STOP_TOKEN))
+        assertEquals("only snooze and auto-stop schedules should remain", 2, shadowAlarmManager.scheduledAlarms.size)
+    }
+
+    private fun firePendingIntent(alarmId: Long): PendingIntent? {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_FIRE_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/fire")
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            10_000 + (alarmId % 9_000L).toInt(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun showPendingIntent(alarmId: Long): PendingIntent? {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("daylight://alarm/$alarmId/show/fire")
+        }
+        return PendingIntent.getActivity(
+            context,
+            10_000 + (alarmId % 9_000L).toInt(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun snoozeFirePendingIntent(alarmId: Long): PendingIntent? {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_FIRE_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/snooze")
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            20_000 + (alarmId % 9_000L).toInt(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun snoozeShowPendingIntent(alarmId: Long): PendingIntent? {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("daylight://alarm/$alarmId/show/snooze")
+        }
+        return PendingIntent.getActivity(
+            context,
+            20_000 + (alarmId % 9_000L).toInt(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun autoStopPendingIntent(alarmId: Long, generationToken: Long): PendingIntent? {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DISMISS_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/auto-stop/$generationToken")
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            70_000 + (alarmId % 9_000L).toInt(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun sampleAlarm() = AlarmItem(
+        id = ALARM_ID,
+        hour24 = 23,
+        minute = 59,
+        label = "Scheduler branch test",
+        repeatDays = emptySet(),
+        enabled = true,
+        soundName = SYSTEM_DEFAULT_ALARM_SOUND,
+        volume = 70,
+        fadeIn = false,
+        vibration = true,
+        snoozeMinutes = 8,
+        autoStopMinutes = 15,
+        smartWake = false
+    )
+
+    companion object {
+        private const val ALARM_ID = 81_234L
+        private const val NOW = 1_735_689_600_000L
+        private const val AUTO_STOP_TOKEN = 7_654_321L
+    }
+}
+
+@Implements(AlarmManager::class)
+class FailingAlarmClockShadow : ShadowAlarmManager() {
+    @Implementation
+    override fun setAlarmClock(info: AlarmManager.AlarmClockInfo, operation: PendingIntent) {
+        throw SecurityException("Simulated exact alarm rejection")
+    }
+}
+
+@Implements(AlarmManager::class)
+class FailingAllAlarmSchedulingShadow : ShadowAlarmManager() {
+    @Implementation
+    override fun setAlarmClock(info: AlarmManager.AlarmClockInfo, operation: PendingIntent) {
+        throw SecurityException("Simulated exact alarm rejection")
+    }
+
+    @Implementation
+    override fun setAndAllowWhileIdle(type: Int, triggerAtMillis: Long, operation: PendingIntent) {
+        throw SecurityException("Simulated inexact alarm rejection")
+    }
+}

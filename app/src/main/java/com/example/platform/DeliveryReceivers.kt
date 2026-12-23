@@ -1,5 +1,6 @@
 package com.example.platform
 
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -688,7 +689,11 @@ class AlarmReceiver : BroadcastReceiver() {
                     }
                 }
             } finally {
-                pendingResult.finish()
+                try {
+                    pendingResult.finish()
+                } finally {
+                    onReceiverFinishedForTest()
+                }
             }
         }
     }
@@ -720,6 +725,10 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        /** Test-only signal to await goAsync completion without timing-based sleeps. */
+        @Volatile
+        internal var onReceiverFinishedForTest: () -> Unit = {}
+
         fun notificationTag(alarmId: Long, generationToken: Long): String =
             "daylight_alarm_${alarmId}_$generationToken"
 
@@ -888,7 +897,7 @@ class TimerReceiver : BroadcastReceiver() {
 class SystemTimeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action !in SUPPORTED_ACTIONS) return
+        if (!isSupportedAction(action)) return
 
         val pendingResult = goAsync()
         val appContext = context.applicationContext
@@ -1037,7 +1046,10 @@ class SystemTimeReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_MY_PACKAGE_REPLACED
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         )
+
+        internal fun isSupportedAction(action: String): Boolean = action in SUPPORTED_ACTIONS
     }
 }

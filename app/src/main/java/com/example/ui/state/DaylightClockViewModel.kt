@@ -151,12 +151,17 @@ class DaylightClockViewModel(
             val alarms = repo.getAllAlarms()
             val timers = repo.getAllTimers()
             val now = wallClockProvider()
+            var alarmSchedulingFailed = false
             // Re-sync OS AlarmManager schedules for enabled alarms and active timers on launch
             alarms.forEach { alarm ->
                 if (alarm.enabled) {
                     val nextMs = scheduler.scheduleAlarm(alarm, now)
+                    if (nextMs == null) alarmSchedulingFailed = true
                     repo.upsertAlarm(alarm, nextMs)
                 }
+            }
+            if (alarmSchedulingFailed) {
+                _uiState.update { it.copy(toast = UiText.Resource(R.string.alarm_schedule_failed)) }
             }
             timers.forEach { timer ->
                 if (timer.running && timer.deadlineEpochMs != null && timer.deadlineEpochMs > now) {
@@ -628,25 +633,23 @@ class DaylightClockViewModel(
             return
         }
         val now = wallClockProvider()
-        var updatedAlarm: AlarmItem? = null
+        val currentAlarm = _uiState.value.alarms.firstOrNull { it.id == id } ?: return
+        val updatedAlarm = currentAlarm.copy(enabled = enabled)
         val exactAllowed = _uiState.value.deliveryStatus.exactAlarmsAllowed
+        val nextTrigger = if (enabled) scheduler.scheduleAlarm(updatedAlarm, now) else {
+            scheduler.cancelAlarm(updatedAlarm.id)
+            null
+        }
+        val schedulingFailed = enabled && nextTrigger == null
+        val toast = if (schedulingFailed) {
+            UiText.Resource(R.string.alarm_schedule_failed)
+        } else if (enabled) {
+            val p = AlarmScheduleCalculator.computeCountdown(checkNotNull(nextTrigger), now)
+            UiText.AlarmScheduled(p.lessThanMinute, p.days, p.hours, p.minutes, exactAllowed)
+        } else null
 
         _uiState.update { state ->
-            val list = state.alarms.map {
-                if (it.id == id) {
-                    val next = it.copy(enabled = enabled)
-                    updatedAlarm = next
-                    next
-                } else it
-            }
-            val toggled = updatedAlarm
-            val toast = if (enabled && toggled != null) {
-                val trigger = AlarmScheduleCalculator.computeNextTrigger(toggled, now)
-                if (trigger != null) {
-                    val p = AlarmScheduleCalculator.computeCountdown(trigger.triggerEpochMs, now)
-                    UiText.AlarmScheduled(p.lessThanMinute, p.days, p.hours, p.minutes, exactAllowed)
-                } else null
-            } else null
+            val list = state.alarms.map { if (it.id == id) updatedAlarm else it }
             state.copy(
                 alarms = list,
                 ringingAlarm = if (!enabled && state.ringingAlarm?.id == id) null else state.ringingAlarm,
@@ -658,14 +661,8 @@ class DaylightClockViewModel(
             )
         }
 
-        updatedAlarm?.let { alarm ->
-            val nextTrigger = if (alarm.enabled) scheduler.scheduleAlarm(alarm, now) else {
-                scheduler.cancelAlarm(alarm.id)
-                null
-            }
-            repository?.let { repo ->
-                viewModelScope.launch { repo.upsertAlarm(alarm, nextTrigger) }
-            }
+        repository?.let { repo ->
+            viewModelScope.launch { repo.upsertAlarm(updatedAlarm, nextTrigger) }
         }
     }
 
@@ -724,81 +721,74 @@ class DaylightClockViewModel(
 
     fun saveAlarmDraft() {
         val now = wallClockProvider()
-        var savedAlarm: AlarmItem? = null
+        val state = _uiState.value
+        val draft = state.alarmDraft ?: return
+        val cleanLabel = draft.label.trim().ifEmpty { defaultAlarmLabel }
+        val savedAlarm = if (draft.editingId != null) {
+            state.alarms.firstOrNull { it.id == draft.editingId }?.copy(
+                hour24 = draft.hour24,
+                minute = draft.minute,
+                label = cleanLabel,
+                repeatDays = draft.repeatDays,
+                enabled = draft.enabled,
+                soundName = SYSTEM_DEFAULT_ALARM_SOUND,
+                volume = draft.volume,
+                fadeIn = draft.fadeIn,
+                vibration = draft.vibration,
+                snoozeMinutes = draft.snoozeMinutes,
+                autoStopMinutes = draft.autoStopMinutes,
+                smartWake = draft.smartWake,
+                dawnMode = draft.dawnMode
+            ) ?: return
+        } else {
+            AlarmItem(
+                id = ++nextId,
+                hour24 = draft.hour24,
+                minute = draft.minute,
+                label = cleanLabel,
+                repeatDays = draft.repeatDays,
+                enabled = draft.enabled,
+                soundName = SYSTEM_DEFAULT_ALARM_SOUND,
+                volume = draft.volume,
+                fadeIn = draft.fadeIn,
+                vibration = draft.vibration,
+                snoozeMinutes = draft.snoozeMinutes,
+                autoStopMinutes = draft.autoStopMinutes,
+                smartWake = draft.smartWake,
+                dawnMode = draft.dawnMode
+            )
+        }
+        val nextTrigger = if (savedAlarm.enabled) scheduler.scheduleAlarm(savedAlarm, now) else {
+            scheduler.cancelAlarm(savedAlarm.id)
+            null
+        }
+        val schedulingFailed = savedAlarm.enabled && nextTrigger == null
+        val toast = if (schedulingFailed) {
+            UiText.Resource(R.string.alarm_schedule_failed)
+        } else if (savedAlarm.enabled) {
+            val p = AlarmScheduleCalculator.computeCountdown(checkNotNull(nextTrigger), now)
+            UiText.AlarmScheduled(
+                p.lessThanMinute,
+                p.days,
+                p.hours,
+                p.minutes,
+                state.deliveryStatus.exactAlarmsAllowed
+            )
+        } else UiText.Resource(R.string.alarm_saved_toast)
 
-        _uiState.update { state ->
-            val d = state.alarmDraft ?: return@update state
-            val cleanLabel = d.label.trim().ifEmpty { defaultAlarmLabel }
-            val updatedList = if (d.editingId != null) {
-                state.alarms.map { existing ->
-                    if (existing.id == d.editingId) {
-                        val edited = existing.copy(
-                            hour24 = d.hour24,
-                            minute = d.minute,
-                            label = cleanLabel,
-                            repeatDays = d.repeatDays,
-                            enabled = d.enabled,
-                            soundName = SYSTEM_DEFAULT_ALARM_SOUND,
-                            volume = d.volume,
-                            fadeIn = d.fadeIn,
-                            vibration = d.vibration,
-                            snoozeMinutes = d.snoozeMinutes,
-                            autoStopMinutes = d.autoStopMinutes,
-                            smartWake = d.smartWake,
-                            dawnMode = d.dawnMode
-                        )
-                        savedAlarm = edited
-                        edited
-                    } else existing
-                }
-            } else {
-                val created = AlarmItem(
-                    id = ++nextId,
-                    hour24 = d.hour24,
-                    minute = d.minute,
-                    label = cleanLabel,
-                    repeatDays = d.repeatDays,
-                    enabled = d.enabled,
-                    soundName = SYSTEM_DEFAULT_ALARM_SOUND,
-                    volume = d.volume,
-                    fadeIn = d.fadeIn,
-                    vibration = d.vibration,
-                    snoozeMinutes = d.snoozeMinutes,
-                    autoStopMinutes = d.autoStopMinutes,
-                    smartWake = d.smartWake,
-                    dawnMode = d.dawnMode
-                )
-                savedAlarm = created
-                listOf(created) + state.alarms
-            }
-            val toast = savedAlarm?.takeIf { it.enabled }?.let { alarm ->
-                AlarmScheduleCalculator.computeNextTrigger(alarm, now)?.let { trigger ->
-                    val p = AlarmScheduleCalculator.computeCountdown(trigger.triggerEpochMs, now)
-                    UiText.AlarmScheduled(
-                        p.lessThanMinute,
-                        p.days,
-                        p.hours,
-                        p.minutes,
-                        state.deliveryStatus.exactAlarmsAllowed
-                    )
-                }
-            } ?: UiText.Resource(R.string.alarm_saved_toast)
-            state.copy(
+        _uiState.update { current ->
+            val updatedList = if (draft.editingId != null) {
+                current.alarms.map { if (it.id == savedAlarm.id) savedAlarm else it }
+            } else listOf(savedAlarm) + current.alarms
+            current.copy(
                 alarms = updatedList,
                 alarmDraft = null,
                 downMenuStack = emptyList(),
                 toast = toast
             )
         }
-
-        savedAlarm?.let { alarm ->
-            val nextTrigger = if (alarm.enabled) scheduler.scheduleAlarm(alarm, now) else {
-                scheduler.cancelAlarm(alarm.id)
-                null
-            }
-            repository?.let { repo ->
-                viewModelScope.launch { repo.upsertAlarm(alarm, nextTrigger) }
-            }
+        repository?.let { repo ->
+            viewModelScope.launch { repo.upsertAlarm(savedAlarm, nextTrigger) }
         }
     }
 

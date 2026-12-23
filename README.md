@@ -4,7 +4,7 @@
 
 Daylight Clock is a local-first Android clock application built with Kotlin, Jetpack Compose, and Material 3. It combines a world clock with an interactive 3D Earth globe, alarms with optional Dawn presentation, multiple independent timers, a monotonic stopwatch, the Daylight Wake-up 0.3.1 optimization model, sleep history, seven Android home-screen widget families, and opt-in device integrations.
 
-**Release identity:** `ru.zavorateam.daylightclock.vkmpzq` · `0.911.2026` (`versionCode=1`).
+**Release candidate identity:** `ru.zavorateam.daylightclock.vkmpzq` · `0.912.2026` (`versionCode=2`). Publication is pending full CI/API 36 emulator validation and durable production signing; the existing `0.911.2026` release remains historical and UNVERIFIED.
 
 This package ID is distinct from the earlier AI Studio prototype package. Android installs it as a separate application; prototype data is not upgraded or migrated.
 
@@ -84,6 +84,7 @@ Configure release signing through environment variables matching `app/build.grad
 export KEYSTORE_PATH=/path/to/my-upload-key.jks
 export STORE_PASSWORD=your_store_password
 export KEY_PASSWORD=your_key_password
+export EXPECTED_CERT_SHA256=owner_pinned_certificate_sha256_without_or_with_colons
 
 ./gradlew :app:assembleRelease :app:bundleRelease
 ```
@@ -102,7 +103,9 @@ The CI pipeline runs:
 
 All third-party GitHub Actions are pinned to full commit SHAs. Job permissions are scoped to the minimum required. CodeQL and Scorecard upload SARIF to the repository Security tab; OSV, Trivy, Gitleaks and coverage reports are retained as workflow logs/artifacts.
 
-The `v0.911.2026` personal release is explicitly unverified: run `51139204863` failed its Robolectric, instrumentation, CodeQL Java/Kotlin and zizmor checks. The tag workflow publishes APK/AAB artifacts signed with a temporary CI-generated key, plus SBOM and SHA-256 checksums, despite failed validation at the owner's direction. The About screen can confirm that the matching GitHub Release and unique verification code exist; this is an availability marker only, not APK integrity or signer verification. The temporary signing key is not retained, so later releases may not install as in-place updates. Google Play publication is separate.
+The `v0.911.2026` personal release is explicitly unverified: its validation run (`51147938044`) failed Robolectric, instrumentation and security checks. It was published by a one-time owner-approved exception using a temporary CI-generated key, plus SBOM and SHA-256 checksums. That historical publication job is now disabled. The About screen can confirm that the matching GitHub Release and unique verification code exist; this is an availability marker only, not APK integrity or signer verification. The temporary signing key is not retained, so a later production-signed release may not install as an in-place update. Google Play publication is separate.
+
+The next candidate is `v0.912.2026` (`versionCode=2`). It must not be tagged or published until the exact-SHA unit/Robolectric, coverage, API 36 instrumentation, CodeQL and security gates pass; the production-signing environment has required owner review; and APK/AAB signatures match an independently pinned durable upload-certificate fingerprint. The release workflow also emits and verifies GitHub SLSA provenance for the exact source ref/SHA and a separate SBOM attestation. The old `v0.911.2026` tag and release must not be overwritten or reused.
 
 ## Privacy and Model Notes
 

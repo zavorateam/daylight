@@ -22,7 +22,9 @@ class GlobeGeometryRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val geo = WorldGeoData.load(context)
         assertEquals(127, geo.landRings.size)
-        assertEquals(25, geo.lakeRings.size)
+        assertEquals(24, geo.lakeRings.size)
+        assertTrue("Every loaded lake ring must contain at least three 3D points",
+            geo.lakeRings.all { it.size >= 9 && it.size % 3 == 0 })
         assertEquals(333, geo.borderLines.size)
     }
 

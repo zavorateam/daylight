@@ -13,14 +13,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GitHubReleaseVerifierTest {
-    private val code = "5844446406279934934"
+    private val code = "1840211008517482140"
 
     private fun payload(
-        tag: String = "v0.911.2026",
-        body: String = "Personal unverified build\nVerification code: $code",
+        tag: String = "v0.912.2026",
+        body: String = "Verified production release\nVerification code: $code",
         draft: Boolean = false,
         prerelease: Boolean = false,
-        url: String = "https://github.com/zavorateam/daylight/releases/tag/v0.911.2026",
+        url: String = "https://github.com/zavorateam/daylight/releases/tag/v0.912.2026",
         id: Long = 123456789L,
         publishedAt: String = "2026-12-22T20:00:00Z"
     ): String = JSONObject()
@@ -37,7 +37,7 @@ class GitHubReleaseVerifierTest {
     fun confirmsOnlyPublishedExpectedReleaseWithExactUniqueCode() {
         val result = GitHubReleaseVerifier.parseReleasePayload(
             payload(),
-            expectedVersionName = "0.911.2026",
+            expectedVersionName = "0.912.2026",
             expectedVerificationCode = code
         )
 
@@ -48,7 +48,7 @@ class GitHubReleaseVerifierTest {
     fun rejectsWrongVerificationCode() {
         val result = GitHubReleaseVerifier.parseReleasePayload(
             payload(body = "Verification code: 1111111111111111111"),
-            "0.911.2026",
+            "0.912.2026",
             code
         )
         assertTrue(result is GitHubReleaseVerification.Failed)
@@ -57,11 +57,11 @@ class GitHubReleaseVerifierTest {
     @Test
     fun rejectsWrongTagAndRepositoryUrl() {
         val wrongTag = GitHubReleaseVerifier.parseReleasePayload(
-            payload(tag = "v0.911.2025"), "0.911.2026", code
+            payload(tag = "v0.911.2026"), "0.912.2026", code
         )
         val wrongUrl = GitHubReleaseVerifier.parseReleasePayload(
-            payload(url = "https://example.com/releases/tag/v0.911.2026"),
-            "0.911.2026",
+            payload(url = "https://example.com/releases/tag/v0.912.2026"),
+            "0.912.2026",
             code
         )
         assertTrue(wrongTag is GitHubReleaseVerification.Failed)
@@ -71,16 +71,16 @@ class GitHubReleaseVerifierTest {
     @Test
     fun rejectsDraftPrereleaseAndIncompleteMetadata() {
         val draft = GitHubReleaseVerifier.parseReleasePayload(
-            payload(draft = true), "0.911.2026", code
+            payload(draft = true), "0.912.2026", code
         )
         val prerelease = GitHubReleaseVerifier.parseReleasePayload(
-            payload(prerelease = true), "0.911.2026", code
+            payload(prerelease = true), "0.912.2026", code
         )
         val missingId = GitHubReleaseVerifier.parseReleasePayload(
-            payload(id = 0L), "0.911.2026", code
+            payload(id = 0L), "0.912.2026", code
         )
         val missingDate = GitHubReleaseVerifier.parseReleasePayload(
-            payload(publishedAt = ""), "0.911.2026", code
+            payload(publishedAt = ""), "0.912.2026", code
         )
         assertTrue(draft is GitHubReleaseVerification.Failed)
         assertTrue(prerelease is GitHubReleaseVerification.Failed)
@@ -90,7 +90,7 @@ class GitHubReleaseVerifierTest {
 
     @Test
     fun rejectsMalformedJson() {
-        val result = GitHubReleaseVerifier.parseReleasePayload("not-json", "0.911.2026", code)
+        val result = GitHubReleaseVerifier.parseReleasePayload("not-json", "0.912.2026", code)
         assertTrue(result is GitHubReleaseVerification.Failed)
     }
 }

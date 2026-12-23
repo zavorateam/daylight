@@ -75,6 +75,7 @@
     <string name="alarm_deleted_toast">Alarma eliminada</string>
     <string name="alarm_snoozed_toast">Pospuesta %1$d min</string>
     <string name="alarm_snooze_schedule_failed">No se pudo programar la repetición. La alarma sigue sonando.</string>
+    <string name="alarm_schedule_failed">No se pudo programar esta alarma. Seguirá activada en la lista, pero no sonará hasta que se complete la programación.</string>
     <string name="alarm_change_failed">No se pudo cambiar la alarma porque no se pudo detener de forma segura su ejecución actual.</string>
     <string name="alarm_edit_hint">Hora, días, tono y posponer</string>
     <string name="alarm_open_wake_hint">Ajustar hora de dormir, ventana y modelo</string>

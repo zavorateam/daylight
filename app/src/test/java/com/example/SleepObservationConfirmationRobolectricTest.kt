@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.os.Looper
 import androidx.room.Room
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -27,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlinx.coroutines.runBlocking
 
@@ -59,12 +61,13 @@ class SleepObservationConfirmationRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("log_sleep_save_button").assertIsNotEnabled()
-        composeRule.onNodeWithTag("sleep_log_confirm_bed").performClick()
+        composeRule.onNodeWithTag("sleep_log_confirm_bed").performScrollTo().performClick()
         composeRule.onNodeWithTag("log_sleep_save_button").assertIsNotEnabled()
-        composeRule.onNodeWithTag("sleep_log_confirm_wake").performClick()
+        composeRule.onNodeWithTag("sleep_log_confirm_wake").performScrollTo().performClick()
         composeRule.onNodeWithTag("log_sleep_save_button").assertIsNotEnabled()
-        composeRule.onNodeWithTag("sleep_log_confirm_date").performClick()
-        composeRule.onNodeWithTag("log_sleep_save_button").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("sleep_log_confirm_date").performScrollTo().performClick()
+        composeRule.onNodeWithTag("log_sleep_save_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
 
         assertEquals(1, saved.size)
         assertEquals(listOf(23 * 60 + 10, 7 * 60 + 30, "manual_session", 1), saved.single())
@@ -122,6 +125,8 @@ class SleepObservationConfirmationRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, DaylightDatabase::class.java)
             .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
             .build()
         database = db
         val repository = DaylightLocalRepository(db)
@@ -147,6 +152,8 @@ class SleepObservationConfirmationRobolectricTest {
             repository = repository
         )
         viewModelStore = ViewModelStore().also { it.put("wake-confirmation", viewModel) }
+        // Robolectric pauses the main looper; execute viewModelScope's initial Room observers.
+        shadowOf(Looper.getMainLooper()).idle()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             viewModel.uiState.value.wake.lastActivityOffsetMin == 8
         }

@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "ru.zavorateam.daylightclock"
-version = "0.911.2026"
+version = "0.912.2026"
 
 android {
   namespace = "com.example"
@@ -23,9 +23,9 @@ android {
     applicationId = "ru.zavorateam.daylightclock.vkmpzq"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "0.911.2026"
-    buildConfigField("String", "RELEASE_VERIFICATION_CODE", "\"5844446406279934934\"")
+    versionCode = 2
+    versionName = "0.912.2026"
+    buildConfigField("String", "RELEASE_VERIFICATION_CODE", "\"1840211008517482140\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

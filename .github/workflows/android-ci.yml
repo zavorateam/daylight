@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: read # Default least-privilege access for checkout and read-only CI jobs.
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -20,9 +20,9 @@ jobs:
     name: Unit and Robolectric Tests + 100% Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # CodeQL reads the repository and uploads SARIF only on push/tag; PR analysis is intentionally no-upload.
+    # Unit tests and Kover need read-only access to the checked-out repository source.
     permissions:
-      contents: read
+      contents: read # Unit tests and Kover read the checked-out source and test resources.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
@@ -93,7 +93,7 @@ jobs:
     timeout-minutes: 50
     # Scanners read source/history; Dependency Review also needs read access to pull-request metadata.
     permissions:
-      contents: read
+      contents: read # Builds and installs the app/test APKs for emulator instrumentation.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
@@ -174,10 +174,10 @@ jobs:
     # CodeQL reads the repository and uploads SARIF only on push/tag; PR analysis is intentionally no-upload.
     permissions:
       # CodeQL needs repository read access, PR metadata and SARIF upload permission on push/tag.
-      actions: read
-      contents: read
-      pull-requests: read
-      security-events: write
+      actions: read # CodeQL initializes and analyzes workflow and repository actions.
+      contents: read # CodeQL reads the checked-out repository source for analysis.
+      pull-requests: read # CodeQL reads PR metadata to associate analysis with pull requests.
+      security-events: write # Uploads SARIF for trusted repository pushes and tags.
     strategy:
       fail-fast: false
       matrix:
@@ -229,7 +229,8 @@ jobs:
         run: ./gradlew :app:compileDebugKotlin --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
 
       - name: Analyze and upload CodeQL results
-        if: ${{ github.event_name != 'pull_request' }}
+        # SARIF upload needs a writable token; only trusted repository pushes (branch/tag) qualify.
+        if: ${{ github.event_name == 'push' && (github.ref_type == 'branch' || github.ref_type == 'tag') }}
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: /language:${{ matrix.language }}
@@ -249,8 +250,8 @@ jobs:
     # Scanners read source/history; Dependency Review also needs read access to pull-request metadata.
     permissions:
       # Security tools read repository history and pull-request dependency metadata.
-      contents: read
-      pull-requests: read
+      contents: read # Security scanners inspect repository source and Git history.
+      pull-requests: read # Dependency Review reads changed dependency manifests in PRs.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
@@ -264,6 +265,8 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go for pinned security CLIs
+        id: setup-security-go
+        continue-on-error: true
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.25.x"
@@ -271,6 +274,8 @@ jobs:
 
       - name: Install pinned Gitleaks and actionlint
         id: install-security-tools
+        if: ${{ always() && steps.setup-security-go.outcome == 'success' }}
+        continue-on-error: true
         env:
           GOBIN: ${{ runner.temp }}/go-bin
         run: |
@@ -280,21 +285,26 @@ jobs:
 
       - name: Lint every GitHub Actions workflow
         id: actionlint
+        if: ${{ always() && steps.install-security-tools.outcome == 'success' }}
         continue-on-error: true
         run: actionlint .github/workflows/*.yml
 
       - name: Scan current source tree for secrets
         id: gitleaks-tree
+        if: ${{ always() && steps.install-security-tools.outcome == 'success' }}
         continue-on-error: true
         run: gitleaks dir --redact --exit-code 1 .
 
       - name: Scan full Git history for secrets
         id: gitleaks-history
+        if: ${{ always() && steps.install-security-tools.outcome == 'success' }}
         continue-on-error: true
         run: gitleaks git --redact --exit-code 1 .
 
       - name: Set up JDK 21 for dependency resolution
         id: setup-security-jdk
+        if: always()
+        continue-on-error: true
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -303,12 +313,15 @@ jobs:
 
       - name: Set up Android SDK for Gradle dependency resolution
         id: setup-security-android
+        if: always()
+        continue-on-error: true
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Generate release dependency SBOM
         id: generate-sbom
+        if: always()
         continue-on-error: true
         run: |
           chmod +x gradlew
@@ -318,14 +331,15 @@ jobs:
 
       - name: Review dependency changes in pull requests
         id: dependency-review
+        if: ${{ always() && github.event_name == 'pull_request' }}
         continue-on-error: true
-        if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
 
       - name: Scan dependencies with OSV Scanner
         id: osv-scan
+        if: always()
         continue-on-error: true
         uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
@@ -335,6 +349,7 @@ jobs:
 
       - name: Install pinned Trivy
         id: trivy-setup
+        if: always()
         continue-on-error: true
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
@@ -342,7 +357,7 @@ jobs:
 
       - name: Scan source tree for vulnerabilities, misconfiguration and secrets
         id: trivy-fs
-        if: steps.trivy-setup.outcome == 'success'
+        if: ${{ always() && steps.trivy-setup.outcome == 'success' }}
         continue-on-error: true
         run: >-
           trivy fs
@@ -356,7 +371,7 @@ jobs:
 
       - name: Scan CycloneDX SBOM for vulnerabilities and license findings
         id: trivy-sbom
-        if: ${{ steps.trivy-setup.outcome == 'success' && steps.generate-sbom.outcome == 'success' }}
+        if: ${{ always() && steps.trivy-setup.outcome == 'success' && steps.generate-sbom.outcome == 'success' }}
         continue-on-error: true
         run: >-
           trivy sbom
@@ -370,7 +385,7 @@ jobs:
 
       - name: Inventory all CycloneDX component licenses
         id: trivy-license
-        if: ${{ steps.trivy-setup.outcome == 'success' && steps.generate-sbom.outcome == 'success' }}
+        if: ${{ always() && steps.trivy-setup.outcome == 'success' && steps.generate-sbom.outcome == 'success' }}
         continue-on-error: true
         run: >-
           trivy sbom
@@ -382,6 +397,7 @@ jobs:
 
       - name: Audit GitHub Actions workflows with zizmor
         id: zizmor
+        if: always()
         continue-on-error: true
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
@@ -400,6 +416,7 @@ jobs:
       - name: Enforce every security scan result
         if: always()
         env:
+          SETUP_GO: ${{ steps.setup-security-go.outcome }}
           INSTALL_TOOLS: ${{ steps.install-security-tools.outcome }}
           ACTIONLINT: ${{ steps.actionlint.outcome }}
           GITLEAKS_TREE: ${{ steps.gitleaks-tree.outcome }}
@@ -416,8 +433,14 @@ jobs:
           ZIZMOR: ${{ steps.zizmor.outcome }}
         run: |
           failed=0
-          for name in INSTALL_TOOLS ACTIONLINT GITLEAKS_TREE GITLEAKS_HISTORY SETUP_JDK SETUP_ANDROID SBOM OSV TRIVY_SETUP ZIZMOR; do
+          {
+            echo '### Security scan outcomes'
+            echo '| Check | Outcome |'
+            echo '| --- | --- |'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for name in SETUP_GO INSTALL_TOOLS ACTIONLINT GITLEAKS_TREE GITLEAKS_HISTORY SETUP_JDK SETUP_ANDROID SBOM OSV TRIVY_SETUP ZIZMOR; do
             value="${!name}"
+            printf '| %s | %s |\n' "$name" "${value:-missing}" >> "$GITHUB_STEP_SUMMARY"
             if [ "$value" != success ]; then
               echo "$name result: ${value:-missing}" >&2
               failed=1
@@ -427,18 +450,22 @@ jobs:
             echo "DEPENDENCY_REVIEW result: ${DEPENDENCY_REVIEW:-missing}" >&2
             failed=1
           fi
+          printf '| %s | %s |\n' DEPENDENCY_REVIEW "${DEPENDENCY_REVIEW:-missing}" >> "$GITHUB_STEP_SUMMARY"
           if [ "$TRIVY_FS" != success ] && [ "$TRIVY_FS" != skipped ]; then
             echo "TRIVY_FS result: ${TRIVY_FS:-missing}" >&2
             failed=1
           fi
+          printf '| %s | %s |\n' TRIVY_FS "${TRIVY_FS:-missing}" >> "$GITHUB_STEP_SUMMARY"
           if [ "$TRIVY_SBOM" != success ] && [ "$TRIVY_SBOM" != skipped ]; then
             echo "TRIVY_SBOM result: ${TRIVY_SBOM:-missing}" >&2
             failed=1
           fi
+          printf '| %s | %s |\n' TRIVY_SBOM "${TRIVY_SBOM:-missing}" >> "$GITHUB_STEP_SUMMARY"
           if [ "$TRIVY_LICENSE" != success ] && [ "$TRIVY_LICENSE" != skipped ]; then
             echo "TRIVY_LICENSE result: ${TRIVY_LICENSE:-missing}" >&2
             failed=1
           fi
+          printf '| %s | %s |\n' TRIVY_LICENSE "${TRIVY_LICENSE:-missing}" >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"
 
       - name: Upload SBOM and security scan reports
@@ -462,7 +489,7 @@ jobs:
     # Dependency submission writes the resolved Gradle dependency graph to GitHub.
     permissions:
       # The dependency submission action requires contents:write to publish the graph.
-      contents: write
+      contents: write # Publishes the resolved Gradle dependency graph to the repository.
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -495,12 +522,13 @@ jobs:
 
   release-build-ci:
     name: Release Package Validation (ephemeral signing)
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    # Run package validation on PRs/branches and on the one approved next-release tag.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/tags/v0.912.2026' }}
     needs: [test-and-coverage, android-instrumentation, codeql, security-scan]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: read # Checks out source and builds validation artifacts without publishing.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
@@ -560,13 +588,17 @@ jobs:
             -validity 2 \
             -dname "CN=Daylight Clock CI Validation,O=ZavoraTeam,C=GB"
           chmod 600 "${RUNNER_TEMP}/daylight-validation.jks"
+          CERT_SHA256="$(keytool -list -v -keystore "${RUNNER_TEMP}/daylight-validation.jks" -storepass "$EPHEMERAL_PASS" -alias upload | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          [[ "$CERT_SHA256" =~ ^[A-F0-9]{64}$ ]]
           echo "store_password=$EPHEMERAL_PASS" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
 
       - name: Assemble and verify validation artifacts
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/daylight-validation.jks
           STORE_PASSWORD: ${{ steps.validation-key.outputs.store_password }}
           KEY_PASSWORD: ${{ steps.validation-key.outputs.store_password }}
+          EXPECTED_CERT_SHA256: ${{ steps.validation-key.outputs.cert_sha256 }}
         run: |
           ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --no-daemon --max-workers=2 --stacktrace
           bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/release/app-release.apk
@@ -582,7 +614,7 @@ jobs:
       - name: Upload non-production validation artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: daylight-clock-0.911.2026-validation-${{ github.sha }}
+          name: daylight-clock-0.912.2026-validation-${{ github.sha }}
           path: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/bundle/release/app-release.aab
@@ -592,16 +624,15 @@ jobs:
           retention-days: 30
 
   release-build-production:
-    name: Unverified Release and GitHub publication (ephemeral signing)
-    # Owner-approved exception: publish a clearly marked personal/unverified build even when
-    # validation jobs fail. The app's GitHub marker check is availability confirmation only.
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/tags/v0.911.2026' }}
+    name: Historical v0.911.2026 publication (disabled)
+    # The one-time owner-approved UNVERIFIED release is already published. Never rerun or retag it.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     # Publishing a GitHub Release requires contents:write; no signing secrets are used.
     permissions:
       # This job creates the tag's GitHub Release and uploads its build artifacts.
-      contents: write
+      contents: write # Creates the owner-approved GitHub Release and uploads its artifacts.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
@@ -682,4 +713,133 @@ jobs:
             SHA256SUMS.txt \
             --title "Daylight Clock 0.911.2026 — UNVERIFIED BUILD" \
             --notes-file docs/releases/0.911.2026.md \
+            --verify-tag
+
+  release-build-production-verified:
+    name: Verified Production Release 0.912.2026
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/tags/v0.912.2026' }}
+    needs: [test-and-coverage, android-instrumentation, codeql, security-scan, release-build-ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment:
+      name: production-signing
+      url: https://github.com/zavorateam/daylight/releases/tag/v0.912.2026
+    permissions:
+      contents: write # Creates the verified GitHub Release and uploads production artifacts.
+      id-token: write # Requests a short-lived OIDC identity for SLSA provenance signing.
+      attestations: write # Publishes cryptographically signed artifact provenance.
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify release tag equals current main tip
+        run: |
+          git fetch --no-tags origin main
+          test "$GITHUB_SHA" = "$(git rev-parse origin/main)"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Prepare Gradle inputs
+        run: |
+          chmod +x gradlew
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+
+      - name: Assemble and verify production artifacts
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/daylight-production.jks
+          KEYSTORE_BASE64: ${{ secrets.DAYLIGHT_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DAYLIGHT_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.DAYLIGHT_UPLOAD_KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.DAYLIGHT_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          cleanup_keystore() { rm -f "$KEYSTORE_PATH"; }
+          trap cleanup_keystore EXIT
+          trap 'cleanup_keystore; exit 130' INT
+          trap 'cleanup_keystore; exit 143' TERM
+          test -n "$KEYSTORE_BASE64"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_PASSWORD"
+          test -n "$EXPECTED_CERT_SHA256"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          ACTUAL_CERT_SHA256="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias upload | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          PINNED_CERT_SHA256="$(tr -d ':' <<<"$EXPECTED_CERT_SHA256" | tr '[:lower:]' '[:upper:]')"
+          [[ "$PINNED_CERT_SHA256" =~ ^[A-F0-9]{64}$ ]]
+          test "$ACTUAL_CERT_SHA256" = "$PINNED_CERT_SHA256"
+          ./gradlew :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --no-daemon --max-workers=2 --stacktrace
+          bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/release/app-release.apk
+          bash tools/ci/verify_aab_metadata.sh app/build/outputs/bundle/release/app-release.aab
+          bash tools/ci/verify_signatures.sh app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
+          printf 'SHA-256: %s\n' "$PINNED_CERT_SHA256" > PRODUCTION_SIGNER_SHA256.txt
+          {
+            printf 'tag=%s\nsource_sha=%s\nworkflow_run_id=%s\nworkflow_run_attempt=%s\n' \
+              "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'production_signer_sha256=%s\n' "$PINNED_CERT_SHA256"
+          } > BUILD_METADATA.txt
+          sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab build/reports/cyclonedx/bom.json PRODUCTION_SIGNER_SHA256.txt BUILD_METADATA.txt > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest production artifacts
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+            build/reports/cyclonedx/bom.json
+            PRODUCTION_SIGNER_SHA256.txt
+            BUILD_METADATA.txt
+            SHA256SUMS.txt
+          sbom-path: build/reports/cyclonedx/bom.json
+
+      - name: Verify production artifact provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for artifact in \
+            app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/bundle/release/app-release.aab \
+            build/reports/cyclonedx/bom.json \
+            PRODUCTION_SIGNER_SHA256.txt \
+            BUILD_METADATA.txt \
+            SHA256SUMS.txt; do
+            gh attestation verify "$artifact" \
+              --repo zavorateam/daylight \
+              --signer-workflow github.com/zavorateam/daylight/.github/workflows/android-ci.yml \
+              --deny-self-hosted-runners \
+              --source-digest "$GITHUB_SHA" \
+              --source-ref "$GITHUB_REF"
+          done
+
+      - name: Publish verified GitHub Release 0.912.2026
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/bundle/release/app-release.aab \
+            build/reports/cyclonedx/bom.json \
+            PRODUCTION_SIGNER_SHA256.txt \
+            BUILD_METADATA.txt \
+            SHA256SUMS.txt \
+            --title "Daylight Clock 0.912.2026 — VERIFIED PRODUCTION RELEASE" \
+            --notes-file docs/releases/0.912.2026.md \
             --verify-tag

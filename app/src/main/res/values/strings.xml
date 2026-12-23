@@ -75,6 +75,7 @@
     <string name="alarm_deleted_toast">Alarm deleted</string>
     <string name="alarm_snoozed_toast">Snoozed for %1$d min</string>
     <string name="alarm_snooze_schedule_failed">Could not schedule snooze. Alarm is still ringing.</string>
+    <string name="alarm_schedule_failed">Could not schedule this alarm. It remains enabled in your list, but it will not ring until scheduling succeeds.</string>
     <string name="alarm_change_failed">Could not update this alarm because its active delivery could not be safely stopped.</string>
     <string name="alarm_edit_hint">Time, days, sound &amp; snooze</string>
     <string name="alarm_open_wake_hint">Adjust bedtime, window, and model</string>

@@ -75,6 +75,7 @@
     <string name="alarm_deleted_toast">تم حذف المنبه</string>
     <string name="alarm_snoozed_toast">تمت الغفوة لمدة %1$d د</string>
     <string name="alarm_snooze_schedule_failed">تعذرت جدولة الغفوة. لا يزال المنبّه يرن.</string>
+    <string name="alarm_schedule_failed">تعذرت جدولة هذا المنبه. سيظل مفعّلاً في القائمة، لكنه لن يرن حتى تنجح الجدولة.</string>
     <string name="alarm_change_failed">تعذر تغيير المنبّه لأنه لم يمكن إيقاف تشغيله الحالي بأمان.</string>
     <string name="alarm_edit_hint">الوقت والأيام والصوت والغفوة</string>
     <string name="alarm_open_wake_hint">ضبط وقت النوم والنافذة والنموذج</string>

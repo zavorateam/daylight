@@ -75,6 +75,7 @@
     <string name="alarm_deleted_toast">Будильник удалён</string>
     <string name="alarm_snoozed_toast">Отложено на %1$d мин</string>
     <string name="alarm_snooze_schedule_failed">Не удалось отложить будильник. Сигнал продолжает звучать.</string>
+    <string name="alarm_schedule_failed">Не удалось запланировать будильник. Он остаётся включённым в списке, но не сработает, пока планирование не будет выполнено.</string>
     <string name="alarm_change_failed">Не удалось изменить будильник: его текущее срабатывание не удалось безопасно остановить.</string>
     <string name="alarm_edit_hint">Время, дни, звук и Snooze</string>
     <string name="alarm_open_wake_hint">Настроить сон, окно и модель</string>

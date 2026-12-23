@@ -75,6 +75,7 @@
     <string name="alarm_deleted_toast">闹钟已删除</string>
     <string name="alarm_snoozed_toast">已推迟 %1$d 分钟</string>
     <string name="alarm_snooze_schedule_failed">无法安排稍后提醒，闹钟仍在响。</string>
+    <string name="alarm_schedule_failed">无法安排此闹钟。它仍会在列表中保持启用状态，但在成功安排前不会响铃。</string>
     <string name="alarm_change_failed">无法安全停止当前响铃，因此未能修改闹钟。</string>
     <string name="alarm_edit_hint">时间、日期、铃声与稍后提醒</string>
     <string name="alarm_open_wake_hint">调整就寝时间、窗口和模型</string>
