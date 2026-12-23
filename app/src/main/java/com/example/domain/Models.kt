@@ -85,7 +85,8 @@ data class AlarmItem(
     val snoozeMinutes: Int,
     val autoStopMinutes: Int,
     val smartWake: Boolean,
-    val dawnMode: Boolean = false
+    val dawnMode: Boolean = false,
+    val nextTriggerEpochMs: Long? = null
 ) {
     val timeText24: String get() = String.format("%02d:%02d", hour24, minute)
 }

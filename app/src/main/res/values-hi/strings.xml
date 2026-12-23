@@ -76,6 +76,7 @@
     <string name="alarm_snoozed_toast">%1$d मिनट के लिए स्नूज़ किया गया</string>
     <string name="alarm_snooze_schedule_failed">स्नूज़ शेड्यूल नहीं हुआ। अलार्म बजता रहेगा।</string>
     <string name="alarm_schedule_failed">यह अलार्म शेड्यूल नहीं हो सका। यह सूची में चालू रहेगा, लेकिन शेड्यूल सफल होने तक बजेगा नहीं।</string>
+    <string name="alarm_not_scheduled">शेड्यूल नहीं हुआ</string>
     <string name="alarm_change_failed">अलार्म नहीं बदला जा सका क्योंकि उसका मौजूदा सिग्नल सुरक्षित रूप से बंद नहीं हो पाया।</string>
     <string name="alarm_edit_hint">समय, दिन, ध्वनि और स्नूज़</string>
     <string name="alarm_open_wake_hint">सोने का समय, विंडो और मॉडल बदलें</string>

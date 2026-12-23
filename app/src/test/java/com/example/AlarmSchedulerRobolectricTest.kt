@@ -72,7 +72,7 @@ class AlarmSchedulerRobolectricTest {
         assertEquals(AlarmManager.RTC_WAKEUP, scheduled.type)
         assertEquals(trigger, scheduled.triggerAtTime)
         assertNotNull("exact branch must use AlarmClockInfo", scheduled.alarmClockInfo)
-        assertEquals(showPendingIntent(ALARM_ID), scheduled.alarmClockInfo.showIntent)
+        assertEquals(showPendingIntent(ALARM_ID), scheduled.alarmClockInfo?.showIntent)
         assertNotNull(scheduled.operation)
     }
 

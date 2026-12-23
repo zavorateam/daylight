@@ -201,6 +201,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     showLabel = prefs.showAlarmLabel,
                                     showRepeatDays = prefs.showAlarmRepeatDays,
                                     showWakeUpCard = true,
+                                    alarmScheduleStatusReady = state.alarmScheduleStatusReady,
                                     onToggleAlarm = { id, enabled ->
                                         if (!enabled) {
                                             pendingAlarmEnableIds = pendingAlarmEnableIds - id

@@ -76,6 +76,7 @@
     <string name="alarm_snoozed_toast">Répétition dans %1$d min</string>
     <string name="alarm_snooze_schedule_failed">Impossible de programmer le rappel. L’alarme sonne toujours.</string>
     <string name="alarm_schedule_failed">Impossible de programmer cette alarme. Elle reste activée dans la liste, mais ne sonnera pas tant que la programmation n’aura pas abouti.</string>
+    <string name="alarm_not_scheduled">Non programmée</string>
     <string name="alarm_change_failed">Impossible de modifier l’alarme car son déclenchement actif n’a pas pu être arrêté en toute sécurité.</string>
     <string name="alarm_edit_hint">Heure, jours, son et répétition</string>
     <string name="alarm_open_wake_hint">Régler le coucher, la fenêtre et le modèle</string>

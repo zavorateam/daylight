@@ -107,6 +107,7 @@ fun AlarmScreen(
     showLabel: Boolean = true,
     showRepeatDays: Boolean = true,
     showWakeUpCard: Boolean = true,
+    alarmScheduleStatusReady: Boolean = false,
     onToggleAlarm: (Long, Boolean) -> Unit,
     onOpenEditor: (Long) -> Unit,
     onOpenContextMenu: (Long) -> Unit,
@@ -127,6 +128,7 @@ fun AlarmScreen(
                 showLabel = showLabel,
                 showRepeatDays = showRepeatDays,
                 showWakeUpCard = showWakeUpCard,
+                alarmScheduleStatusReady = alarmScheduleStatusReady,
                 onToggleAlarm = onToggleAlarm,
                 onEditAlarm = onOpenEditor,
                 onOpenMenu = onOpenContextMenu,
@@ -151,6 +153,7 @@ fun AlarmGrid(
     showLabel: Boolean = true,
     showRepeatDays: Boolean = true,
     showWakeUpCard: Boolean = true,
+    alarmScheduleStatusReady: Boolean = false,
     onToggleAlarm: (Long, Boolean) -> Unit,
     onEditAlarm: (Long) -> Unit,
     onOpenMenu: (Long) -> Unit,
@@ -198,6 +201,7 @@ fun AlarmGrid(
                                     cardHeight = cardHeight,
                                     showLabel = showLabel,
                                     showRepeatDays = showRepeatDays,
+                                    alarmScheduleStatusReady = alarmScheduleStatusReady,
                                     onToggle = { onToggleAlarm(alarm.id, it) },
                                     onEdit = { onEditAlarm(alarm.id) },
                                     onOpenMenu = { onOpenMenu(alarm.id) },
@@ -256,6 +260,7 @@ fun AlarmCard(
     cardHeight: Dp,
     showLabel: Boolean = true,
     showRepeatDays: Boolean = true,
+    alarmScheduleStatusReady: Boolean = false,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onOpenMenu: () -> Unit,
@@ -322,7 +327,9 @@ fun AlarmCard(
     val cardRadius = DaylightTheme.shapes.cardRadius
     val repeatSummary = formatRepeatDaysLabel(alarm.repeatDays)
     val showLabelLine = showLabel && alarm.label.isNotBlank()
-    val showMeta = showLabelLine || showRepeatDays
+    val showScheduleFailure = alarmScheduleStatusReady && alarm.enabled && alarm.nextTriggerEpochMs == null
+    val scheduleFailureText = if (showScheduleFailure) stringResource(R.string.alarm_schedule_failed) else null
+    val showMeta = showLabelLine || showRepeatDays || showScheduleFailure
     val smartWakeLabel = if (alarm.smartWake) stringResource(R.string.alarm_field_smart) else null
     val cardAccessibilityDescription = buildList {
         add(parts.accessibilityText)
@@ -330,6 +337,7 @@ fun AlarmCard(
         if (showRepeatDays) add(repeatSummary)
         add(stateWord)
         if (showMeta) smartWakeLabel?.let { add(it) }
+        scheduleFailureText?.let { add(it) }
     }.joinToString(", ")
 
     Surface(
@@ -362,6 +370,13 @@ fun AlarmCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    if (showScheduleFailure) {
+                        StatusBadge(
+                            text = stringResource(R.string.alarm_not_scheduled),
+                            tone = BadgeTone.WARNING,
+                            modifier = Modifier.testTag("alarm_schedule_failed_${alarm.id}")
+                        )
+                    }
                     if (showLabelLine || alarm.smartWake) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),

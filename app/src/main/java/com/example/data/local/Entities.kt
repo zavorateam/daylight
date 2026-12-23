@@ -55,11 +55,12 @@ data class AlarmEntity(
         snoozeMinutes = snoozeMinutes,
         autoStopMinutes = autoStopMinutes,
         smartWake = smartWake,
-        dawnMode = dawnMode
+        dawnMode = dawnMode,
+        nextTriggerEpochMs = nextTriggerEpochMs
     )
 
     companion object {
-        fun fromDomain(item: AlarmItem, nextTriggerEpochMs: Long? = null): AlarmEntity = AlarmEntity(
+        fun fromDomain(item: AlarmItem, nextTriggerEpochMs: Long? = item.nextTriggerEpochMs): AlarmEntity = AlarmEntity(
             id = item.id,
             hour24 = item.hour24,
             minute = item.minute,

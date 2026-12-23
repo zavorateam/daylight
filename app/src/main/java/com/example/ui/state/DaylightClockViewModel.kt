@@ -153,12 +153,13 @@ class DaylightClockViewModel(
             val now = wallClockProvider()
             var alarmSchedulingFailed = false
             // Re-sync OS AlarmManager schedules for enabled alarms and active timers on launch
-            alarms.forEach { alarm ->
+            val resyncedAlarms = alarms.map { alarm ->
                 if (alarm.enabled) {
                     val nextMs = scheduler.scheduleAlarm(alarm, now)
                     if (nextMs == null) alarmSchedulingFailed = true
                     repo.upsertAlarm(alarm, nextMs)
-                }
+                    alarm.copy(nextTriggerEpochMs = nextMs)
+                } else alarm
             }
             if (alarmSchedulingFailed) {
                 _uiState.update { it.copy(toast = UiText.Resource(R.string.alarm_schedule_failed)) }
@@ -167,6 +168,9 @@ class DaylightClockViewModel(
                 if (timer.running && timer.deadlineEpochMs != null && timer.deadlineEpochMs > now) {
                     scheduler.scheduleTimer(timer)
                 }
+            }
+            _uiState.update {
+                it.copy(alarms = resyncedAlarms, alarmScheduleStatusReady = true)
             }
         }
         viewModelScope.launch {
@@ -640,6 +644,7 @@ class DaylightClockViewModel(
             scheduler.cancelAlarm(updatedAlarm.id)
             null
         }
+        val scheduledAlarm = updatedAlarm.copy(nextTriggerEpochMs = nextTrigger)
         val schedulingFailed = enabled && nextTrigger == null
         val toast = if (schedulingFailed) {
             UiText.Resource(R.string.alarm_schedule_failed)
@@ -649,7 +654,7 @@ class DaylightClockViewModel(
         } else null
 
         _uiState.update { state ->
-            val list = state.alarms.map { if (it.id == id) updatedAlarm else it }
+            val list = state.alarms.map { if (it.id == id) scheduledAlarm else it }
             state.copy(
                 alarms = list,
                 ringingAlarm = if (!enabled && state.ringingAlarm?.id == id) null else state.ringingAlarm,
@@ -662,7 +667,7 @@ class DaylightClockViewModel(
         }
 
         repository?.let { repo ->
-            viewModelScope.launch { repo.upsertAlarm(updatedAlarm, nextTrigger) }
+            viewModelScope.launch { repo.upsertAlarm(scheduledAlarm, nextTrigger) }
         }
     }
 
@@ -762,6 +767,7 @@ class DaylightClockViewModel(
             scheduler.cancelAlarm(savedAlarm.id)
             null
         }
+        val scheduledAlarm = savedAlarm.copy(nextTriggerEpochMs = nextTrigger)
         val schedulingFailed = savedAlarm.enabled && nextTrigger == null
         val toast = if (schedulingFailed) {
             UiText.Resource(R.string.alarm_schedule_failed)
@@ -778,8 +784,8 @@ class DaylightClockViewModel(
 
         _uiState.update { current ->
             val updatedList = if (draft.editingId != null) {
-                current.alarms.map { if (it.id == savedAlarm.id) savedAlarm else it }
-            } else listOf(savedAlarm) + current.alarms
+                current.alarms.map { if (it.id == savedAlarm.id) scheduledAlarm else it }
+            } else listOf(scheduledAlarm) + current.alarms
             current.copy(
                 alarms = updatedList,
                 alarmDraft = null,
@@ -788,7 +794,7 @@ class DaylightClockViewModel(
             )
         }
         repository?.let { repo ->
-            viewModelScope.launch { repo.upsertAlarm(savedAlarm, nextTrigger) }
+            viewModelScope.launch { repo.upsertAlarm(scheduledAlarm, nextTrigger) }
         }
     }
 

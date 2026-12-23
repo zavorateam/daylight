@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.lifecycle.ViewModelStore
 import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
+import com.example.data.local.AlarmEntity
 import com.example.domain.AlarmItem
 import com.example.domain.UiText
 import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
@@ -52,6 +53,31 @@ class AlarmSchedulingFailureRobolectricTest {
     }
 
     @Test
+    fun persistedAlarmEntity_mapsNextTriggerIntoDomainAndBackByDefault() {
+        val persisted = AlarmEntity(
+            id = 74L,
+            hour24 = 6,
+            minute = 45,
+            label = "Persisted",
+            repeatDaysCsv = "1,3,5",
+            enabled = true,
+            soundName = SYSTEM_DEFAULT_ALARM_SOUND,
+            volume = 72,
+            fadeIn = true,
+            vibration = true,
+            snoozeMinutes = 10,
+            autoStopMinutes = 15,
+            smartWake = false,
+            nextTriggerEpochMs = 1_735_700_000_000L
+        )
+
+        val domain = persisted.toDomain()
+
+        assertEquals(persisted.nextTriggerEpochMs, domain.nextTriggerEpochMs)
+        assertEquals(persisted.nextTriggerEpochMs, AlarmEntity.fromDomain(domain).nextTriggerEpochMs)
+    }
+
+    @Test
     fun newEnabledAlarmWithRejectedSchedule_keepsIntentAndPersistsNoTrigger() = runBlocking {
         val vm = newViewModel()
         // Drain initial repository observer/bootstrap work before interacting with the VM.
@@ -67,6 +93,7 @@ class AlarmSchedulingFailureRobolectricTest {
         assertTrue(saved.enabled)
         assertNull(repository.getAlarmEntity(saved.id)?.nextTriggerEpochMs)
         assertTrue(vm.uiState.value.alarms.single().enabled)
+        assertNull(vm.uiState.value.alarms.single().nextTriggerEpochMs)
         assertEquals(UiText.Resource(R.string.alarm_schedule_failed), vm.uiState.value.toast)
     }
 
@@ -86,6 +113,8 @@ class AlarmSchedulingFailureRobolectricTest {
         val saved = repository.getAlarm(alarm.id)!!
         assertTrue(saved.enabled)
         assertNull(repository.getAlarmEntity(alarm.id)?.nextTriggerEpochMs)
+        assertTrue(vm.uiState.value.alarms.single().enabled)
+        assertNull(vm.uiState.value.alarms.single().nextTriggerEpochMs)
         assertEquals(UiText.Resource(R.string.alarm_schedule_failed), vm.uiState.value.toast)
     }
 
@@ -107,6 +136,8 @@ class AlarmSchedulingFailureRobolectricTest {
         assertEquals(15, saved.minute)
         assertTrue(saved.enabled)
         assertNull(repository.getAlarmEntity(alarm.id)?.nextTriggerEpochMs)
+        assertTrue(vm.uiState.value.alarms.single().enabled)
+        assertNull(vm.uiState.value.alarms.single().nextTriggerEpochMs)
         assertEquals(UiText.Resource(R.string.alarm_schedule_failed), vm.uiState.value.toast)
     }
 
@@ -120,8 +151,10 @@ class AlarmSchedulingFailureRobolectricTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(alarm.id, vm.uiState.value.alarms.single().id)
+        assertTrue(vm.uiState.value.alarmScheduleStatusReady)
         assertTrue(repository.getAlarm(alarm.id)!!.enabled)
         assertNull(repository.getAlarmEntity(alarm.id)?.nextTriggerEpochMs)
+        assertNull(vm.uiState.value.alarms.single().nextTriggerEpochMs)
         assertEquals(UiText.Resource(R.string.alarm_schedule_failed), vm.uiState.value.toast)
     }
 

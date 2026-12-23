@@ -29,6 +29,7 @@ data class DaylightClockUiState(
     val previousRoute: AppRoute = AppRoute.ALARMS,
     val preferences: AppPreferences = AppPreferences(),
     val alarms: List<AlarmItem> = emptyList(),
+    val alarmScheduleStatusReady: Boolean = false,
     val alarmDraft: AlarmDraft? = null,
     val ringingAlarm: AlarmItem? = null,
     val ringingStartedAtElapsedMs: Long = 0L,
