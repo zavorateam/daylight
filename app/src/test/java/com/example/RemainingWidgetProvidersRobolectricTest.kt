@@ -202,7 +202,9 @@ class RemainingWidgetProvidersRobolectricTest {
             WidgetSnapshot(
                 stopwatchRunning = true,
                 stopwatchAccumulatedMs = 12_000L,
-                stopwatchStartElapsedMs = SystemClock.elapsedRealtime() - 5_000L,
+                // Robolectric's elapsed realtime starts near zero; keep the start
+                // positive so the provider exercises the running-time branch.
+                stopwatchStartElapsedMs = 1L,
                 stopwatchLapCount = 3
             )
         )

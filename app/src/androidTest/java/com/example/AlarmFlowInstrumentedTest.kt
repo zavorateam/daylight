@@ -67,9 +67,23 @@ class AlarmFlowInstrumentedTest {
         } else {
             null
         }
-        context.openFileOutput(PLATFORM_PERMISSION_STATE_FILE, Context.MODE_PRIVATE).bufferedWriter().use { writer ->
-            originalPostNotificationsGranted?.let { writer.appendLine("post_notifications=$it") }
-            originalExactAlarmAppOpMode?.let { writer.appendLine("exact_alarm_app_op_mode=$it") }
+        // Use Settings.Global as the hand-off channel because the host runner executes
+        // after this target process exits and must not depend on run-as/file permissions.
+        originalPostNotificationsGranted?.let {
+            executeShellCommand("settings put global $RESTORE_POST_NOTIFICATIONS_SETTING $it")
+            assertEquals(
+                "host restore state for POST_NOTIFICATIONS was not persisted",
+                it.toString(),
+                executeShellCommand("settings get global $RESTORE_POST_NOTIFICATIONS_SETTING").trim()
+            )
+        }
+        originalExactAlarmAppOpMode?.let {
+            executeShellCommand("settings put global $RESTORE_EXACT_ALARM_APP_OP_SETTING $it")
+            assertEquals(
+                "host restore state for SCHEDULE_EXACT_ALARM was not persisted",
+                it.toString(),
+                executeShellCommand("settings get global $RESTORE_EXACT_ALARM_APP_OP_SETTING").trim()
+            )
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -255,7 +269,8 @@ class AlarmFlowInstrumentedTest {
 
     private companion object {
         const val SCHEDULE_EXACT_ALARM_OP = "android:schedule_exact_alarm"
-        const val PLATFORM_PERMISSION_STATE_FILE = "daylight-instrumentation-permissions.txt"
+        const val RESTORE_POST_NOTIFICATIONS_SETTING = "daylight_ci_restore_post_notifications"
+        const val RESTORE_EXACT_ALARM_APP_OP_SETTING = "daylight_ci_restore_exact_alarm_app_op"
         const val TEST_ALARM_LABEL = "Instrumented one-shot"
     }
 }

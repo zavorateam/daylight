@@ -334,10 +334,21 @@ class DaylightDatabaseMigrationChainRobolectricTest {
     private fun assertIntegrityCheck(db: SupportSQLiteDatabase, stage: String) {
         // SQLite 3.44.x has an upstream false-positive in PRAGMA integrity_check for
         // REAL NOT NULL DEFAULT columns added by ALTER TABLE (SQLite forum thread:
-        // https://sqlite.org/forum/forumpost/ee4f6fa5ab). VACUUM materializes the
-        // logically visible defaults before the physical integrity assertion; all
-        // migrated values and foreign keys are asserted independently above.
-        db.execSQL("VACUUM")
+        // https://sqlite.org/forum/forumpost/ee4f6fa5ab; fix check-in 460353dfff8f2fb0).
+        // The exact logical defaults and types are asserted before this helper. A
+        // self-assignment materializes SQLite's virtual ALTER TABLE defaults without
+        // COALESCE/literal replacement; an actual NULL remains NULL and still fails.
+        db.execSQL(
+            "UPDATE wake_configs SET " +
+                "floorToFloorM = floorToFloorM, " +
+                "windowHeightAboveGroundM = windowHeightAboveGroundM, " +
+                "reflectanceWalls = reflectanceWalls, " +
+                "reflectanceFloor = reflectanceFloor, " +
+                "reflectanceCeiling = reflectanceCeiling, " +
+                "reflectanceWindowWall = reflectanceWindowWall, " +
+                "headOffsetFromCenterM = headOffsetFromCenterM, " +
+                "eyeHeightAboveFloorM = eyeHeightAboveFloorM"
+        )
         val integrityResults = db.query("PRAGMA integrity_check").use { cursor ->
             buildList {
                 while (cursor.moveToNext()) add(cursor.getString(0))

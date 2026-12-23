@@ -7,7 +7,6 @@ test -n "$sdk_root"
 avd_name="daylight-ci-api36"
 system_image="system-images;android-36;google_apis;x86_64"
 package_name="ru.zavorateam.daylightclock.vkmpzq"
-permission_state_file="daylight-instrumentation-permissions.txt"
 avdmanager="$(command -v avdmanager || find "$sdk_root/cmdline-tools" -type f -name avdmanager -print | sort -V | tail -n 1)"
 emulator="$(command -v emulator || find "$sdk_root" -type f -path '*/emulator/emulator' -print | head -n 1)"
 test -x "$avdmanager"
@@ -30,26 +29,17 @@ emulator_log="${RUNNER_TEMP:-/tmp}/daylight-emulator.log"
 emulator_pid=$!
 
 restore_platform_permissions() {
-  local state
-  if ! state="$(adb shell run-as "$package_name" cat "files/$permission_state_file" 2>/dev/null | tr -d '\r')"; then
-    echo "No persisted instrumentation permission state; nothing to restore"
-    return 0
-  fi
-  if [ -z "$state" ]; then
+  local post_notifications
+  local exact_alarm_mode
+  post_notifications="$(adb shell settings get global daylight_ci_restore_post_notifications | tr -d '\r')"
+  exact_alarm_mode="$(adb shell settings get global daylight_ci_restore_exact_alarm_app_op | tr -d '\r')"
+  if { [ -z "$post_notifications" ] || [ "$post_notifications" = "null" ]; } && \
+    { [ -z "$exact_alarm_mode" ] || [ "$exact_alarm_mode" = "null" ]; }; then
     echo "No persisted instrumentation permission state; nothing to restore"
     return 0
   fi
 
-  local post_notifications=""
-  local exact_alarm_mode=""
-  while IFS='=' read -r key value; do
-    case "$key" in
-      post_notifications) post_notifications="$value" ;;
-      exact_alarm_app_op_mode) exact_alarm_mode="$value" ;;
-    esac
-  done <<< "$state"
-
-  if [ -n "$post_notifications" ]; then
+  if [ -n "$post_notifications" ] && [ "$post_notifications" != "null" ]; then
     case "$post_notifications" in
       true)
         adb shell pm grant "$package_name" android.permission.POST_NOTIFICATIONS || return 1
@@ -70,7 +60,7 @@ restore_platform_permissions() {
     fi
   fi
 
-  if [ -n "$exact_alarm_mode" ]; then
+  if [ -n "$exact_alarm_mode" ] && [ "$exact_alarm_mode" != "null" ]; then
     case "$exact_alarm_mode" in
       0) expected_app_op="allow" ;;
       1) expected_app_op="ignore" ;;
@@ -94,7 +84,8 @@ restore_platform_permissions() {
     fi
   fi
 
-  adb shell run-as "$package_name" rm "files/$permission_state_file" || return 1
+  adb shell settings delete global daylight_ci_restore_post_notifications || return 1
+  adb shell settings delete global daylight_ci_restore_exact_alarm_app_op || return 1
   echo "Restored original POST_NOTIFICATIONS and SCHEDULE_EXACT_ALARM state"
 }
 
