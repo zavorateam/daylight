@@ -143,14 +143,21 @@ class AlarmFlowInstrumentedTest {
         composeRule.onNodeWithTag("alarm_switch_${saved.id}").performClick()
         val enabledAgain = awaitAlarm { it.id == saved.id && it.enabled && it.nextTriggerEpochMs != null }
 
+        // The ringing overlay contains an infinite transition. Freeze the Compose
+        // test clock before it is first composed so semantics queries can become idle.
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+
         // Deliver the exact persisted occurrence directly to the production receiver.
         // The trigger may be in the future: the receiver validates persisted identity,
         // while the explicit test broadcast avoids waiting for wall-clock time.
         context.sendBroadcast(fireIntent(saved.id, enabledAgain.nextTriggerEpochMs!!, isSnooze = false))
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            ActiveAlarmStateStore.read(context).phase == ActiveAlarmPhase.RINGING &&
-                composeRule.onAllNodesWithTag("ringing_overlay_normal").fetchSemanticsNodes().isNotEmpty()
+            ActiveAlarmStateStore.read(context).phase == ActiveAlarmPhase.RINGING
         }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("ringing_overlay_normal").assertIsDisplayed()
         awaitAlarm { it.id == saved.id && !it.enabled && it.nextTriggerEpochMs == null }
         composeRule.onNodeWithTag("ringing_alarm_label").assertIsDisplayed()
         assertEquals(ActiveAlarmPhase.RINGING, ActiveAlarmStateStore.read(context).phase)
@@ -160,12 +167,11 @@ class AlarmFlowInstrumentedTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             ActiveAlarmStateStore.read(context).phase == ActiveAlarmPhase.SNOOZED
         }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
         val snoozed = ActiveAlarmStateStore.read(context)
         assertEquals(saved.id, snoozed.alarmId)
         assertTrue("snooze must persist a positive trigger", snoozed.snoozeTriggerEpochMs > 0L)
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithTag("ringing_overlay_normal").fetchSemanticsNodes().isEmpty()
-        }
         composeRule.onAllNodesWithTag("ringing_overlay_normal").assertCountEquals(0)
 
         // Resume the same persisted snooze occurrence through the real receiver,
@@ -174,14 +180,18 @@ class AlarmFlowInstrumentedTest {
             fireIntent(saved.id, snoozed.snoozeTriggerEpochMs, isSnooze = true, token = snoozed.generationToken)
         )
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            ActiveAlarmStateStore.read(context).phase == ActiveAlarmPhase.RINGING &&
-                composeRule.onAllNodesWithTag("ringing_overlay_normal").fetchSemanticsNodes().isNotEmpty()
+            ActiveAlarmStateStore.read(context).phase == ActiveAlarmPhase.RINGING
         }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("ringing_overlay_normal").assertIsDisplayed()
         composeRule.onNodeWithTag("ringing_stop_button").performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            ActiveAlarmStateStore.read(context).phase == ActiveAlarmPhase.DISMISSED &&
-                composeRule.onAllNodesWithTag("ringing_overlay_normal").fetchSemanticsNodes().isEmpty()
+            ActiveAlarmStateStore.read(context).phase == ActiveAlarmPhase.DISMISSED
         }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onAllNodesWithTag("ringing_overlay_normal").assertCountEquals(0)
         assertEquals(ActiveAlarmPhase.DISMISSED, ActiveAlarmStateStore.read(context).phase)
     }
 

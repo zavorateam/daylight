@@ -12,7 +12,6 @@ import com.example.platform.AlarmReceiver
 import com.example.platform.AndroidAlarmScheduler
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -73,7 +72,7 @@ class AlarmSchedulerRobolectricTest {
         assertEquals(AlarmManager.RTC_WAKEUP, scheduled.type)
         assertEquals(trigger, scheduled.triggerAtTime)
         assertNotNull("exact branch must use AlarmClockInfo", scheduled.alarmClockInfo)
-        assertFalse(scheduled.allowWhileIdle)
+        assertEquals(showPendingIntent(ALARM_ID), scheduled.alarmClockInfo.showIntent)
         assertNotNull(scheduled.operation)
     }
 

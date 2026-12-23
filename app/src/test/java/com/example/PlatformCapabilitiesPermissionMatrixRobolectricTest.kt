@@ -59,7 +59,11 @@ class PlatformCapabilitiesPermissionMatrixRobolectricTest {
         applicationShadow = shadowOf(context.applicationContext as android.app.Application)
 
         originalNotificationsEnabled = notificationManager.areNotificationsEnabled()
-        originalAlarmChannel = notificationManager.getNotificationChannel(NotificationChannels.CHANNEL_ALARMS)
+        originalAlarmChannel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager.getNotificationChannel(NotificationChannels.CHANNEL_ALARMS)
+        } else {
+            null
+        }
         originalPostNotificationsGranted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS
@@ -80,8 +84,10 @@ class PlatformCapabilitiesPermissionMatrixRobolectricTest {
 
     @After
     fun tearDown() {
-        notificationManager.deleteNotificationChannel(NotificationChannels.CHANNEL_ALARMS)
-        originalAlarmChannel?.let(notificationManager::createNotificationChannel)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager.deleteNotificationChannel(NotificationChannels.CHANNEL_ALARMS)
+            originalAlarmChannel?.let(notificationManager::createNotificationChannel)
+        }
         shadowOf(notificationManager).setNotificationsEnabled(originalNotificationsEnabled)
         if (originalPostNotificationsGranted) {
             applicationShadow.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -117,12 +123,9 @@ class PlatformCapabilitiesPermissionMatrixRobolectricTest {
     @Test
     @Config(sdk = [32])
     fun preTiramisuDoesNotRequireRuntimeNotificationPermission() {
-        applicationShadow.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        // POST_NOTIFICATIONS is not a runtime permission before API 33. A shadow denial
+        // must not change the pre-Tiramisu capability contract.
         applicationShadow.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        assertEquals(
-            PackageManager.PERMISSION_DENIED,
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-        )
         val status = PlatformCapabilities.inspect(context)
         assertTrue(status.notificationsGranted)
         assertFalse(status.needsNotificationPermissionRequest)

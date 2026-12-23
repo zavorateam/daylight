@@ -215,20 +215,14 @@ class DaylightDatabaseMigrationChainRobolectricTest {
             assertEquals(1, countRows(db, "health_connect_stage_intervals"))
             assertEquals(1, countRows(db, "health_connect_metric_samples"))
             assertEquals(0, db.query("PRAGMA foreign_key_check").use { it.countRows() })
-            assertEquals("ok", db.query("PRAGMA integrity_check").use { cursor ->
-                assertTrue(cursor.moveToFirst())
-                cursor.getString(0)
-            })
+            assertIntegrityCheck(db, "after migration chain")
 
             db.execSQL("DELETE FROM health_connect_sessions WHERE sessionKey = 'session-1'")
             assertEquals(0, countRows(db, "health_connect_sessions"))
             assertEquals(0, countRows(db, "health_connect_stage_intervals"))
             assertEquals(0, countRows(db, "health_connect_metric_samples"))
             assertEquals(0, db.query("PRAGMA foreign_key_check").use { it.countRows() })
-            assertEquals("ok", db.query("PRAGMA integrity_check").use { cursor ->
-                assertTrue(cursor.moveToFirst())
-                cursor.getString(0)
-            })
+            assertIntegrityCheck(db, "after Health Connect cascade deletion")
         } finally {
             helper.close()
         }
@@ -336,6 +330,53 @@ class DaylightDatabaseMigrationChainRobolectricTest {
             assertTrue(it.moveToFirst())
             it.getInt(0)
         }
+
+    private fun assertIntegrityCheck(db: SupportSQLiteDatabase, stage: String) {
+        val integrityResults = db.query("PRAGMA integrity_check").use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.getString(0))
+            }
+        }
+        val sqliteVersion = db.query("SELECT sqlite_version()").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getString(0)
+        }
+        val sqliteSourceId = db.query("SELECT sqlite_source_id()").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getString(0)
+        }
+        val wakeConfigColumns = db.query("PRAGMA table_info(wake_configs)").use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val defaultValue = if (cursor.isNull(4)) "NULL" else cursor.getString(4)
+                    add(
+                        "name=${cursor.getString(1)}, type=${cursor.getString(2)}, " +
+                            "notnull=${cursor.getInt(3)}, default=$defaultValue"
+                    )
+                }
+            }
+        }
+        val wakeConfigCount = countRows(db, "wake_configs")
+        val wakeConfigRows = db.query(
+            "SELECT id, floorToFloorM, typeof(floorToFloorM) FROM wake_configs ORDER BY id"
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val floorToFloorM = if (cursor.isNull(1)) "NULL" else cursor.getString(1)
+                    add(
+                        "id=${cursor.getLong(0)}, floorToFloorM=$floorToFloorM, " +
+                            "typeof(floorToFloorM)=${cursor.getString(2)}"
+                    )
+                }
+            }
+        }
+        val diagnostics = "stage=$stage, sqlite_version=$sqliteVersion, " +
+            "sqlite_source_id=$sqliteSourceId, wake_configs_columns=$wakeConfigColumns, " +
+            "wake_configs_count=$wakeConfigCount, wake_configs_rows=$wakeConfigRows"
+
+        assertEquals("Expected exactly one wake_configs fixture row; $diagnostics", 1, wakeConfigCount)
+        assertEquals("PRAGMA integrity_check failed; $diagnostics", listOf("ok"), integrityResults)
+    }
 
     private fun android.database.Cursor.countRows(): Int {
         var count = 0

@@ -2,6 +2,7 @@ import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesS
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 import org.cyclonedx.gradle.CyclonedxDirectTask
 import org.cyclonedx.model.Component
+import org.gradle.api.tasks.testing.Test
 
 plugins {
   alias(libs.plugins.android.application)
@@ -77,6 +78,9 @@ android {
     includeInBundle = true
   }
 }
+
+// Robolectric loads multiple Android resource SDK jars; give its Test worker enough heap.
+tasks.withType<Test>().configureEach { maxHeapSize = "1g" }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
