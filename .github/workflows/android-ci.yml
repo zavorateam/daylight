@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Unit tests and Kover need read-only access to the checked-out repository source.
+    outputs:
+      unit_tests_outcome: ${{ steps.unit-and-coverage.outcome }}
     permissions:
       contents: read # Unit tests and Kover read the checked-out source and test resources.
     steps:
@@ -44,7 +46,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0"
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
@@ -56,6 +58,7 @@ jobs:
           fi
 
       - name: Run unit, Robolectric, AndroidTest compile, coverage and SBOM tasks
+        id: unit-and-coverage
         run: >-
           ./gradlew
           :app:testDebugUnitTest
@@ -63,6 +66,7 @@ jobs:
           :app:koverXmlReportDebug
           :app:koverHtmlReportDebug
           cyclonedxBom
+          --rerun-tasks --no-build-cache
           --no-daemon --max-workers=2 --stacktrace
 
       - name: Enforce Kover line, instruction and branch thresholds
@@ -115,7 +119,7 @@ jobs:
       - name: Set up Android SDK and API 36 emulator image
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0 emulator system-images;android-36;google_apis;x86_64"
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0 emulator system-images;android-36;google_apis;x86_64"
 
       - name: Grant the runner user access to KVM
         run: |
@@ -209,7 +213,7 @@ jobs:
         if: matrix.language == 'java-kotlin'
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0"
 
       - name: Prepare Gradle inputs for Kotlin extraction
         if: matrix.language == 'java-kotlin'
@@ -317,7 +321,7 @@ jobs:
         continue-on-error: true
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0"
 
       - name: Generate release dependency SBOM
         id: generate-sbom
@@ -326,7 +330,7 @@ jobs:
         run: |
           chmod +x gradlew
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
-          ./gradlew cyclonedxBom --no-daemon --max-workers=2 --stacktrace
+          ./gradlew cyclonedxBom --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
           cp build/reports/cyclonedx/bom.json daylight.cdx.json
 
       - name: Review dependency changes in pull requests
@@ -413,6 +417,14 @@ jobs:
           advanced-security: false
           annotations: true
 
+      - name: Test release artifact promotion helpers
+        id: release-artifact-tests
+        if: always()
+        continue-on-error: true
+        run: |
+          python3 -m py_compile tools/ci/prepare_aab_for_resigning.py tools/ci/verify_aab_signature_coverage.py tests/ci/test_prepare_aab_for_resigning.py
+          python3 -m unittest discover -s tests/ci -v
+
       - name: Enforce every security scan result
         if: always()
         env:
@@ -431,6 +443,7 @@ jobs:
           TRIVY_SBOM: ${{ steps.trivy-sbom.outcome }}
           TRIVY_LICENSE: ${{ steps.trivy-license.outcome }}
           ZIZMOR: ${{ steps.zizmor.outcome }}
+          RELEASE_ARTIFACT_TESTS: ${{ steps.release-artifact-tests.outcome }}
         run: |
           failed=0
           {
@@ -438,7 +451,7 @@ jobs:
             echo '| Check | Outcome |'
             echo '| --- | --- |'
           } >> "$GITHUB_STEP_SUMMARY"
-          for name in SETUP_GO INSTALL_TOOLS ACTIONLINT GITLEAKS_TREE GITLEAKS_HISTORY SETUP_JDK SETUP_ANDROID SBOM OSV TRIVY_SETUP ZIZMOR; do
+          for name in SETUP_GO INSTALL_TOOLS ACTIONLINT GITLEAKS_TREE GITLEAKS_HISTORY SETUP_JDK SETUP_ANDROID SBOM OSV TRIVY_SETUP ZIZMOR RELEASE_ARTIFACT_TESTS; do
             value="${!name}"
             printf '| %s | %s |\n' "$name" "${value:-missing}" >> "$GITHUB_STEP_SUMMARY"
             if [ "$value" != success ]; then
@@ -506,7 +519,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0"
 
       - name: Prepare Gradle inputs
         run: |
@@ -523,7 +536,9 @@ jobs:
   release-build-ci:
     name: Release Package Validation (ephemeral signing)
     # Run package validation on PRs/branches and on the one approved next-release tag.
-    if: ${{ !startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/tags/v0.912.2026' }}
+    # Package validation may run when unit tests succeeded but the separate coverage policy gate failed.
+    # Production publication still requires the complete test-and-coverage job to succeed.
+    if: ${{ always() && (!startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/tags/v0.912.2026') && needs.test-and-coverage.outputs.unit_tests_outcome == 'success' && needs.android-instrumentation.result == 'success' && needs.codeql.result == 'success' && needs.security-scan.result == 'success' }}
     needs: [test-and-coverage, android-instrumentation, codeql, security-scan]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -550,7 +565,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0"
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
@@ -600,7 +615,7 @@ jobs:
           KEY_PASSWORD: ${{ steps.validation-key.outputs.store_password }}
           EXPECTED_CERT_SHA256: ${{ steps.validation-key.outputs.cert_sha256 }}
         run: |
-          ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --no-daemon --max-workers=2 --stacktrace
+          ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
           bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/release/app-release.apk
           bash tools/ci/verify_aab_metadata.sh app/build/outputs/bundle/release/app-release.aab
           bash tools/ci/verify_signatures.sh app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
@@ -612,15 +627,35 @@ jobs:
         if: always()
         run: rm -f "${RUNNER_TEMP}/daylight-validation.jks" debug.keystore
 
+      - name: Stage immutable promotion payload and producer identity
+        run: |
+          set -euo pipefail
+          mkdir -p promotion
+          cp app/build/outputs/apk/release/app-release.apk promotion/app-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab promotion/app-release.aab
+          cp build/reports/cyclonedx/bom.json promotion/bom.json
+          (
+            cd promotion
+            sha256sum app-release.apk app-release.aab bom.json > INPUT_SHA256SUMS.txt
+            sha256sum --check INPUT_SHA256SUMS.txt
+          )
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg source_sha "$GITHUB_SHA" \
+            --arg source_ref "$GITHUB_REF" \
+            --arg artifact_name "daylight-clock-0.912.2026-validation-${GITHUB_SHA}-attempt-${GITHUB_RUN_ATTEMPT}" \
+            --arg input_manifest_sha256 "$(sha256sum promotion/INPUT_SHA256SUMS.txt | cut -d' ' -f1)" \
+            '{schema:1,repository:$repository,run_id:$run_id,run_attempt:$run_attempt,source_sha:$source_sha,source_ref:$source_ref,artifact_name:$artifact_name,input_manifest_sha256:$input_manifest_sha256}' \
+            > promotion/PROMOTION_METADATA.json
+
       - name: Upload non-production validation artifacts
+        id: upload-validation
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: daylight-clock-0.912.2026-validation-${{ github.sha }}
-          path: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/bundle/release/app-release.aab
-            build/reports/cyclonedx/bom.json
-            SHA256SUMS.txt
+          name: daylight-clock-0.912.2026-validation-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: promotion/
           if-no-files-found: error
           retention-days: 30
 
@@ -634,6 +669,7 @@ jobs:
       name: production-signing
       url: https://github.com/zavorateam/daylight/releases/tag/v0.912.2026
     permissions:
+      actions: read # Reads this run's validation artifact metadata and archive.
       contents: write # Creates the verified GitHub Release and uploads production artifacts.
       id-token: write # Requests a short-lived OIDC identity for SLSA provenance signing.
       attestations: write # Publishes cryptographically signed artifact provenance.
@@ -654,30 +690,143 @@ jobs:
           git fetch --no-tags origin main
           test "$GITHUB_SHA" = "$(git rev-parse origin/main)"
 
+      - name: Verify same-run, same-attempt validation artifact and download its exact archive
+        id: validation-artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: daylight-clock-0.912.2026-validation-${{ github.sha }}-attempt-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          attempt="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}")"
+          jq -e \
+            --arg run_id "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg repo "$GITHUB_REPOSITORY" \
+            '.id == ($run_id|tonumber) and .run_attempt == ($attempt|tonumber) and .head_sha == $sha and .ref == $ref and .event == "push" and (.path == ".github/workflows/android-ci.yml" or (.path|startswith(".github/workflows/android-ci.yml@"))) and .repository.full_name == $repo and .head_repository.full_name == $repo' \
+            <<<"$attempt" >/dev/null
+          run_started_at="$(jq -r '.run_started_at // empty' <<<"$attempt")"
+          test -n "$run_started_at"
+          jobs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100")"
+          producer_job="$(jq -ce --arg run_id "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg sha "$GITHUB_SHA" '[.jobs[] | select(.name == "Release Package Validation (ephemeral signing)" and .run_id == ($run_id|tonumber) and .run_attempt == ($attempt|tonumber) and .head_sha == $sha and .conclusion == "success")] | if length == 1 then .[0] else error("expected one successful release-build-ci job for this source and attempt") end' <<<"$jobs")"
+          producer_started_at="$(jq -r '.started_at // empty' <<<"$producer_job")"
+          producer_completed_at="$(jq -r '.completed_at // empty' <<<"$producer_job")"
+          test -n "$producer_started_at" && test -n "$producer_completed_at"
+          artifacts="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${ARTIFACT_NAME}&per_page=100")"
+          artifact="$(jq -ce --arg name "$ARTIFACT_NAME" '[.artifacts[] | select(.name == $name and .expired == false)] | if length == 1 then .[0] else error("expected exactly one unexpired validation artifact") end' <<<"$artifacts")"
+          jq -e \
+            --arg run_id "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" \
+            --arg repo_id "$(jq -r '.repository.id' <<<"$attempt")" \
+            --arg head_repo_id "$(jq -r '.head_repository.id' <<<"$attempt")" \
+            '.workflow_run.id == ($run_id|tonumber) and .workflow_run.head_sha == $sha and (.workflow_run.repository_id|tostring) == $repo_id and (.workflow_run.head_repository_id|tostring) == $head_repo_id and (.size_in_bytes > 0 and .size_in_bytes <= 100000000) and (.digest|type == "string") and (.digest|test("^sha256:[a-fA-F0-9]{64}$"))' \
+            <<<"$artifact" >/dev/null
+          created_at="$(jq -r '.created_at' <<<"$artifact")"
+          created_epoch="$(date -d "$created_at" +%s)"
+          run_started_epoch="$(date -d "$run_started_at" +%s)"
+          producer_started_epoch="$(date -d "$producer_started_at" +%s)"
+          producer_completed_epoch="$(date -d "$producer_completed_at" +%s)"
+          [[ "$created_epoch" =~ ^[0-9]+$ && "$run_started_epoch" =~ ^[0-9]+$ && \
+             "$producer_started_epoch" =~ ^[0-9]+$ && "$producer_completed_epoch" =~ ^[0-9]+$ ]]
+          if (( created_epoch < run_started_epoch || created_epoch < producer_started_epoch || created_epoch > producer_completed_epoch )); then
+            echo "Validation artifact timestamp is outside this attempt's release-build-ci job window" >&2
+            exit 1
+          fi
+          artifact_id="$(jq -r '.id' <<<"$artifact")"
+          artifact_digest="$(jq -r '.digest' <<<"$artifact" | sed 's/^sha256://')"
+          archive_url="$(jq -r '.archive_download_url' <<<"$artifact")"
+          expected_archive_url="${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip"
+          test "$archive_url" = "$expected_archive_url"
+          mkdir -p "$RUNNER_TEMP/validation-archive" "$RUNNER_TEMP/validation-input"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 2 \
+            --proto '=https' --proto-redir '=https' \
+            -H "Authorization: Bearer ${GH_TOKEN}" -H 'Accept: application/vnd.github+json' \
+            "$archive_url" -o "$RUNNER_TEMP/validation-archive/artifact.zip"
+          printf '%s  %s\n' "$artifact_digest" "$RUNNER_TEMP/validation-archive/artifact.zip" | sha256sum --check -
+          printf '%s\n' app-release.apk app-release.aab bom.json INPUT_SHA256SUMS.txt PROMOTION_METADATA.json | sort > "$RUNNER_TEMP/expected-files.txt"
+          unzip -Z1 "$RUNNER_TEMP/validation-archive/artifact.zip" | sort > "$RUNNER_TEMP/archive-files.txt"
+          diff -u "$RUNNER_TEMP/expected-files.txt" "$RUNNER_TEMP/archive-files.txt"
+          python3 - "$RUNNER_TEMP/validation-archive/artifact.zip" <<'PY'
+          import stat, sys, zipfile
+          expected = {"app-release.apk", "app-release.aab", "bom.json", "INPUT_SHA256SUMS.txt", "PROMOTION_METADATA.json"}
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              infos = archive.infolist()
+              assert len(infos) == len(expected) and {item.filename for item in infos} == expected, "unexpected validation archive entries"
+              assert all(not item.is_dir() and not stat.S_ISLNK(item.external_attr >> 16) for item in infos), "validation archive contains a directory or symlink"
+              assert all(item.file_size <= 60_000_000 for item in infos), "validation archive entry exceeds 60 MB"
+              assert sum(item.file_size for item in infos) <= 100_000_000, "validation archive expands beyond 100 MB"
+          PY
+          unzip -q "$RUNNER_TEMP/validation-archive/artifact.zip" -d "$RUNNER_TEMP/validation-input"
+          cd "$RUNNER_TEMP/validation-input"
+          python3 - INPUT_SHA256SUMS.txt <<'PY'
+          import re, sys
+          expected = {"app-release.apk", "app-release.aab", "bom.json"}
+          entries = []
+          for line in open(sys.argv[1], encoding="utf-8"):
+              match = re.fullmatch(r"([a-fA-F0-9]{64})  (app-release\.apk|app-release\.aab|bom\.json)\n?", line)
+              assert match, f"invalid or unsafe validation manifest line: {line!r}"
+              entries.append(match.group(2))
+          assert len(entries) == len(expected) and set(entries) == expected, "validation manifest must contain each payload exactly once"
+          PY
+          sha256sum --check INPUT_SHA256SUMS.txt
+          jq -e \
+            --arg repo "$GITHUB_REPOSITORY" --arg run_id "$GITHUB_RUN_ID" \
+            --arg attempt "$GITHUB_RUN_ATTEMPT" --arg sha "$GITHUB_SHA" \
+            --arg ref "$GITHUB_REF" --arg name "$ARTIFACT_NAME" \
+            --arg manifest_sha "$(sha256sum INPUT_SHA256SUMS.txt | cut -d' ' -f1)" \
+            '.schema == 1 and .repository == $repo and .run_id == $run_id and .run_attempt == $attempt and .source_sha == $sha and .source_ref == $ref and .artifact_name == $name and .input_manifest_sha256 == $manifest_sha' \
+            PROMOTION_METADATA.json >/dev/null
+          echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
+          echo "artifact_digest=sha256:$artifact_digest" >> "$GITHUB_OUTPUT"
+          echo "input_dir=$RUNNER_TEMP/validation-input" >> "$GITHUB_OUTPUT"
+
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0"
 
-      - name: Prepare Gradle inputs
+      - name: Download and verify pinned bundletool before secrets are exposed
         run: |
-          chmod +x gradlew
-          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+          set -euo pipefail
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            -o "$BUNDLETOOL"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$BUNDLETOOL" | sha256sum --check -
+          cp tools/ci/verify_aab_signature_coverage.py "$RUNNER_TEMP/verify_aab_signature_coverage.py"
+          chmod 500 "$RUNNER_TEMP/verify_aab_signature_coverage.py"
 
-      - name: Assemble and verify production artifacts
+      - name: Prepare AAB for a single production signature before secrets are exposed
+        env:
+          INPUT_DIR: ${{ steps.validation-artifact.outputs.input_dir }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/prepare_aab_for_resigning.py "$INPUT_DIR/app-release.aab" "$RUNNER_TEMP/app-release-unsigned.aab"
+          bash tools/ci/verify_release_metadata.sh "$INPUT_DIR/app-release.apk"
+          java -jar "$RUNNER_TEMP/bundletool-all-1.18.3.jar" validate --bundle="$INPUT_DIR/app-release.aab"
+          java -jar "$RUNNER_TEMP/bundletool-all-1.18.3.jar" dump manifest --bundle="$INPUT_DIR/app-release.aab" --module=base > "$RUNNER_TEMP/input-base-manifest.xml"
+          python3 - "$RUNNER_TEMP/input-base-manifest.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          sdk = root.find("uses-sdk")
+          actual = {"package": root.attrib.get("package", ""), "versionName": root.attrib.get(android + "versionName", ""), "versionCode": root.attrib.get(android + "versionCode", ""), "minSdkVersion": sdk.attrib.get(android + "minSdkVersion", "") if sdk is not None else "", "targetSdkVersion": sdk.attrib.get(android + "targetSdkVersion", "") if sdk is not None else ""}
+          expected = {"package": "ru.zavorateam.daylightclock.vkmpzq", "versionName": "0.912.2026", "versionCode": "2", "minSdkVersion": "24", "targetSdkVersion": "37"}
+          assert actual == expected, f"AAB release identity mismatch: {actual}"
+          print("Input AAB release identity PASS")
+          PY
+
+      - name: Re-sign promoted APK and AAB with the durable production key (no Gradle)
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/daylight-production.jks
           KEYSTORE_BASE64: ${{ secrets.DAYLIGHT_UPLOAD_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.DAYLIGHT_UPLOAD_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.DAYLIGHT_UPLOAD_KEY_PASSWORD }}
           EXPECTED_CERT_SHA256: ${{ vars.DAYLIGHT_UPLOAD_CERT_SHA256 }}
+          INPUT_DIR: ${{ steps.validation-artifact.outputs.input_dir }}
         run: |
           set -euo pipefail
           cleanup_keystore() { rm -f "$KEYSTORE_PATH"; }
@@ -690,49 +839,107 @@ jobs:
           test -n "$EXPECTED_CERT_SHA256"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
-          ACTUAL_CERT_SHA256="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias upload | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          ACTUAL_CERT_SHA256="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass:env STORE_PASSWORD -alias upload | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           PINNED_CERT_SHA256="$(tr -d ':' <<<"$EXPECTED_CERT_SHA256" | tr '[:lower:]' '[:upper:]')"
           [[ "$PINNED_CERT_SHA256" =~ ^[A-F0-9]{64}$ ]]
           test "$ACTUAL_CERT_SHA256" = "$PINNED_CERT_SHA256"
-          ./gradlew :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --no-daemon --max-workers=2 --stacktrace
-          bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/release/app-release.apk
-          bash tools/ci/verify_aab_metadata.sh app/build/outputs/bundle/release/app-release.aab
-          bash tools/ci/verify_signatures.sh app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
-          printf 'SHA-256: %s\n' "$PINNED_CERT_SHA256" > PRODUCTION_SIGNER_SHA256.txt
-          {
-            printf 'tag=%s\nsource_sha=%s\nworkflow_run_id=%s\nworkflow_run_attempt=%s\n' \
-              "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
-            printf 'production_signer_sha256=%s\n' "$PINNED_CERT_SHA256"
-          } > BUILD_METADATA.txt
-          sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab build/reports/cyclonedx/bom.json PRODUCTION_SIGNER_SHA256.txt BUILD_METADATA.txt > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$BUILD_TOOLS/apksigner" && test -x "$BUILD_TOOLS/zipalign"
+          mkdir -p release-output
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$INPUT_DIR/app-release.apk" "$RUNNER_TEMP/app-release-aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE_PATH" --ks-key-alias upload \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out release-output/app-release.apk "$RUNNER_TEMP/app-release-aligned.apk"
+          jarsigner -keystore "$KEYSTORE_PATH" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+            -digestalg SHA-256 \
+            -signedjar release-output/app-release.aab "$RUNNER_TEMP/app-release-unsigned.aab" upload
+          cp "$INPUT_DIR/bom.json" release-output/bom.json
+          printf 'SHA-256: %s\n' "$PINNED_CERT_SHA256" > release-output/PRODUCTION_SIGNER_SHA256.txt
+          unset KEYSTORE_BASE64 STORE_PASSWORD KEY_PASSWORD
 
-      - name: Verify production SHA-256 manifest
-        run: sha256sum --check SHA256SUMS.txt
+      - name: Verify final APK/AAB signatures, complete AAB coverage and bundletool validation
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.DAYLIGHT_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          PINNED_CERT_SHA256="$(tr -d ':' <<<"$EXPECTED_CERT_SHA256" | tr '[:lower:]' '[:upper:]')"
+          [[ "$PINNED_CERT_SHA256" =~ ^[A-F0-9]{64}$ ]]
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/zipalign" -c -v 4 release-output/app-release.apk
+          APK_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs release-output/app-release.apk)"
+          grep -q '^Number of signers: 1$' <<<"$APK_OUTPUT"
+          grep -q 'Verified using v2 scheme.*true' <<<"$APK_OUTPUT"
+          grep -q 'Verified using v3 scheme.*true' <<<"$APK_OUTPUT"
+          APK_FINGERPRINT="$(sed -nE 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$APK_OUTPUT" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          test "$APK_FINGERPRINT" = "$PINNED_CERT_SHA256"
+          APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -print | sort -V | tail -n 1)"
+          test -x "$APKANALYZER"
+          test "$("$APKANALYZER" manifest application-id release-output/app-release.apk)" = "ru.zavorateam.daylightclock.vkmpzq"
+          test "$("$APKANALYZER" manifest version-name release-output/app-release.apk)" = "0.912.2026"
+          test "$("$APKANALYZER" manifest version-code release-output/app-release.apk)" = "2"
+          test "$("$APKANALYZER" manifest min-sdk release-output/app-release.apk)" = "24"
+          test "$("$APKANALYZER" manifest target-sdk release-output/app-release.apk)" = "37"
+          jarsigner -verify -verbose -certs release-output/app-release.aab > "$RUNNER_TEMP/aab-verify.txt" 2>&1
+          grep -q 'jar verified' "$RUNNER_TEMP/aab-verify.txt"
+          AAB_FINGERPRINT="$(keytool -printcert -jarfile release-output/app-release.aab | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          test "$AAB_FINGERPRINT" = "$PINNED_CERT_SHA256"
+          # The tested helper was copied to RUNNER_TEMP before signing secrets were exposed.
+          python3 "$RUNNER_TEMP/verify_aab_signature_coverage.py" release-output/app-release.aab --verification-output "$RUNNER_TEMP/aab-verify.txt"
+          java -jar "$RUNNER_TEMP/bundletool-all-1.18.3.jar" validate --bundle=release-output/app-release.aab
+          java -jar "$RUNNER_TEMP/bundletool-all-1.18.3.jar" dump manifest --bundle=release-output/app-release.aab --module=base > "$RUNNER_TEMP/base-manifest.xml"
+          python3 - "$RUNNER_TEMP/base-manifest.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          sdk = root.find("uses-sdk")
+          actual = {"package": root.attrib.get("package", ""), "versionName": root.attrib.get(android + "versionName", ""), "versionCode": root.attrib.get(android + "versionCode", ""), "minSdkVersion": sdk.attrib.get(android + "minSdkVersion", "") if sdk is not None else "", "targetSdkVersion": sdk.attrib.get(android + "targetSdkVersion", "") if sdk is not None else ""}
+          expected = {"package": "ru.zavorateam.daylightclock.vkmpzq", "versionName": "0.912.2026", "versionCode": "2", "minSdkVersion": "24", "targetSdkVersion": "37"}
+          assert actual == expected, f"AAB release identity mismatch: {actual}"
+          print("AAB release identity PASS")
+          PY
+
+      - name: Write final build metadata and regenerate production checksums
+        env:
+          VALIDATION_ARTIFACT_ID: ${{ steps.validation-artifact.outputs.artifact_id }}
+          VALIDATION_ARTIFACT_DIGEST: ${{ steps.validation-artifact.outputs.artifact_digest }}
+          EXPECTED_CERT_SHA256: ${{ vars.DAYLIGHT_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          {
+            printf 'tag=%s\nsource_sha=%s\nsource_ref=%s\nworkflow_run_id=%s\nworkflow_run_attempt=%s\n' \
+              "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REF" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'validation_artifact_id=%s\nvalidation_artifact_digest=%s\n' \
+              "$VALIDATION_ARTIFACT_ID" "$VALIDATION_ARTIFACT_DIGEST"
+            printf 'production_signer_sha256=%s\n' "$(tr -d ':' <<<"$EXPECTED_CERT_SHA256" | tr '[:lower:]' '[:upper:]')"
+          } > release-output/BUILD_METADATA.txt
+          (cd release-output && sha256sum app-release.apk app-release.aab bom.json \
+            PRODUCTION_SIGNER_SHA256.txt BUILD_METADATA.txt > SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
 
       - name: Attest production artifacts
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/bundle/release/app-release.aab
-            build/reports/cyclonedx/bom.json
-            PRODUCTION_SIGNER_SHA256.txt
-            BUILD_METADATA.txt
-            SHA256SUMS.txt
-          sbom-path: build/reports/cyclonedx/bom.json
+            release-output/app-release.apk
+            release-output/app-release.aab
+            release-output/bom.json
+            release-output/PRODUCTION_SIGNER_SHA256.txt
+            release-output/BUILD_METADATA.txt
+            release-output/SHA256SUMS.txt
+          sbom-path: release-output/bom.json
 
       - name: Verify production artifact provenance
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for artifact in \
-            app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/bundle/release/app-release.aab \
-            build/reports/cyclonedx/bom.json \
-            PRODUCTION_SIGNER_SHA256.txt \
-            BUILD_METADATA.txt \
-            SHA256SUMS.txt; do
+            release-output/app-release.apk \
+            release-output/app-release.aab \
+            release-output/bom.json \
+            release-output/PRODUCTION_SIGNER_SHA256.txt \
+            release-output/BUILD_METADATA.txt \
+            release-output/SHA256SUMS.txt; do
             gh attestation verify "$artifact" \
               --repo zavorateam/daylight \
               --signer-workflow github.com/zavorateam/daylight/.github/workflows/android-ci.yml \
@@ -754,12 +961,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/bundle/release/app-release.aab \
-            build/reports/cyclonedx/bom.json \
-            PRODUCTION_SIGNER_SHA256.txt \
-            BUILD_METADATA.txt \
-            SHA256SUMS.txt \
+            release-output/app-release.apk \
+            release-output/app-release.aab \
+            release-output/bom.json \
+            release-output/PRODUCTION_SIGNER_SHA256.txt \
+            release-output/BUILD_METADATA.txt \
+            release-output/SHA256SUMS.txt \
             --title "Daylight Clock 0.912.2026 — VERIFIED PRODUCTION RELEASE" \
             --notes-file docs/releases/0.912.2026.md \
             --verify-tag

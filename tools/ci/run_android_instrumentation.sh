@@ -39,6 +39,19 @@ restore_platform_permissions() {
     return 0
   fi
 
+  if ! adb get-state >/dev/null 2>&1; then
+    echo "ADB device is unavailable while restoring instrumentation permissions" >&2
+    return 1
+  fi
+  if ! adb shell pm list packages "$package_name" | grep -Fxq "package:$package_name"; then
+    # Gradle may uninstall the target APK after connectedDebugAndroidTest. Android
+    # removes its runtime grants and package-scoped app-ops as part of uninstall.
+    adb shell settings delete global daylight_ci_restore_post_notifications || return 1
+    adb shell settings delete global daylight_ci_restore_exact_alarm_app_op || return 1
+    echo "Target APK was uninstalled after instrumentation; Android reset its package-scoped permission/app-op state"
+    return 0
+  fi
+
   if [ -n "$post_notifications" ] && [ "$post_notifications" != "null" ]; then
     case "$post_notifications" in
       true)
