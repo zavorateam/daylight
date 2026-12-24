@@ -1463,6 +1463,77 @@ class AlarmDeliveryReliabilityRobolectricTest {
         repo.deleteAlarm(9101L)
     }
 
+
+    @Test
+    fun activeAlarmStateStore_recoversFromWrongPreferenceTypesWithoutRestoringRing() {
+        val corruptions: List<(SharedPreferences.Editor) -> SharedPreferences.Editor> = listOf(
+            { it.putString("alarm_id", "not-a-long") },
+            { it.putString("started_epoch_ms", "not-a-long") },
+            { it.putString("generation_token", "not-a-long") },
+            { it.putString("boot_count", "not-an-int") },
+            { it.putString("snooze_minutes", "not-an-int") },
+            { it.putString("is_snooze", "not-a-boolean") },
+            { it.putString("vibration", "not-a-boolean") },
+            { it.putLong("phase", 99L) },
+            { it.putInt("label", 7) },
+            { it.putBoolean("audio_status", true) },
+            { it.putInt("last_error", 8) }
+        )
+        val prefs = context.getSharedPreferences("daylight_active_alarm_state", Context.MODE_PRIVATE)
+
+        corruptions.forEachIndexed { index, corrupt ->
+            ActiveAlarmStateStore.clearAll(context, ActiveAlarmPhase.IDLE)
+            ActiveAlarmStateStore.markRinging(
+                context,
+                ActiveAlarmRecord(
+                    alarmId = 70_000L + index,
+                    label = "Corrupt preference fixture",
+                    startedAtEpochMs = System.currentTimeMillis(),
+                    startedAtElapsedMs = android.os.SystemClock.elapsedRealtime(),
+                    triggerEpochMs = System.currentTimeMillis(),
+                    generationToken = 80_000L + index
+                )
+            )
+            assertTrue("corruption fixture must be committed", corrupt(prefs.edit()).commit())
+
+            val recovered = ActiveAlarmStateStore.read(context)
+            assertFalse("malformed key must never restore a ringing owner", recovered.isRinging)
+            assertEquals(ActiveAlarmPhase.IDLE, recovered.phase)
+            assertEquals(ActiveAlarmAudioStatus.ERROR, recovered.audioStatus)
+            assertEquals("Malformed persisted active alarm state", recovered.lastError)
+        }
+    }
+
+    @Test
+    fun activeAlarmStateStore_rejectsUnknownEnumsAndOutOfRangePersistedValues() {
+        val prefs = context.getSharedPreferences("daylight_active_alarm_state", Context.MODE_PRIVATE)
+        val active = ActiveAlarmStateStore.markRinging(
+            context,
+            ActiveAlarmRecord(
+                alarmId = 70_100L,
+                label = "Unknown enum fixture",
+                startedAtEpochMs = System.currentTimeMillis(),
+                startedAtElapsedMs = android.os.SystemClock.elapsedRealtime(),
+                triggerEpochMs = System.currentTimeMillis(),
+                generationToken = 80_100L
+            )
+        )
+        assertTrue(prefs.edit().putString("phase", "RINGING_BUT_UNKNOWN").commit())
+        val unknownPhase = ActiveAlarmStateStore.read(context)
+        assertFalse(unknownPhase.isRinging)
+        assertEquals(ActiveAlarmPhase.IDLE, unknownPhase.phase)
+
+        ActiveAlarmStateStore.clearAll(context, ActiveAlarmPhase.IDLE)
+        ActiveAlarmStateStore.markRinging(
+            context,
+            active.copy(alarmId = 70_101L, generationToken = 80_101L, volume = 101)
+        )
+        val invalidRange = ActiveAlarmStateStore.read(context)
+        assertFalse(invalidRange.isRinging)
+        assertEquals(ActiveAlarmPhase.IDLE, invalidRange.phase)
+        assertEquals(ActiveAlarmAudioStatus.ERROR, invalidRange.audioStatus)
+    }
+
     @Test
     fun notificationActionIntent_targetsAlarmReceiverWithToken() {
         val nm = context.getSystemService(NotificationManager::class.java)
