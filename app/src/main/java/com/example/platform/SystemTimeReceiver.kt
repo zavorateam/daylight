@@ -27,7 +27,8 @@ private fun postTimerScheduleFailureNotification(
     notificationManager: NotificationManager?,
     timer: TimerItem
 ) {
-    if (!canPostTimerNotification(context, notificationManager)) return
+    val manager = notificationManager ?: return
+    if (!canPostTimerNotification(context, manager)) return
     val openIntent = Intent(context, MainActivity::class.java).apply {
         putExtra(TimerReceiver.EXTRA_OPEN_TIMER_ID, timer.id)
         flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
@@ -47,7 +48,7 @@ private fun postTimerScheduleFailureNotification(
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .build()
     runCatching {
-        notificationManager.notify(NotificationChannels.TIMER_NOTIFICATION_BASE_ID + timer.id.toInt(), notification)
+        manager.notify(NotificationChannels.TIMER_NOTIFICATION_BASE_ID + timer.id.toInt(), notification)
     }
 }
 
