@@ -21,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # CodeQL reads the repository and uploads SARIF only on push/tag; PR analysis is intentionally no-upload.
+    # Tests, coverage reporting and SBOM generation only read repository source; no write token is needed.
+    # The emulator test job reads source and runs instrumentation; it does not publish repository artifacts or metadata.
+    # This job validates release packages and uploads workflow artifacts only; it does not create a GitHub Release.
     permissions:
       contents: read
     steps:
