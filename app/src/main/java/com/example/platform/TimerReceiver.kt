@@ -124,7 +124,8 @@ class TimerReceiver : BroadcastReceiver() {
         timerId: Long,
         notificationItem: NotificationItem
     ): Boolean {
-        if (!canPostTimerNotification(context, notifManager)) return false
+        val manager = notifManager ?: return false
+        if (!canPostTimerNotification(context, manager)) return false
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(EXTRA_OPEN_TIMER_ID, timerId)
@@ -172,7 +173,7 @@ class TimerReceiver : BroadcastReceiver() {
             .build()
 
         return runCatching {
-            notifManager.notify(NotificationChannels.TIMER_NOTIFICATION_BASE_ID + timerId.toInt(), notification)
+            manager.notify(NotificationChannels.TIMER_NOTIFICATION_BASE_ID + timerId.toInt(), notification)
             true
         }.getOrDefault(false)
     }
