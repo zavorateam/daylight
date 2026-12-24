@@ -714,7 +714,7 @@
     <string name="widget_timeline_title">Day timeline</string>
     <string name="alarm_add_wake_card">Add Daylight Wake-up alarm</string>
     <string name="alarm_delivery_unverified_title">Alarm delivery could not be verified</string>
-    <string name="alarm_delivery_unverified_message">Daylight could not read this alarm's saved settings when it was due. The alarm was not started. Open the app and check its schedule.</string>
+    <string name="alarm_delivery_unverified_message">Daylight could not read the saved settings for this alarm when it was due. The alarm was not started. Open the app and check its schedule.</string>
     <string name="widget_solar_dawn">Dawn</string>
     <string name="widget_solar_dusk">Dusk</string>
     <string name="alarm_quest_title">Quest challenge</string>
