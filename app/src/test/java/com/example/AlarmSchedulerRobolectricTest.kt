@@ -408,8 +408,8 @@ class AlarmSchedulerRobolectricTest {
 }
 
 private class MissingAlarmManagerContext(base: Context) : ContextWrapper(base) {
-    override fun <T : Any?> getSystemService(serviceClass: Class<T>): T? =
-        if (serviceClass == AlarmManager::class.java) null else super.getSystemService(serviceClass)
+    override fun getSystemService(name: String): Any? =
+        if (name == Context.ALARM_SERVICE) null else super.getSystemService(name)
 }
 
 @Implements(AlarmManager::class)
