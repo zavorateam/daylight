@@ -27,10 +27,14 @@ android {
     versionCode = 2
     versionName = "0.912.2026"
     buildConfigField("String", "RELEASE_VERIFICATION_CODE", "\"1840211008517482140\"")
-    manifestPlaceholders["updateInstallPermissionNode"] =
-      if (providers.gradleProperty("playDistribution").orNull == "true") "remove" else "merge"
-
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  // Distribution is explicit: only sideload artifacts may request APK package installation.
+  flavorDimensions += "distribution"
+  productFlavors {
+    create("sideload") { dimension = "distribution" }
+    create("play") { dimension = "distribution" }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -163,7 +167,7 @@ dependencies {
 // Device instrumentation is validated in a separate CI emulator job; Kover does not instrument it.
 kover {
   reports {
-    variant("debug") {
+    variant("sideloadDebug") {
       xml {
         xmlFile = layout.buildDirectory.file("reports/kover/reportDebug.xml").get().asFile
       }
@@ -183,7 +187,7 @@ kover {
 
 // The release SBOM must describe the actual release runtime/compile graph, not test tooling.
 tasks.named<CyclonedxDirectTask>("cyclonedxDirectBom") {
-  includeConfigs.set(listOf("releaseRuntimeClasspath", "releaseCompileClasspath"))
+  includeConfigs.set(listOf("sideloadReleaseRuntimeClasspath", "sideloadReleaseCompileClasspath"))
   testConfigs.set(emptyList())
   projectType.set(Component.Type.APPLICATION)
   failOnUnresolvedDependencies.set(true)

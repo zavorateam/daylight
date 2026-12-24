@@ -61,16 +61,16 @@ jobs:
         id: unit-and-coverage
         run: >-
           ./gradlew
-          :app:testDebugUnitTest
-          :app:compileDebugAndroidTestKotlin
-          :app:koverXmlReportDebug
-          :app:koverHtmlReportDebug
+          :app:testSideloadDebugUnitTest
+          :app:compileSideloadDebugAndroidTestKotlin
+          :app:koverXmlReportSideloadDebug
+          :app:koverHtmlReportSideloadDebug
           cyclonedxBom
           --rerun-tasks --no-build-cache
           --no-daemon --max-workers=2 --stacktrace
 
       - name: Enforce Kover line, instruction and branch thresholds
-        run: ./gradlew :app:koverVerifyDebug --no-daemon --max-workers=2 --stacktrace
+        run: ./gradlew :app:koverVerifySideloadDebug --no-daemon --max-workers=2 --stacktrace
 
       - name: Enforce 100% method coverage from JaCoCo-compatible XML
         run: python3 tools/ci/verify_coverage.py app/build/reports/kover/reportDebug.xml
@@ -84,8 +84,8 @@ jobs:
         with:
           name: daylight-ci-test-coverage-sbom-${{ github.sha }}
           path: |
-            app/build/reports/tests/testDebugUnitTest/
-            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testSideloadDebugUnitTest/
+            app/build/test-results/testSideloadDebugUnitTest/
             app/build/reports/kover/
             build/reports/cyclonedx/
           if-no-files-found: warn
@@ -230,7 +230,7 @@ jobs:
 
       - name: Build Kotlin sources for CodeQL extraction
         if: matrix.language == 'java-kotlin'
-        run: ./gradlew :app:compileDebugKotlin --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
+        run: ./gradlew :app:compileSideloadDebugKotlin --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
 
       - name: Analyze and upload CodeQL results
         # SARIF upload needs a writable token; only trusted repository pushes (branch/tag) qualify.
@@ -615,11 +615,18 @@ jobs:
           KEY_PASSWORD: ${{ steps.validation-key.outputs.store_password }}
           EXPECTED_CERT_SHA256: ${{ steps.validation-key.outputs.cert_sha256 }}
         run: |
-          ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:lintVitalRelease cyclonedxBom --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
-          bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/release/app-release.apk
-          bash tools/ci/verify_aab_metadata.sh app/build/outputs/bundle/release/app-release.aab
-          bash tools/ci/verify_signatures.sh app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
-          sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab build/reports/cyclonedx/bom.json > SHA256SUMS.txt
+          ./gradlew :app:assembleSideloadDebug :app:assembleSideloadRelease :app:bundleSideloadRelease :app:lintVitalSideloadRelease :app:assemblePlayRelease :app:bundlePlayRelease :app:lintVitalPlayRelease cyclonedxBom --rerun-tasks --no-build-cache --no-daemon --max-workers=2 --stacktrace
+          APK_ANALYZER="$(find "$ANDROID_HOME" -type f -name apkanalyzer | sort -V | tail -n 1)"
+          test -x "$APK_ANALYZER"
+          "$APK_ANALYZER" manifest permissions app/build/outputs/apk/sideload/release/app-sideload-release.apk | grep -Fq android.permission.REQUEST_INSTALL_PACKAGES
+          if "$APK_ANALYZER" manifest permissions app/build/outputs/apk/play/release/app-play-release.apk | grep -Fq android.permission.REQUEST_INSTALL_PACKAGES; then
+            echo "Play APK unexpectedly requests REQUEST_INSTALL_PACKAGES" >&2
+            exit 1
+          fi
+          bash tools/ci/verify_release_metadata.sh app/build/outputs/apk/sideload/release/app-sideload-release.apk
+          bash tools/ci/verify_aab_metadata.sh app/build/outputs/bundle/sideloadRelease/app-sideload-release.aab
+          bash tools/ci/verify_signatures.sh app/build/outputs/apk/sideload/release/app-sideload-release.apk app/build/outputs/bundle/sideloadRelease/app-sideload-release.aab
+          sha256sum app/build/outputs/apk/sideload/release/app-sideload-release.apk app/build/outputs/bundle/sideloadRelease/app-sideload-release.aab build/reports/cyclonedx/bom.json > SHA256SUMS.txt
           cat SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
 
@@ -631,8 +638,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p promotion
-          cp app/build/outputs/apk/release/app-release.apk promotion/app-release.apk
-          cp app/build/outputs/bundle/release/app-release.aab promotion/app-release.aab
+          cp app/build/outputs/apk/sideload/release/app-sideload-release.apk promotion/app-release.apk
+          cp app/build/outputs/bundle/sideloadRelease/app-sideload-release.aab promotion/app-release.aab
           cp build/reports/cyclonedx/bom.json promotion/bom.json
           (
             cd promotion

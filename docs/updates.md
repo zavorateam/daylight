@@ -14,7 +14,7 @@ The historical `v0.911.2026` APK used a temporary CI signing key that was delete
 
 ## Distribution routing
 
-The updater identifies Google Play installations using the package installer identity `com.android.vending`. Those installations are sent to the Play Store-managed app details/update flow and never download a GitHub APK. Other installations use the GitHub sideload channel. Build a Play-distributed artifact with `-PplayDistribution=true`; this removes `REQUEST_INSTALL_PACKAGES` from that artifact's merged manifest while retaining runtime Play Store routing. Sideload builds keep the permission for the explicit Android installer flow.
+The updater identifies Google Play installations using the package installer identity `com.android.vending`. Those installations are sent to the Play Store-managed app details/update flow and never download a GitHub APK. Other installations use the GitHub sideload channel. Build a Play-distributed artifact with `:app:bundlePlayRelease`; its flavor manifest does not declare `REQUEST_INSTALL_PACKAGES`. Sideload artifacts are built with `:app:bundleSideloadRelease` and include the permission needed for the explicit Android installer flow. The CI release pipeline signs and publishes only the sideload flavor.
 
 The sideload installer uses an app-private `FileProvider` URI and Android's package installer. On Android 8.0 and later, if this app is not allowed to request package installs, the user is sent to the per-app unknown-source settings page first. The user must return and explicitly continue; Android remains responsible for final installation confirmation. The app never installs silently or restarts itself.
 

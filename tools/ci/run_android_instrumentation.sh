@@ -154,7 +154,7 @@ adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb shell input keyevent 82 || true
 
-if ! ./gradlew :app:connectedDebugAndroidTest --no-daemon --max-workers=2 --stacktrace; then
+if ! ./gradlew :app:connectedSideloadDebugAndroidTest --no-daemon --max-workers=2 --stacktrace; then
   adb logcat -d -v threadtime > "${RUNNER_TEMP:-/tmp}/daylight-instrumentation-logcat.txt" || true
   tail -n 500 "${RUNNER_TEMP:-/tmp}/daylight-instrumentation-logcat.txt" || true
   tail -n 200 "$emulator_log" || true
