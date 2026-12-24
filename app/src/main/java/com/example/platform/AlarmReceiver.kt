@@ -322,7 +322,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
             } finally {
                 try {
-                    pendingResult.finish()
+                    pendingResult?.finish()
                 } finally {
                     onReceiverFinishedForTest()
                 }
