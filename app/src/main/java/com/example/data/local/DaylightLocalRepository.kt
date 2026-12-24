@@ -129,12 +129,6 @@ class DaylightLocalRepository(
         completedAtEpochMs: Long,
         label: String
     ) {
-        val updated = timer.copy(
-            running = false,
-            remainingSeconds = 0,
-            endElapsedMs = null,
-            firedDeadlineEpochMs = timer.deadlineEpochMs
-        )
         val deadline = timer.deadlineEpochMs ?: return
         db.withTransaction {
             // This conditional UPDATE is the durable compare-and-set claim. Concurrent
