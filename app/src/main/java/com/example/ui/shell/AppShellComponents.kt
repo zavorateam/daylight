@@ -1,7 +1,7 @@
 package com.example.ui.shell
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateFloatAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -343,6 +343,7 @@ fun BottomNavigation(
             BoxWithConstraintsForNavigation(
                 visibleTabs = visibleTabs,
                 itemHeight = itemHeight,
+                showLabels = showLabels,
                 indicatorPosition = indicatorPosition,
                 showIndicator = selectedIndex >= 0 || isFloating,
                 isFloating = isFloating,
@@ -359,6 +360,7 @@ fun BottomNavigation(
 private fun BoxWithConstraintsForNavigation(
     visibleTabs: List<PrimaryTab>,
     itemHeight: Dp,
+    showLabels: Boolean,
     indicatorPosition: Float,
     showIndicator: Boolean,
     isFloating: Boolean,
