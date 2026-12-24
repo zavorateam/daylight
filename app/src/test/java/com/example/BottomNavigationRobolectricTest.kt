@@ -51,11 +51,11 @@ class BottomNavigationRobolectricTest {
                 composeRule.runOnIdle { route = source.route }
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-                    val startX = size.width * (sourceIndex + 0.5f) / PrimaryTab.entries.size
-                    val endX = size.width * (targetIndex + 0.5f) / PrimaryTab.entries.size
-                    val centerY = size.height / 2f
+                    val startX = width * (sourceIndex + 0.5f) / PrimaryTab.entries.size
+                    val endX = width * (targetIndex + 0.5f) / PrimaryTab.entries.size
+                    val centerY = height / 2f
                     down(Offset(startX, centerY))
-                    moveTo(Offset(endX, centerY), durationMillis = 180)
+                    moveTo(Offset(endX, centerY), delayMillis = 180)
                     up()
                 }
                 composeRule.waitForIdle()
@@ -104,24 +104,24 @@ class BottomNavigationRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-            down(Offset(size.width * 0.625f, size.height / 2f))
-            moveTo(Offset(-24f, size.height / 2f), durationMillis = 180)
+            down(Offset(width * 0.625f, height / 2f))
+            moveTo(Offset(-24f, height / 2f), delayMillis = 180)
             up()
         }
         composeRule.waitForIdle()
         assertEquals(AppRoute.TIMERS, route)
 
         composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-            down(Offset(size.width * 0.625f, size.height / 2f))
-            moveTo(Offset(size.width * 0.625f, -24f), durationMillis = 180)
+            down(Offset(width * 0.625f, height / 2f))
+            moveTo(Offset(width * 0.625f, -24f), delayMillis = 180)
             up()
         }
         composeRule.waitForIdle()
         assertEquals(AppRoute.TIMERS, route)
 
         composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-            down(Offset(size.width * 0.375f, size.height / 2f))
-            moveTo(Offset(size.width * 0.9f, size.height / 2f), durationMillis = 180)
+            down(Offset(width * 0.375f, height / 2f))
+            moveTo(Offset(width * 0.9f, height / 2f), delayMillis = 180)
             cancel()
         }
         composeRule.waitForIdle()
@@ -144,8 +144,8 @@ class BottomNavigationRobolectricTest {
             }
         }
         composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-            down(Offset(4f, size.height / 2f))
-            moveTo(Offset(size.width - 4f, size.height / 2f), durationMillis = 180)
+            down(Offset(4f, height / 2f))
+            moveTo(Offset(width - 4f, height / 2f), delayMillis = 180)
             up()
         }
         composeRule.waitForIdle()
@@ -168,8 +168,8 @@ class BottomNavigationRobolectricTest {
         }
         composeRule.onNodeWithTag("nav_tab_world").assertIsNotSelected()
         composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-            down(Offset(size.width * 0.125f, size.height / 2f))
-            moveTo(Offset(size.width * 0.875f, size.height / 2f), durationMillis = 180)
+            down(Offset(width * 0.125f, height / 2f))
+            moveTo(Offset(width * 0.875f, height / 2f), delayMillis = 180)
             up()
         }
         composeRule.waitForIdle()
@@ -192,8 +192,8 @@ class BottomNavigationRobolectricTest {
             }
         }
         composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-            down(Offset(size.width * 0.125f, size.height / 2f))
-            moveTo(Offset(size.width * 0.875f, size.height / 2f), durationMillis = 180)
+            down(Offset(width * 0.125f, height / 2f))
+            moveTo(Offset(width * 0.875f, height / 2f), delayMillis = 180)
             up()
         }
         composeRule.waitForIdle()
@@ -206,8 +206,8 @@ class BottomNavigationRobolectricTest {
         reduceMotion = false
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-            down(Offset(size.width * 0.875f, size.height / 2f))
-            moveTo(Offset(size.width * 0.125f, size.height / 2f), durationMillis = 180)
+            down(Offset(width * 0.875f, height / 2f))
+            moveTo(Offset(width * 0.125f, height / 2f), delayMillis = 180)
             up()
         }
         composeRule.waitForIdle()
