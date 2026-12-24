@@ -126,7 +126,6 @@ internal object UpdateDistributionPolicy {
         if (installerPackageName == "com.android.vending") UpdateDistributionChannel.GOOGLE_PLAY
         else UpdateDistributionChannel.GITHUB_SIDELOAD
 }
-}
 
 internal object UpdateSignerFingerprint {
     fun matches(actualSha256: String, trustedSha256: String): Boolean =
