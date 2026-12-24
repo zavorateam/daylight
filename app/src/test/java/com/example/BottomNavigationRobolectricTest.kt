@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.assertIsSelected
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.example.design.DaylightClockTheme
 import com.example.domain.AppRoute
@@ -83,7 +85,9 @@ class BottomNavigationRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(AppRoute.STOPWATCH, route)
         composeRule.onNodeWithTag("nav_tab_stopwatch").assertIsSelected()
-        composeRule.onNodeWithTag("nav_tab_world").performKeyInput { pressKey(Key.Enter) }
+        composeRule.onNodeWithTag("nav_tab_world")
+            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            .performKeyInput { pressKey(Key.Enter) }
         composeRule.waitForIdle()
         assertEquals(AppRoute.WORLD, route)
     }
@@ -112,17 +116,64 @@ class BottomNavigationRobolectricTest {
         assertEquals(AppRoute.TIMERS, route)
 
         composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
-            down(Offset(width * 0.625f, height / 2f))
-            moveTo(Offset(width * 0.625f, -24f), delayMillis = 180)
-            up()
-        }
-        composeRule.waitForIdle()
-        assertEquals(AppRoute.TIMERS, route)
-
-        composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
             down(Offset(width * 0.375f, height / 2f))
             moveTo(Offset(width * 0.9f, height / 2f), delayMillis = 180)
             cancel()
+        }
+        composeRule.waitForIdle()
+        assertEquals(AppRoute.TIMERS, route)
+    }
+
+    @Test
+    fun verticalMovementWithinTabBoundsCancelsDrag() {
+        var route by mutableStateOf(AppRoute.ALARMS)
+        composeRule.setContent {
+            DaylightClockTheme {
+                BottomNavigation(
+                    visibleTabs = PrimaryTab.entries,
+                    currentRoute = route,
+                    showLabels = true,
+                    reduceMotion = false,
+                    onSelectRoute = { route = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
+            val centerY = height / 2f
+            val endY = height - 1f
+            check(endY > centerY && endY < height)
+            down(Offset(width * 0.625f, centerY))
+            moveTo(Offset(width * 0.625f, endY), delayMillis = 180)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(AppRoute.ALARMS, route)
+    }
+
+    @Test
+    fun secondPointerDownAfterHorizontalSlopCancelsTabSelection() {
+        var route by mutableStateOf(AppRoute.TIMERS)
+        composeRule.setContent {
+            DaylightClockTheme {
+                BottomNavigation(
+                    visibleTabs = PrimaryTab.entries,
+                    currentRoute = route,
+                    showLabels = true,
+                    reduceMotion = false,
+                    onSelectRoute = { route = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_drag_surface").performTouchInput {
+            val firstStart = Offset(width * 0.375f, height / 2f)
+            val firstEnd = Offset(width * 0.875f, height / 2f)
+            down(pointerId = 0, position = firstStart)
+            moveTo(pointerId = 0, position = firstEnd, delayMillis = 180)
+            down(pointerId = 1, position = Offset(width * 0.125f, height / 2f))
+            up(pointerId = 0)
+            up(pointerId = 1)
         }
         composeRule.waitForIdle()
         assertEquals(AppRoute.TIMERS, route)

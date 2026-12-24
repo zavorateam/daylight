@@ -262,7 +262,7 @@ class WorldClockCityRemovalRobolectricTest {
         expectedHeightDp: Float
     ) {
         val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
-        val heightDp = node.fetchSemanticsNode().boundsInRoot.height / density
+        val heightDp = node.fetchSemanticsNode().size.height / density
         assertTrue(
             "unaffected Add city card should retain its $expectedHeightDp dp height (was $heightDp dp)",
             kotlin.math.abs(heightDp - expectedHeightDp) < 1f

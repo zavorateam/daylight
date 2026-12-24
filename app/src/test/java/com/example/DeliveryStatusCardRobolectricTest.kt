@@ -31,10 +31,13 @@ class DeliveryStatusCardRobolectricTest {
             onOpenAlarmChannelSettings = { settingsClicks++ }
         )
 
-        composeRule.onNodeWithText("BLOCKED").assertIsDisplayed()
         composeRule.onNodeWithText(
             ApplicationProvider.getApplicationContext<android.content.Context>()
-                .getString(R.string.delivery_notif_note)
+                .getString(R.string.delivery_alarm_channel_blocked)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            ApplicationProvider.getApplicationContext<android.content.Context>()
+                .getString(R.string.delivery_alarm_channel_blocked_note)
         ).assertIsDisplayed()
         composeRule.onNodeWithTag("delivery_open_alarm_channel_settings_button")
             .assertIsDisplayed()
@@ -50,10 +53,13 @@ class DeliveryStatusCardRobolectricTest {
             onOpenAlarmChannelSettings = { settingsClicks++ }
         )
 
-        composeRule.onNodeWithText("MIN / LOW importance").assertIsDisplayed()
         composeRule.onNodeWithText(
             ApplicationProvider.getApplicationContext<android.content.Context>()
-                .getString(R.string.delivery_full_screen_note)
+                .getString(R.string.delivery_alarm_channel_low_importance)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            ApplicationProvider.getApplicationContext<android.content.Context>()
+                .getString(R.string.delivery_alarm_channel_low_importance_note)
         ).assertIsDisplayed()
         composeRule.onNodeWithTag("delivery_open_alarm_channel_settings_button")
             .assertIsDisplayed()

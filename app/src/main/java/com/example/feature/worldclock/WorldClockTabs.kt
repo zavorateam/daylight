@@ -8,8 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -53,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.design.DaylightTheme
 import com.example.domain.WorldMode
+import kotlin.math.abs
 
 internal val worldModes = listOf(WorldMode.GLOBE, WorldMode.COMBINED, WorldMode.LIST)
 
@@ -108,28 +108,49 @@ fun WorldClockTabs(
                         if (finalIndex == null) return@awaitEachGesture
                         isPressed = true
                         try {
-                            val slopChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                            var accumulatedX = 0f
+                            var accumulatedY = 0f
+                            var dragStarted = false
+                            var completed = false
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.any { it.id != down.id && it.pressed }) {
+                                    finalIndex = null
+                                    completed = false
+                                    event.changes.forEach { it.consume() }
+                                    break
+                                }
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: break
+                                if (!change.pressed) {
+                                    completed = event.type == PointerEventType.Release
+                                    break
+                                }
+                                if (change.isConsumed) break
+
+                                accumulatedX += change.position.x - change.previousPosition.x
+                                accumulatedY += change.position.y - change.previousPosition.y
+                                if (!dragStarted) {
+                                    val touchSlop = viewConfiguration.touchSlop
+                                    if (abs(accumulatedY) > touchSlop && abs(accumulatedY) > abs(accumulatedX)) {
+                                        break
+                                    }
+                                    if (abs(accumulatedX) <= touchSlop || abs(accumulatedX) <= abs(accumulatedY)) {
+                                        continue
+                                    }
+                                    dragStarted = true
+                                    isDragging = true
+                                }
+
                                 change.consume()
                                 finalIndex = indexAt(change.position.x)
-                                isDragging = true
                                 dragPosition = finalIndex?.let {
                                     (change.position.x / (widthPx / worldModes.size))
                                         .coerceIn(0f, worldModes.lastIndex.toFloat())
                                 } ?: selectedIndex.toFloat()
                                 hoveredIndex = finalIndex
                             }
-                            if (slopChange != null) {
-                                val completed = horizontalDrag(down.id) { change ->
-                                    finalIndex = indexAt(change.position.x)
-                                    dragPosition = finalIndex?.let {
-                                        (change.position.x / (widthPx / worldModes.size))
-                                            .coerceIn(0f, worldModes.lastIndex.toFloat())
-                                    } ?: selectedIndex.toFloat()
-                                    hoveredIndex = finalIndex
-                                    change.consume()
-                                }
-                                if (completed) finalIndex?.let { onSelectMode(worldModes[it]) }
-                            }
+                            if (dragStarted && completed) finalIndex?.let { onSelectMode(worldModes[it]) }
                         } finally {
                             isPressed = false
                             isDragging = false

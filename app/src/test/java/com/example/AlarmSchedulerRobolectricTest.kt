@@ -58,13 +58,15 @@ class AlarmSchedulerRobolectricTest {
                 snoozeFirePendingIntent(ALARM_ID),
                 snoozeShowPendingIntent(ALARM_ID),
                 autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN),
+                autoStopPendingIntent(ALARM_ID, OTHER_AUTO_STOP_TOKEN),
                 timerPendingIntent(TIMER_ID)
             ).forEach { pendingIntent ->
-                alarmManager.cancel(pendingIntent)
-                pendingIntent.cancel()
+                runCatching { alarmManager.cancel(pendingIntent) }
+                runCatching { pendingIntent.cancel() }
             }
         } finally {
             ShadowAlarmManager.setCanScheduleExactAlarms(originalExactAlarmsAllowed)
+            FailingAlarmPermissionAndCancelShadow.permissionQueryFails = false
         }
     }
 
@@ -123,6 +125,162 @@ class AlarmSchedulerRobolectricTest {
         assertTrue("failed scheduling must leave no registered alarms", shadowAlarmManager.scheduledAlarms.isEmpty())
         assertNull(firePendingIntent(alarm.id))
         assertNull(showPendingIntent(alarm.id))
+    }
+
+    @Test
+    @Config(shadows = [FailingAllAlarmSchedulingShadow::class])
+    fun rejectedScheduling_cancelsPreExistingFireAndShowIdentitiesModifiedByUpdateCurrent() {
+        val alarm = sampleAlarm()
+        val fireBefore = PendingIntent.getBroadcast(
+            context,
+            10_000 + (alarm.id % 9_000L).toInt(),
+            Intent(context, AlarmReceiver::class.java).apply {
+                action = AlarmReceiver.ACTION_FIRE_ALARM
+                data = Uri.parse("daylight://alarm/${alarm.id}/fire")
+                putExtra(AlarmReceiver.EXTRA_TRIGGER_EPOCH_MS, NOW - 60_000L)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val showBefore = PendingIntent.getActivity(
+            context,
+            10_000 + (alarm.id % 9_000L).toInt(),
+            Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse("daylight://alarm/${alarm.id}/show/fire")
+                putExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID, alarm.id + 1L)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        assertEquals(fireBefore, firePendingIntent(alarm.id))
+        assertEquals(showBefore, showPendingIntent(alarm.id))
+
+        val result = AndroidAlarmScheduler(context).scheduleAlarm(alarm, NOW)
+
+        assertNull("rejected scheduling must be reported as unscheduled", result)
+        assertNull("FLAG_UPDATE_CURRENT-modified fire identity must be invalidated", firePendingIntent(alarm.id))
+        assertNull("FLAG_UPDATE_CURRENT-modified show identity must be invalidated", showPendingIntent(alarm.id))
+    }
+
+    @Test
+    @Config(shadows = [FailingAlarmPermissionAndCancelShadow::class])
+    fun exactAlarmPermissionQueryException_returnsNullBeforeMutatingPendingIntents() {
+        FailingAlarmPermissionAndCancelShadow.permissionQueryFails = true
+        val alarm = sampleAlarm()
+
+        val result = AndroidAlarmScheduler(context).scheduleAlarm(alarm, NOW)
+
+        assertNull("permission-query failure must be reported as unscheduled", result)
+        assertNull("new fire PendingIntent must be invalidated", firePendingIntent(alarm.id))
+        assertNull("new show PendingIntent must be invalidated", showPendingIntent(alarm.id))
+    }
+
+    @Test
+    @Config(shadows = [FailingAlarmPermissionAndCancelShadow::class])
+    fun exactAlarmPermissionQueryException_doesNotCancelPreExistingOrdinaryIdentities() {
+        FailingAlarmPermissionAndCancelShadow.permissionQueryFails = true
+        val alarm = sampleAlarm()
+        val fireBefore = PendingIntent.getBroadcast(
+            context,
+            10_000 + (alarm.id % 9_000L).toInt(),
+            Intent(context, AlarmReceiver::class.java).apply {
+                action = AlarmReceiver.ACTION_FIRE_ALARM
+                data = Uri.parse("daylight://alarm/${alarm.id}/fire")
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val showBefore = PendingIntent.getActivity(
+            context,
+            10_000 + (alarm.id % 9_000L).toInt(),
+            Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse("daylight://alarm/${alarm.id}/show/fire")
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        assertNull(AndroidAlarmScheduler(context).scheduleAlarm(alarm, NOW))
+
+        assertEquals("existing fire identity must remain valid", fireBefore, firePendingIntent(alarm.id))
+        assertEquals("existing show identity must remain valid", showBefore, showPendingIntent(alarm.id))
+        fireBefore.cancel()
+        showBefore.cancel()
+    }
+
+    @Test
+    @Config(shadows = [FailingAllAlarmSchedulingShadow::class])
+    fun cancelAlarmAndSnooze_bestEffortInvalidatesPendingIntentsWhenAlarmManagerCancelThrows() {
+        val alarm = sampleAlarm()
+        val fireIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_FIRE_ALARM
+            data = Uri.parse("daylight://alarm/${alarm.id}/fire")
+        }
+        val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_FIRE_ALARM
+            data = Uri.parse("daylight://alarm/${alarm.id}/snooze")
+        }
+        PendingIntent.getBroadcast(
+            context,
+            10_000 + (alarm.id % 9_000L).toInt(),
+            fireIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        PendingIntent.getBroadcast(
+            context,
+            20_000 + (alarm.id % 9_000L).toInt(),
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        assertNotNull(firePendingIntent(alarm.id))
+        assertNotNull(snoozeFirePendingIntent(alarm.id))
+
+        val scheduler = AndroidAlarmScheduler(context)
+        scheduler.cancelAlarm(alarm.id)
+
+        assertNull("cancelAlarm must invalidate fire PI even if AlarmManager.cancel throws", firePendingIntent(alarm.id))
+        assertNull("cancelAlarm's cancelSnooze path must invalidate snooze PI", snoozeFirePendingIntent(alarm.id))
+    }
+
+    @Test
+    @Config(shadows = [FailingAllAlarmSchedulingShadow::class])
+    fun cancelAlarmAutoStop_bestEffortInvalidatesOnlyRequestedGenerationWhenManagerCancelThrows() {
+        val requestedGeneration = AUTO_STOP_TOKEN
+        val otherGeneration = OTHER_AUTO_STOP_TOKEN
+        val requestedIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DISMISS_ALARM
+            data = Uri.parse("daylight://alarm/$ALARM_ID/auto-stop/$requestedGeneration")
+        }
+        val otherIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DISMISS_ALARM
+            data = Uri.parse("daylight://alarm/$ALARM_ID/auto-stop/$otherGeneration")
+        }
+        PendingIntent.getBroadcast(
+            context,
+            70_000 + (ALARM_ID % 9_000L).toInt(),
+            requestedIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        PendingIntent.getBroadcast(
+            context,
+            70_000 + (ALARM_ID % 9_000L).toInt(),
+            otherIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        assertNotNull(autoStopPendingIntent(ALARM_ID, requestedGeneration))
+        assertNotNull(autoStopPendingIntent(ALARM_ID, otherGeneration))
+
+        // The shadow throws from AlarmManager.cancel; this call must still invalidate
+        // only the URI identity associated with the requested generation token.
+        AndroidAlarmScheduler(context).cancelAlarmAutoStop(ALARM_ID, requestedGeneration)
+
+        assertNull(
+            "requested generation must be invalidated despite AlarmManager.cancel failure",
+            autoStopPendingIntent(ALARM_ID, requestedGeneration)
+        )
+        assertNotNull(
+            "a different generation token must retain its distinct PendingIntent identity",
+            autoStopPendingIntent(ALARM_ID, otherGeneration)
+        )
     }
 
     @Test
@@ -403,6 +561,7 @@ class AlarmSchedulerRobolectricTest {
         private const val ALARM_ID = 81_234L
         private const val NOW = 1_735_689_600_000L
         private const val AUTO_STOP_TOKEN = 7_654_321L
+        private const val OTHER_AUTO_STOP_TOKEN = 7_654_322L
         private const val TIMER_ID = 82_345L
     }
 }
@@ -430,6 +589,31 @@ class FailingAllAlarmSchedulingShadow : ShadowAlarmManager() {
     @Implementation
     override fun setAndAllowWhileIdle(type: Int, triggerAtMillis: Long, operation: PendingIntent) {
         throw SecurityException("Simulated inexact alarm rejection")
+    }
+
+    @Implementation
+    override fun cancel(operation: PendingIntent) {
+        throw SecurityException("Simulated AlarmManager cancellation failure")
+    }
+}
+
+@Implements(AlarmManager::class)
+class FailingAlarmPermissionAndCancelShadow : ShadowAlarmManager() {
+    @Implementation
+    fun canScheduleExactAlarms(): Boolean {
+        if (permissionQueryFails) {
+            throw SecurityException("Simulated exact-alarm permission query failure")
+        }
+        return true
+    }
+
+    @Implementation
+    override fun cancel(operation: PendingIntent) {
+        throw SecurityException("Simulated AlarmManager cancellation failure")
+    }
+
+    companion object {
+        var permissionQueryFails: Boolean = false
     }
 }
 

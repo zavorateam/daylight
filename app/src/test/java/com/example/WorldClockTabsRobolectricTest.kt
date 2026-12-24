@@ -27,6 +27,7 @@ import com.example.domain.WorldMode
 import com.example.feature.worldclock.WorldClockScreen
 import com.example.feature.worldclock.WorldClockTabs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +60,7 @@ class WorldClockTabsRobolectricTest {
     }
 
     @Test
-    fun dragOutsideAndVerticalGestureCancelWithoutNavigation() {
+    fun dragOutsideAndCancelledGestureDoNotNavigate() {
         var selections = 0
         setTabs(WorldMode.COMBINED, reduceMotion = false) { selections++ }
         val tabs = composeRule.onNodeWithTag("world_tabs_drag_surface")
@@ -70,13 +71,39 @@ class WorldClockTabsRobolectricTest {
         }
         tabs.performTouchInput {
             down(Offset(width * 0.5f, height / 2f))
-            moveTo(Offset(width * 0.5f, height + 36f), delayMillis = 180)
-            up()
-        }
-        tabs.performTouchInput {
-            down(Offset(width * 0.5f, height / 2f))
             moveTo(Offset(width * 0.84f, height / 2f), delayMillis = 180)
             cancel()
+        }
+        assertEquals(0, selections)
+        composeRule.onNodeWithTag("world_tab_combined").assertIsSelected()
+    }
+
+    @Test
+    fun verticalMovementWithinTabBoundsCancelsWithoutNavigation() {
+        var selections = 0
+        setTabs(WorldMode.GLOBE, reduceMotion = false) { selections++ }
+        composeRule.onNodeWithTag("world_tabs_drag_surface").performTouchInput {
+            val startY = height / 2f
+            val verticalY = height * 0.9f
+            assertTrue(verticalY < height.toFloat())
+            down(Offset(width * 0.5f, startY))
+            moveTo(Offset(width * 0.5f, verticalY), delayMillis = 180)
+            up()
+        }
+        assertEquals(0, selections)
+        composeRule.onNodeWithTag("world_tab_globe").assertIsSelected()
+    }
+
+    @Test
+    fun secondPointerDownAfterDragSlopCancelsWithoutSelecting() {
+        var selections = 0
+        setTabs(WorldMode.COMBINED, reduceMotion = false) { selections++ }
+        composeRule.onNodeWithTag("world_tabs_drag_surface").performTouchInput {
+            down(0, Offset(width * 0.16f, height / 2f))
+            moveTo(0, Offset(width * 0.84f, height / 2f), delayMillis = 180)
+            down(1, Offset(width * 0.16f, height / 2f))
+            up(0)
+            up(1)
         }
         assertEquals(0, selections)
         composeRule.onNodeWithTag("world_tab_combined").assertIsSelected()
@@ -123,6 +150,7 @@ class WorldClockTabsRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_mode_pager").performTouchInput {
             down(Offset(width * 0.8f, height / 2f))
+            moveTo(Offset(width * 0.65f, height / 2f), delayMillis = 80)
             moveTo(Offset(width * 0.2f, height / 2f), delayMillis = 400)
             up()
         }
@@ -147,6 +175,7 @@ class WorldClockTabsRobolectricTest {
         setWorldScreen(reduceMotion = true, currentMode = { mode }, onSelectMode = { mode = it })
         composeRule.onNodeWithTag("world_mode_pager").performTouchInput {
             down(Offset(width * 0.8f, height / 2f))
+            moveTo(Offset(width * 0.65f, height / 2f), delayMillis = 80)
             moveTo(Offset(width * 0.2f, height / 2f), delayMillis = 400)
             up()
         }

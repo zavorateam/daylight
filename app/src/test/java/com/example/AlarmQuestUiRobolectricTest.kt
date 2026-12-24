@@ -148,6 +148,7 @@ class AlarmQuestUiRobolectricTest {
             }
         }
         composeRule.onNodeWithTag("alarm_editor_quest_toggle").performClick()
+        composeRule.runOnIdle { assertTrue(draft.questEnabled) }
         composeRule.onNodeWithTag("alarm_editor_quest_hard").performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle {
             assertTrue(draft.questEnabled)

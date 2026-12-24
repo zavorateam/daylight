@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.view.WindowManager
 import com.example.platform.ActiveAlarmPhase
 import com.example.platform.ActiveAlarmRecord
@@ -15,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -166,14 +168,26 @@ class AlarmWindowPresentationRobolectricTest {
     }
 
     private fun assertPresentationFlagsEnabled() {
-        val flags = activity.window.attributes.flags
-        assertTrue(flags and WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED != 0)
-        assertTrue(flags and WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON != 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            val shadowActivity = shadowOf(activity)
+            assertTrue(shadowActivity.getShowWhenLocked())
+            assertTrue(shadowActivity.getTurnScreenOn())
+        } else {
+            val flags = activity.window.attributes.flags
+            assertTrue(flags and WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED != 0)
+            assertTrue(flags and WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON != 0)
+        }
     }
 
     private fun assertPresentationFlagsDisabled() {
-        val flags = activity.window.attributes.flags
-        assertFalse(flags and WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED != 0)
-        assertFalse(flags and WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON != 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            val shadowActivity = shadowOf(activity)
+            assertFalse(shadowActivity.getShowWhenLocked())
+            assertFalse(shadowActivity.getTurnScreenOn())
+        } else {
+            val flags = activity.window.attributes.flags
+            assertFalse(flags and WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED != 0)
+            assertFalse(flags and WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON != 0)
+        }
     }
 }

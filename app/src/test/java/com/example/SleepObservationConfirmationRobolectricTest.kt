@@ -136,7 +136,7 @@ class SleepObservationConfirmationRobolectricTest {
                 defaultConfig.copy(lastActivityOffsetMin = 8, useLastActivityObservation = true)
             )
         }
-        assertEquals(9, db.openHelper.readableDatabase.version)
+        assertEquals(10, db.openHelper.readableDatabase.version)
         val configColumns = db.openHelper.readableDatabase.query("PRAGMA table_info(wake_configs)")
         var confirmationColumnPresent = false
         while (configColumns.moveToNext()) {

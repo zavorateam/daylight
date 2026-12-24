@@ -4,8 +4,8 @@ import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.acos
 import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -32,7 +32,7 @@ data class SolarEvents(
 )
 
 /**
- * Pure JVM NOAA/Meeus solar event calculator for Day Timeline and Earth widgets (DL-080).
+ * Pure JVM Meeus solar event calculator for Day Timeline and Earth widgets (DL-080).
  * Uses the exact same solar declination & equation-of-time conventions as [TimeFormatting.computeSunDirection].
  * Handles DST transitions, IANA timezones, polar day/night, and invalid/unconfirmed coordinates.
  * Phase policy: civil twilight is bounded by -6° elevation; apparent sunrise/sunset by -0.833°.
@@ -69,31 +69,26 @@ object SolarEventsCalculator {
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
 
-        // Local noon used as reference to evaluate NOAA fractional year stably across DST changes
+        // Local noon provides a stable daily reference across DST transitions.
         val localNoonCal = Calendar.getInstance(tz).apply {
             clear()
             set(year, month - 1, day, 12, 0, 0)
         }
         val localNoonEpochMs = localNoonCal.timeInMillis
         val noonOffsetMin = tz.getOffset(localNoonCal.timeInMillis) / 60_000.0
-        val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
-        val daysInYear = cal.getActualMaximum(Calendar.DAY_OF_YEAR).coerceAtLeast(365)
-
-        val gamma = (2.0 * Math.PI / daysInYear) * (dayOfYear - 1)
-        val eqTimeMin = 229.18 * (
-            0.000075 +
-                0.001868 * cos(gamma) -
-                0.032077 * sin(gamma) -
-                0.014615 * cos(2.0 * gamma) -
-                0.040849 * sin(2.0 * gamma)
-            )
-        val declRad = 0.006918 -
-            0.399912 * cos(gamma) +
-            0.070257 * sin(gamma) -
-            0.006758 * cos(2.0 * gamma) +
-            0.000907 * sin(2.0 * gamma) -
-            0.002697 * cos(3.0 * gamma) +
-            0.00148 * sin(3.0 * gamma)
+        // Use the same Meeus solar vector as the Earth globe for declination and
+        // equation-of-time. Mixing NOAA declination here with the globe's Meeus
+        // vector can move an exact-pole observer across the -0.833° horizon band.
+        val noonSunVector = TimeFormatting.computeSunDirection(localNoonEpochMs)
+        val declRad = asin(noonSunVector.y.coerceIn(-1.0, 1.0))
+        val utcDayFractionHours = (
+            ((localNoonEpochMs % 86_400_000L) + 86_400_000L) % 86_400_000L
+            ) / 3_600_000.0
+        val subsolarLongitudeDeg = atan2(noonSunVector.x, noonSunVector.z) * RAD_TO_DEG
+        var equationOfTimeDeg = (12.0 - utcDayFractionHours) * 15.0 - subsolarLongitudeDeg
+        if (equationOfTimeDeg > 180.0) equationOfTimeDeg -= 360.0
+        if (equationOfTimeDeg < -180.0) equationOfTimeDeg += 360.0
+        val eqTimeMin = equationOfTimeDeg * 4.0
 
         val latRad = latitudeDeg * DEG_TO_RAD
         val zenithRad = OFFICIAL_ZENITH_DEG * DEG_TO_RAD

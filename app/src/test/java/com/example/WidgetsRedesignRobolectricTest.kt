@@ -133,22 +133,33 @@ class WidgetsRedesignRobolectricTest {
 
     @Test
     fun solarCalculator_exactPolesRespectApparentHorizonRefractionBand() {
-        fun polarState(month: Int, day: Int, latitude: Double) = SolarEventsCalculator.compute(
+        fun polarEvents(month: Int, day: Int, latitude: Double) = SolarEventsCalculator.compute(
             instantMillis = utcMillis(2026, month, day, 12, 0),
             latitudeDeg = latitude,
             longitudeDeg = 0.0,
             zoneId = "UTC",
             locationConfirmed = true
-        ).state
+        )
 
-        // At the exact pole, the sun is constant through the day. Within civil twilight
+        // At the exact pole, solar elevation is nearly constant through the day. Within civil twilight
         // but below apparent sunrise it is Dawn/Dusk, not a continuous polar night.
-        assertEquals(SolarState.DAWN, polarState(3, 19, 90.0))
-        assertEquals(SolarState.POLAR_DAY, polarState(3, 20, 90.0))
-        // In the southern hemisphere, +0.723° declination still leaves the sun
-        // above the apparent horizon; +1.118° moves it below that threshold.
-        assertEquals(SolarState.POLAR_DAY, polarState(3, 23, -90.0))
-        assertEquals(SolarState.DAWN, polarState(3, 24, -90.0))
+        // Phase, polar classification and event duration must use the same Meeus vector
+        // as the globe; a mixed NOAA/Meeus model gave contradictory DAY + zero-day length.
+        val northMarch19 = polarEvents(3, 19, 90.0)
+        assertEquals(SolarState.POLAR_DAY, northMarch19.state)
+        assertEquals(1440, northMarch19.dayLengthMinutes)
+        assertTrue((northMarch19.sunElevationDeg ?: Double.NEGATIVE_INFINITY) >= -0.833)
+        assertEquals(SolarState.POLAR_DAY, polarEvents(3, 20, 90.0).state)
+
+        // In the southern hemisphere, March 22 remains above the apparent horizon;
+        // March 23 falls into civil twilight and is therefore Dawn before solar noon.
+        val southMarch22 = polarEvents(3, 22, -90.0)
+        assertEquals(SolarState.POLAR_DAY, southMarch22.state)
+        assertEquals(1440, southMarch22.dayLengthMinutes)
+        val southMarch23 = polarEvents(3, 23, -90.0)
+        assertEquals(SolarState.DAWN, southMarch23.state)
+        assertEquals(0, southMarch23.dayLengthMinutes)
+        assertTrue((southMarch23.sunElevationDeg ?: Double.POSITIVE_INFINITY) in -6.0..-0.833)
     }
 
     @Test

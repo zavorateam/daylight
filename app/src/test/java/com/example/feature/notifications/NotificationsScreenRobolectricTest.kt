@@ -78,9 +78,9 @@ class NotificationsScreenRobolectricTest {
             onClearAll = { clearCalls++ }
         )
 
-        composeRule.onNodeWithTag("notif_item_11").assertIsDisplayed()
-        composeRule.onNodeWithTag("notif_item_12").assertIsDisplayed()
-        composeRule.onNodeWithTag("notif_item_13").assertIsDisplayed()
+        composeRule.onNodeWithTag("notif_item_11").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("notif_item_12").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("notif_item_13").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("notif_mark_all_read").performScrollTo().performClick()
         composeRule.onNodeWithTag("notif_clear_all").performScrollTo().performClick()
         assertEquals(1, markReadCalls)

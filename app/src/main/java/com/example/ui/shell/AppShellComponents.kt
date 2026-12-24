@@ -15,8 +15,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,6 +77,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -100,6 +99,7 @@ import com.example.domain.AppRoute
 import com.example.domain.PrimaryTab
 import com.example.domain.WindowWidthClass
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 fun classifyWindowWidth(widthDp: Dp): WindowWidthClass = when {
     widthDp < 600.dp -> WindowWidthClass.COMPACT
@@ -309,26 +309,50 @@ fun BottomNavigation(
                             isPressed = true
                             dragPosition = finalIndex.toFloat()
                             hoveredIndex = finalIndex
-                            val slopChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                            var accumulatedX = 0f
+                            var accumulatedY = 0f
+                            var dragStarted = false
+                            var completed = false
+                            while (true) {
+                                // Read Initial before child clickables consume in Main.
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.any { it.id != down.id && it.pressed }) {
+                                    // A multi-touch gesture is not a tab-selection drag.
+                                    finalIndex = null
+                                    completed = false
+                                    event.changes.forEach { it.consume() }
+                                    break
+                                }
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: break
+                                if (!change.pressed) {
+                                    completed = event.type == PointerEventType.Release
+                                    break
+                                }
+                                if (change.isConsumed) break
+
+                                accumulatedX += change.position.x - change.previousPosition.x
+                                accumulatedY += change.position.y - change.previousPosition.y
+                                if (!dragStarted) {
+                                    val touchSlop = viewConfiguration.touchSlop
+                                    if (abs(accumulatedY) > touchSlop && abs(accumulatedY) > abs(accumulatedX)) {
+                                        break
+                                    }
+                                    if (abs(accumulatedX) <= touchSlop || abs(accumulatedX) <= abs(accumulatedY)) {
+                                        continue
+                                    }
+                                    dragStarted = true
+                                    isDragging = true
+                                }
+
                                 change.consume()
-                                val index = indexAt(change.position.x)
-                                isDragging = true
+                                finalIndex = indexAt(change.position.x)
                                 dragPosition = (change.position.x / (width / visibleTabs.size))
                                     .coerceIn(0f, visibleTabs.lastIndex.toFloat())
-                                hoveredIndex = index
-                                finalIndex = index
+                                hoveredIndex = finalIndex
                             }
-                            if (slopChange != null) {
-                                val completed = horizontalDrag(down.id) { change ->
-                                    val x = change.position.x
-                                    val index = indexAt(x)
-                                    dragPosition = (x / (width / visibleTabs.size))
-                                        .coerceIn(0f, visibleTabs.lastIndex.toFloat())
-                                    hoveredIndex = index
-                                    finalIndex = index
-                                    change.consume()
-                                }
-                                if (completed) finalIndex?.let { onSelectRoute(visibleTabs[it].route) }
+                            if (dragStarted && completed) {
+                                finalIndex?.let { onSelectRoute(visibleTabs[it].route) }
                             }
                         } finally {
                             isPressed = false

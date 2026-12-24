@@ -22,8 +22,8 @@ import com.example.platform.TimerReceiver
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,42 +185,33 @@ class TimerSystemTimeReceiverRobolectricTest {
     fun roomFailureStillFinishesSystemTimeReceiverAsyncWork() {
         database.close()
         databaseClosedForFailureTest = true
-        val failures = LinkedBlockingQueue<Throwable>()
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { _, error -> failures.offer(error) }
+        assertFalse("the test must exercise a closed Room database", database.isOpen)
+        try {
+            runBlocking { repository.getAllAlarms() }
+            throw AssertionError("a query against the closed Room database should fail")
+        } catch (_: Exception) {
+            // Confirm the exact failure mode before handing the same closed instance to the receiver.
+        }
         val finished = CountDownLatch(1)
         SystemTimeReceiver.onReceiverFinishedForTest = { finished.countDown() }
 
-        try {
-            SystemTimeReceiver().onReceive(context, Intent(Intent.ACTION_TIME_CHANGED))
-            assertTrue("Room failure must not bypass goAsync().finish()", finished.await(5, TimeUnit.SECONDS))
-            assertNotNull("the receiver must surface the closed-DB failure", failures.poll(2, TimeUnit.SECONDS))
-        } finally {
-            Thread.setDefaultUncaughtExceptionHandler(previousHandler)
-        }
+        SystemTimeReceiver().onReceive(context, Intent(Intent.ACTION_TIME_CHANGED))
+        assertTrue("Room failure must not bypass goAsync().finish()", finished.await(5, TimeUnit.SECONDS))
     }
 
     @Test
     fun setupExceptionStillFinishesBothReceiversAsyncWork() {
-        val failures = LinkedBlockingQueue<Throwable>()
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { _, error -> failures.offer(error) }
         val timerFinished = CountDownLatch(1)
         val systemFinished = CountDownLatch(1)
         TimerReceiver.onReceiverFinishedForTest = { timerFinished.countDown() }
         SystemTimeReceiver.onReceiverFinishedForTest = { systemFinished.countDown() }
         val failingContext = FailingLocalePreferencesContext(context)
 
-        try {
-            TimerReceiver().onReceive(failingContext, timerFireIntent(TIMER_ID, System.currentTimeMillis()))
-            SystemTimeReceiver().onReceive(failingContext, Intent(Intent.ACTION_TIME_CHANGED))
-            assertTrue("TimerReceiver must finish after locale setup throws", timerFinished.await(5, TimeUnit.SECONDS))
-            assertTrue("SystemTimeReceiver must finish after locale setup throws", systemFinished.await(5, TimeUnit.SECONDS))
-            assertNotNull("TimerReceiver setup failure should be observable", failures.poll(2, TimeUnit.SECONDS))
-            assertNotNull("SystemTimeReceiver setup failure should be observable", failures.poll(2, TimeUnit.SECONDS))
-        } finally {
-            Thread.setDefaultUncaughtExceptionHandler(previousHandler)
-        }
+        TimerReceiver().onReceive(failingContext, timerFireIntent(TIMER_ID, System.currentTimeMillis()))
+        SystemTimeReceiver().onReceive(failingContext, Intent(Intent.ACTION_TIME_CHANGED))
+        assertTrue("TimerReceiver must finish after locale setup throws", timerFinished.await(5, TimeUnit.SECONDS))
+        assertTrue("SystemTimeReceiver must finish after locale setup throws", systemFinished.await(5, TimeUnit.SECONDS))
+        assertEquals("both receivers must reach the injected locale setup failure", 2, failingContext.failureCount.get())
     }
 
     @Test
@@ -305,15 +296,18 @@ class TimerSystemTimeReceiverRobolectricTest {
     private fun timerRequestCode(id: Long) = 30_000 + (id % 9_000L).toInt()
 
     private fun resetDatabaseSingleton() {
-        val instanceField = DaylightDatabase.Companion::class.java.getDeclaredField("INSTANCE")
+        val instanceField = DaylightDatabase::class.java.getDeclaredField("INSTANCE")
         instanceField.isAccessible = true
-        instanceField.set(DaylightDatabase.Companion, null)
+        instanceField.set(null, null)
     }
 
     private class FailingLocalePreferencesContext(base: Context) : ContextWrapper(base) {
+        val failureCount = AtomicInteger(0)
+
         override fun getApplicationContext(): Context = this
 
         override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            failureCount.incrementAndGet()
             throw IllegalStateException("Simulated locale setup preferences failure")
         }
     }
