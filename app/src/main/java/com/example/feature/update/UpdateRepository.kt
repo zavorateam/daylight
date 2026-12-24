@@ -93,7 +93,7 @@ internal class UpdateRepository(
         }
         require(release.apkUrl == "https://github.com/zavorateam/daylight/releases/download/${release.tag}/app-release.apk")
         val response = executeDownload(release.apkUrl)
-        response.use {
+        return response.use {
             kotlin.check(response.isSuccessful) { "APK download failed (HTTP ${response.code})" }
             val body = response.body ?: error("APK response is empty")
             val responseSize = body.contentLength()
