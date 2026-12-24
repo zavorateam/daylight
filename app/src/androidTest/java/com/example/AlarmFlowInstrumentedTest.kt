@@ -67,6 +67,16 @@ class AlarmFlowInstrumentedTest {
         } else {
             null
         }
+        // The AndroidJUnitRunner shares the target package process on API 36. Revoking
+        // POST_NOTIFICATIONS from @After kills that process before TestRunner can report
+        // its result. Save original platform state and let the host shell restore it only
+        // after the Gradle instrumentation process has exited.
+        originalPostNotificationsGranted?.let { granted ->
+            executeShellCommand("settings put global daylight_ci_restore_post_notifications $granted")
+        }
+        originalExactAlarmAppOpMode?.let { mode ->
+            executeShellCommand("settings put global daylight_ci_restore_exact_alarm_app_op $mode")
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
@@ -88,11 +98,9 @@ class AlarmFlowInstrumentedTest {
 
     @After
     fun cleanUpAlarmDeliveryState() {
-        try {
-            cleanUpAlarmRowsAndDeliveryState()
-        } finally {
-            restoreOriginalPermissionAndAppOpsState()
-        }
+        // Runtime permission and AppOps restoration is performed by
+        // tools/ci/run_android_instrumentation.sh after this process has exited.
+        cleanUpAlarmRowsAndDeliveryState()
     }
 
     private fun cleanUpAlarmRowsAndDeliveryState() {
@@ -144,44 +152,6 @@ class AlarmFlowInstrumentedTest {
                     runBlocking { withContext(Dispatchers.IO) { db.alarmDao().deleteById(id) } }
                 }
             }
-        }
-    }
-
-    private fun restoreOriginalPermissionAndAppOpsState() {
-        // Restore AppOps before a possible permission-revocation process restart.
-        originalExactAlarmAppOpMode?.let { mode ->
-            runCatching {
-                val shellMode = when (mode) {
-                    AppOpsManager.MODE_ALLOWED -> "allow"
-                    AppOpsManager.MODE_IGNORED -> "ignore"
-                    AppOpsManager.MODE_ERRORED -> "deny"
-                    AppOpsManager.MODE_DEFAULT -> "default"
-                    AppOpsManager.MODE_FOREGROUND -> "foreground"
-                    else -> error("Unsupported SCHEDULE_EXACT_ALARM AppOps mode: $mode")
-                }
-                executeShellCommand("appops set ${context.packageName} SCHEDULE_EXACT_ALARM $shellMode")
-                val restoredMode = context.getSystemService(AppOpsManager::class.java).checkOpNoThrow(
-                    SCHEDULE_EXACT_ALARM_OP,
-                    context.applicationInfo.uid,
-                    context.packageName
-                )
-                check(restoredMode == mode) { "SCHEDULE_EXACT_ALARM AppOps restore mismatch: $restoredMode != $mode" }
-            }.onFailure { android.util.Log.e("AlarmFlowInstrumentedTest", "Failed to restore SCHEDULE_EXACT_ALARM AppOps mode", it) }
-        }
-        originalPostNotificationsGranted?.let { wasGranted ->
-            runCatching {
-                val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
-                if (wasGranted) {
-                    uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    uiAutomation.revokeRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
-                }
-                val restoredGrant = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                    PackageManager.PERMISSION_GRANTED
-                check(restoredGrant == wasGranted) {
-                    "POST_NOTIFICATIONS restore mismatch: $restoredGrant != $wasGranted"
-                }
-            }.onFailure { android.util.Log.e("AlarmFlowInstrumentedTest", "Failed to restore POST_NOTIFICATIONS grant", it) }
         }
     }
 
