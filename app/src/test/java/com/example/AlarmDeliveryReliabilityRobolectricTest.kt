@@ -15,6 +15,7 @@ import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
 import com.example.domain.AlarmItem
 import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
+import com.example.domain.TimerItem
 import com.example.platform.ActiveAlarmAudioStatus
 import com.example.platform.ActiveAlarmClaimStatus
 import com.example.platform.ActiveAlarmClearResult
@@ -1461,6 +1462,86 @@ class AlarmDeliveryReliabilityRobolectricTest {
         assertNotNull(loaded)
         assertTrue(loaded!!.dawnMode)
         repo.deleteAlarm(9101L)
+    }
+
+
+    @Test
+    fun recordTimerCompletion_rollsBackTimerStateWhenHistoryInsertFails() = runBlocking {
+        val timer = TimerItem(
+            id = 91_001L,
+            name = "Atomic completion",
+            totalSeconds = 60,
+            remainingSeconds = 0,
+            running = true,
+            deadlineEpochMs = 1_900_000_000_000L
+        )
+        repo.upsertTimer(timer)
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_timer_history_insert BEFORE INSERT ON timer_history " +
+                "BEGIN SELECT RAISE(ABORT, 'injected history failure'); END"
+        )
+        try {
+            val failure = runCatching {
+                repo.recordTimerCompletion(timer, 1_900_000_000_000L, "test")
+            }.exceptionOrNull()
+            assertNotNull("history failure must be surfaced", failure)
+            assertTrue("timer state must roll back with the failed history insert", repo.getTimer(timer.id)?.running == true)
+            assertNull(db.timerDao().getHistoryById(1_900_000_000_000L))
+        } finally {
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER IF EXISTS fail_timer_history_insert")
+            repo.deleteTimer(timer.id)
+        }
+    }
+
+    @Test
+    fun recordTimerCompletion_allocatesDistinctHistoryIdsForSameMillisecond() = runBlocking {
+        val completedAt = 1_910_000_000_000L
+        val first = TimerItem(
+            id = 91_002L,
+            name = "First simultaneous timer",
+            totalSeconds = 30,
+            remainingSeconds = 0,
+            running = true,
+            deadlineEpochMs = completedAt
+        )
+        val second = first.copy(id = 91_003L, name = "Second simultaneous timer")
+        repo.upsertTimer(first)
+        repo.upsertTimer(second)
+
+        repo.recordTimerCompletion(first, completedAt, "same instant")
+        repo.recordTimerCompletion(second, completedAt, "same instant")
+
+        val firstHistory = db.timerDao().getHistoryById(completedAt)
+        val secondHistory = db.timerDao().getHistoryById(completedAt + 1L)
+        assertNotNull(firstHistory)
+        assertNotNull(secondHistory)
+        assertEquals(completedAt, firstHistory?.completedAtEpochMs)
+        assertEquals(completedAt, secondHistory?.completedAtEpochMs)
+        repo.deleteTimer(first.id)
+        repo.deleteTimer(second.id)
+    }
+
+
+    @Test
+    fun recordTimerCompletion_ignoresDuplicateDeadlineAndKeepsOneHistoryRow() = runBlocking {
+        val completedAt = 1_920_000_000_000L
+        val timer = TimerItem(
+            id = 91_004L,
+            name = "Duplicate completion",
+            totalSeconds = 45,
+            remainingSeconds = 0,
+            running = true,
+            deadlineEpochMs = completedAt
+        )
+        repo.upsertTimer(timer)
+        val before = db.timerDao().countHistory()
+
+        repo.recordTimerCompletion(timer, completedAt, "first delivery")
+        repo.recordTimerCompletion(timer, completedAt + 1L, "duplicate delivery")
+
+        assertEquals(before + 1, db.timerDao().countHistory())
+        assertEquals(false, repo.getTimer(timer.id)?.running)
+        repo.deleteTimer(timer.id)
     }
 
     @Test
