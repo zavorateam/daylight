@@ -129,7 +129,7 @@ class SecureCredentialStoreFailureRobolectricTest {
         assertTrue(preferences.edit().putString(KEY_HOME_ASSISTANT, value).commit())
     }
 
-    private class CommitFailingContext(base: Context) : ContextWrapper(base) {
+    private inner class CommitFailingContext(base: Context) : ContextWrapper(base) {
         override fun getApplicationContext(): Context = this
 
         override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
