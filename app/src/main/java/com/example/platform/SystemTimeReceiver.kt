@@ -244,7 +244,7 @@ class SystemTimeReceiver : BroadcastReceiver() {
                 }
                 WidgetUpdateCoordinator.refreshAll(appContext)
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
                 onReceiverFinishedForTest()
             }
         }
