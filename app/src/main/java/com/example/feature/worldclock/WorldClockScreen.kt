@@ -203,18 +203,10 @@ fun WorldClockScreen(
                                 onCityClick = onSelectCity,
                                 onOffsetChange = onOffsetChange,
                                 onResetGlobe = onResetGlobe,
-                                onAddCity = onAddCity
+                                onAddCity = onAddCity,
+                                showAddCityControl = true
                             )
                         }
-                        AddActionCard(
-                            label = stringResource(R.string.world_add_city),
-                            onClick = onAddCity,
-                            compact = true,
-                            testTag = "globe_add_city_button",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(78.dp)
-                        )
                     }
                 }
 
