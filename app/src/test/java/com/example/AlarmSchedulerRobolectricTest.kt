@@ -600,7 +600,7 @@ class FailingAllAlarmSchedulingShadow : ShadowAlarmManager() {
 @Implements(AlarmManager::class)
 class FailingAlarmPermissionAndCancelShadow : ShadowAlarmManager() {
     @Implementation
-    fun canScheduleExactAlarms(): Boolean {
+    override fun canScheduleExactAlarms(): Boolean {
         if (permissionQueryFails) {
             throw SecurityException("Simulated exact-alarm permission query failure")
         }
