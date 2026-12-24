@@ -45,6 +45,19 @@ interface TimerDao {
     @Query("SELECT COUNT(*) FROM timers")
     suspend fun count(): Int
 
+    @Query("""
+        UPDATE timers
+        SET running = 0, remainingSeconds = 0, firedDeadlineEpochMs = :deadlineEpochMs
+        WHERE id = :timerId
+          AND running = 1
+          AND deadlineEpochMs = :deadlineEpochMs
+          AND (firedDeadlineEpochMs IS NULL OR firedDeadlineEpochMs != :deadlineEpochMs)
+    """)
+    suspend fun claimCompletion(timerId: Long, deadlineEpochMs: Long): Int
+
+    @Query("SELECT COUNT(*) FROM timer_history")
+    suspend fun countHistory(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: TimerEntity)
 
