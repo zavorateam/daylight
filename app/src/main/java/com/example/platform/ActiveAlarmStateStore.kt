@@ -502,34 +502,101 @@ object ActiveAlarmStateStore {
         transientRecord?.let { return it }
         val prefs = sharedPreferencesForTest
             ?: context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val alarmId = prefs.getLong(KEY_ALARM_ID, -1L)
-        val phaseName = prefs.getString(KEY_PHASE, ActiveAlarmPhase.IDLE.name)
-        val phase = ActiveAlarmPhase.entries.firstOrNull { it.name == phaseName } ?: ActiveAlarmPhase.IDLE
-        val audioName = prefs.getString(KEY_AUDIO_STATUS, ActiveAlarmAudioStatus.IDLE.name)
-        val audioStatus = ActiveAlarmAudioStatus.entries.firstOrNull { it.name == audioName } ?: ActiveAlarmAudioStatus.IDLE
-        val token = prefs.getLong(KEY_GENERATION_TOKEN, 0L)
-        if (token > lastToken) lastToken = token
+
+        // SharedPreferences typed getters throw ClassCastException when a key was
+        // written with a different type (for example by a damaged/older writer).
+        // Treat the entire active-alarm snapshot as untrusted rather than combining
+        // partially recovered fields into a potentially replayable RINGING record.
+        var malformed = false
+        fun readLong(key: String, default: Long): Long = try {
+            prefs.getLong(key, default)
+        } catch (_: ClassCastException) {
+            malformed = true
+            default
+        }
+        fun readInt(key: String, default: Int): Int = try {
+            prefs.getInt(key, default)
+        } catch (_: ClassCastException) {
+            malformed = true
+            default
+        }
+        fun readBoolean(key: String, default: Boolean): Boolean = try {
+            prefs.getBoolean(key, default)
+        } catch (_: ClassCastException) {
+            malformed = true
+            default
+        }
+        fun readString(key: String, default: String?): String? = try {
+            prefs.getString(key, default)
+        } catch (_: ClassCastException) {
+            malformed = true
+            default
+        }
+
+        val alarmId = readLong(KEY_ALARM_ID, -1L)
+        val phaseName = readString(KEY_PHASE, ActiveAlarmPhase.IDLE.name)
+        val phase = ActiveAlarmPhase.entries.firstOrNull { it.name == phaseName } ?: run {
+            if (phaseName != null) malformed = true
+            ActiveAlarmPhase.IDLE
+        }
+        val audioName = readString(KEY_AUDIO_STATUS, ActiveAlarmAudioStatus.IDLE.name)
+        val audioStatus = ActiveAlarmAudioStatus.entries.firstOrNull { it.name == audioName } ?: run {
+            if (audioName != null) malformed = true
+            ActiveAlarmAudioStatus.IDLE
+        }
+        val token = readLong(KEY_GENERATION_TOKEN, 0L)
         val stored = ActiveAlarmRecord(
             alarmId = alarmId,
-            label = prefs.getString(KEY_LABEL, "").orEmpty(),
-            startedAtEpochMs = prefs.getLong(KEY_STARTED_EPOCH, 0L),
-            startedAtElapsedMs = prefs.getLong(KEY_STARTED_ELAPSED, 0L),
-            triggerEpochMs = prefs.getLong(KEY_TRIGGER_EPOCH, 0L),
-            snoozeTriggerEpochMs = prefs.getLong(KEY_SNOOZE_TRIGGER_EPOCH, 0L),
-            bootCount = prefs.getInt(KEY_BOOT_COUNT, -1),
-            isSnooze = prefs.getBoolean(KEY_IS_SNOOZE, false),
-            dawnMode = prefs.getBoolean(KEY_DAWN_MODE, false),
-            snoozeMinutes = prefs.getInt(KEY_SNOOZE_MINUTES, 10),
-            autoStopMinutes = prefs.getInt(KEY_AUTO_STOP_MINUTES, 15),
-            volume = prefs.getInt(KEY_VOLUME, 72),
-            vibration = prefs.getBoolean(KEY_VIBRATION, true),
-            fadeIn = prefs.getBoolean(KEY_FADE_IN, true),
+            label = readString(KEY_LABEL, "").orEmpty(),
+            startedAtEpochMs = readLong(KEY_STARTED_EPOCH, 0L),
+            startedAtElapsedMs = readLong(KEY_STARTED_ELAPSED, 0L),
+            triggerEpochMs = readLong(KEY_TRIGGER_EPOCH, 0L),
+            snoozeTriggerEpochMs = readLong(KEY_SNOOZE_TRIGGER_EPOCH, 0L),
+            bootCount = readInt(KEY_BOOT_COUNT, -1),
+            isSnooze = readBoolean(KEY_IS_SNOOZE, false),
+            dawnMode = readBoolean(KEY_DAWN_MODE, false),
+            snoozeMinutes = readInt(KEY_SNOOZE_MINUTES, 10),
+            autoStopMinutes = readInt(KEY_AUTO_STOP_MINUTES, 15),
+            volume = readInt(KEY_VOLUME, 72),
+            vibration = readBoolean(KEY_VIBRATION, true),
+            fadeIn = readBoolean(KEY_FADE_IN, true),
             generationToken = token,
             phase = phase,
             audioStatus = audioStatus,
-            notificationPosted = prefs.getBoolean(KEY_NOTIFICATION_POSTED, false),
-            lastError = prefs.getString(KEY_LAST_ERROR, null)
+            notificationPosted = readBoolean(KEY_NOTIFICATION_POSTED, false),
+            lastError = readString(KEY_LAST_ERROR, null)
         )
+
+        val invalidRange = stored.alarmId < -1L ||
+            stored.startedAtEpochMs < 0L ||
+            stored.startedAtElapsedMs < 0L ||
+            stored.triggerEpochMs < 0L ||
+            stored.snoozeTriggerEpochMs < 0L ||
+            stored.bootCount < -1 ||
+            stored.snoozeMinutes !in 1..120 ||
+            stored.autoStopMinutes !in 1..120 ||
+            stored.volume !in 0..100 ||
+            stored.generationToken < 0L
+        if (malformed || invalidRange) {
+            // Never restore a ring from a partially typed or out-of-range snapshot.
+            // Persist a normalized terminal value so subsequent boots do not retry
+            // the same corrupt state. If commit fails, retain the safe tombstone in
+            // this process; the next process will independently detect the corruption.
+            val safe = ActiveAlarmRecord(
+                phase = ActiveAlarmPhase.IDLE,
+                audioStatus = ActiveAlarmAudioStatus.ERROR,
+                lastError = "Malformed persisted active alarm state"
+            )
+            if (persistLocked(context, safe)) {
+                transientRecord = null
+            } else {
+                transientRecord = safe
+            }
+            mutableState.value = safe
+            return safe
+        }
+
+        if (token > lastToken) lastToken = token
         if (stored.isRinging && stored.generationToken <= 0L) {
             // Upgrade an in-flight pre-generation record before accepting any legacy
             // tokenless notification/AlarmManager action against it.
