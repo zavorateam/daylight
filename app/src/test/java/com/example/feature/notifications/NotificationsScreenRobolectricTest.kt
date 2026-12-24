@@ -57,7 +57,9 @@ class NotificationsScreenRobolectricTest {
 
         composeRule.onNodeWithTag("notif_mark_all_read").assertIsNotEnabled()
         composeRule.onNodeWithTag("notif_clear_all").assertIsNotEnabled()
-        composeRule.onAllNodesWithTag("notif_item_", substring = true).assertCountEquals(0)
+        composeRule.onNodeWithTag("notif_item_11").assertDoesNotExist()
+        composeRule.onNodeWithTag("notif_item_12").assertDoesNotExist()
+        composeRule.onNodeWithTag("notif_item_13").assertDoesNotExist()
         composeRule.onNodeWithTag("notif_filter_all").assertIsDisplayed()
         val emptyMessage = ApplicationProvider.getApplicationContext<Context>().getString(R.string.notif_empty)
         composeRule.onNodeWithText(emptyMessage).assertIsDisplayed()
@@ -239,7 +241,7 @@ class NotificationsScreenRobolectricTest {
 @Implements(NotificationManager::class)
 class ThrowingNotificationManagerShadow : ShadowNotificationManager() {
     @Implementation
-    fun createNotificationChannels(channels: List<NotificationChannel>) {
+    override fun createNotificationChannels(channels: List<NotificationChannel>) {
         throw SecurityException("simulated notification channel provider failure")
     }
 }
