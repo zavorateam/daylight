@@ -16,11 +16,14 @@ test -s "$keystore_path"
 
 apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
 test -x "$apksigner"
+aapt="$(find "$sdk_root/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+test -x "$aapt"
 
 apk_output="$("$apksigner" verify --verbose --print-certs "$apk_path")"
 printf '%s\n' "$apk_output"
-grep -q 'Verified using v2 scheme.*true' <<<"$apk_output"
-grep -q 'Verified using v3 scheme.*true' <<<"$apk_output"
+min_sdk="$("$aapt" dump badging "$apk_path" | sed -n "s/^sdkVersion:'\\([0-9][0-9]*\\)'.*/\\1/p" | head -n 1)"
+[[ "$min_sdk" =~ ^[1-9][0-9]*$ ]]
+python3 tools/ci/verify_apk_signature_schemes.py "$min_sdk" <<<"$apk_output"
 
 aab_output="$(jarsigner -verify -certs "$aab_path" 2>&1)"
 printf '%s\n' "$aab_output"

@@ -422,7 +422,7 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          python3 -m py_compile tools/ci/prepare_aab_for_resigning.py tools/ci/verify_aab_signature_coverage.py tests/ci/test_prepare_aab_for_resigning.py
+          python3 -m py_compile tools/ci/prepare_aab_for_resigning.py tools/ci/verify_aab_signature_coverage.py tools/ci/verify_apk_signature_schemes.py tests/ci/test_prepare_aab_for_resigning.py tests/ci/test_verify_apk_signature_schemes.py
           python3 -m unittest discover -s tests/ci -v
 
       - name: Enforce every security scan result
