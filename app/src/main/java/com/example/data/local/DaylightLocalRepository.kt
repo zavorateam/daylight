@@ -135,11 +135,18 @@ class DaylightLocalRepository(
             endElapsedMs = null,
             firedDeadlineEpochMs = timer.deadlineEpochMs
         )
+        val deadline = timer.deadlineEpochMs ?: return
         db.withTransaction {
-            // Keep the timer state transition and history insertion atomic. Allocate
-            // a monotonically increasing key inside the same write transaction so
-            // simultaneous completions in one millisecond cannot REPLACE each other.
-            timerDao.upsert(TimerEntity.fromDomain(updated))
+            // This conditional UPDATE is the durable compare-and-set claim. Concurrent
+            // TimerReceiver/SystemTimeReceiver deliveries for the same deadline can
+            // produce at most one history row, and a stale deadline cannot complete a
+            // timer that has since been restarted with a different deadline.
+            val claimed = timerDao.claimCompletion(timer.id, deadline)
+            if (claimed == 0) return@withTransaction
+
+            // Keep the claim and history insertion atomic. Allocate a monotonically
+            // increasing key inside the same write transaction so simultaneous
+            // completions in one millisecond cannot REPLACE each other.
             val latestHistoryId = timerDao.getMaxHistoryId()
             val nextHistoryId = latestHistoryId?.let {
                 check(it < Long.MAX_VALUE) { "Timer history ID space exhausted" }
