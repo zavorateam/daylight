@@ -135,16 +135,27 @@ class DaylightLocalRepository(
             endElapsedMs = null,
             firedDeadlineEpochMs = timer.deadlineEpochMs
         )
-        timerDao.upsert(TimerEntity.fromDomain(updated))
-        timerDao.insertHistory(
-            TimerHistoryEntity(
-                id = completedAtEpochMs,
-                name = timer.name,
-                totalSeconds = timer.totalSeconds,
-                completedLabel = label,
-                completedAtEpochMs = completedAtEpochMs
+        db.withTransaction {
+            // Keep the timer state transition and history insertion atomic. Allocate
+            // a monotonically increasing key inside the same write transaction so
+            // simultaneous completions in one millisecond cannot REPLACE each other.
+            timerDao.upsert(TimerEntity.fromDomain(updated))
+            val latestHistoryId = timerDao.getMaxHistoryId()
+            val nextHistoryId = latestHistoryId?.let {
+                check(it < Long.MAX_VALUE) { "Timer history ID space exhausted" }
+                it + 1L
+            } ?: Long.MIN_VALUE
+            val historyId = maxOf(completedAtEpochMs, nextHistoryId)
+            timerDao.insertHistory(
+                TimerHistoryEntity(
+                    id = historyId,
+                    name = timer.name,
+                    totalSeconds = timer.totalSeconds,
+                    completedLabel = label,
+                    completedAtEpochMs = completedAtEpochMs
+                )
             )
-        )
+        }
     }
 
     suspend fun clearTimerHistory() {
