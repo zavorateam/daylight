@@ -1521,6 +1521,29 @@ class AlarmDeliveryReliabilityRobolectricTest {
         repo.deleteTimer(second.id)
     }
 
+
+    @Test
+    fun recordTimerCompletion_ignoresDuplicateDeadlineAndKeepsOneHistoryRow() = runBlocking {
+        val completedAt = 1_920_000_000_000L
+        val timer = TimerItem(
+            id = 91_004L,
+            name = "Duplicate completion",
+            totalSeconds = 45,
+            remainingSeconds = 0,
+            running = true,
+            deadlineEpochMs = completedAt
+        )
+        repo.upsertTimer(timer)
+        val before = db.timerDao().countHistory()
+
+        repo.recordTimerCompletion(timer, completedAt, "first delivery")
+        repo.recordTimerCompletion(timer, completedAt + 1L, "duplicate delivery")
+
+        assertEquals(before + 1, db.timerDao().countHistory())
+        assertEquals(false, repo.getTimer(timer.id)?.running)
+        repo.deleteTimer(timer.id)
+    }
+
     @Test
     fun notificationActionIntent_targetsAlarmReceiverWithToken() {
         val nm = context.getSystemService(NotificationManager::class.java)
