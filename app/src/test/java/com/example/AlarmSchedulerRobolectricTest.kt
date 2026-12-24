@@ -3,13 +3,19 @@ package com.example
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.example.domain.AlarmItem
 import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
+import com.example.domain.TimerItem
 import com.example.platform.AlarmReceiver
 import com.example.platform.AndroidAlarmScheduler
+import com.example.platform.TimerScheduleFailureReason
+import com.example.platform.TimerSchedulePrecision
+import com.example.platform.TimerScheduleResult
+import com.example.platform.TimerReceiver
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -51,7 +57,8 @@ class AlarmSchedulerRobolectricTest {
                 showPendingIntent(ALARM_ID),
                 snoozeFirePendingIntent(ALARM_ID),
                 snoozeShowPendingIntent(ALARM_ID),
-                autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN)
+                autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN),
+                timerPendingIntent(TIMER_ID)
             ).forEach { pendingIntent ->
                 alarmManager.cancel(pendingIntent)
                 pendingIntent.cancel()
@@ -205,6 +212,89 @@ class AlarmSchedulerRobolectricTest {
         assertNull("failed auto-stop must cancel its PendingIntent", autoStopPendingIntent(ALARM_ID, AUTO_STOP_TOKEN))
     }
 
+    @Test
+    fun timerMissingAlarmManagerReturnsExplicitFailure() {
+        val staleIntent = Intent(context, TimerReceiver::class.java).apply {
+            action = TimerReceiver.ACTION_FIRE_TIMER
+            data = Uri.parse("daylight://timer/$TIMER_ID/fire")
+        }
+        val stalePendingIntent = PendingIntent.getBroadcast(
+            context,
+            30_000 + (TIMER_ID % 9_000L).toInt(),
+            staleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        assertNotNull(stalePendingIntent)
+        val scheduler = AndroidAlarmScheduler(MissingAlarmManagerContext(context))
+
+        val result = scheduler.scheduleTimer(sampleTimer())
+
+        assertEquals(
+            TimerScheduleResult.Failed(TimerScheduleFailureReason.ALARM_MANAGER_UNAVAILABLE),
+            result
+        )
+        assertNull("missing AlarmManager must still cancel stale timer PI", timerPendingIntent(TIMER_ID))
+    }
+
+    @Test
+    fun timerWithoutExactPermissionUsesInexactScheduling() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+
+        val result = AndroidAlarmScheduler(context).scheduleTimer(sampleTimer())
+
+        assertEquals(TimerScheduleResult.Scheduled(TimerSchedulePrecision.INEXACT), result)
+        val scheduled = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(AlarmManager.RTC_WAKEUP, scheduled.type)
+        assertEquals(ShadowAlarmManager.WINDOW_HEURISTIC, scheduled.windowLengthMs)
+        assertTrue(scheduled.allowWhileIdle)
+        assertEquals(timerPendingIntent(TIMER_ID), scheduled.operation)
+    }
+
+    @Test
+    @Config(shadows = [FailingExactTimerSchedulingShadow::class])
+    fun timerExactRejectionFallsBackToInexactScheduling() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+        val result = AndroidAlarmScheduler(context).scheduleTimer(sampleTimer())
+
+        assertEquals(TimerScheduleResult.Scheduled(TimerSchedulePrecision.INEXACT), result)
+        val scheduled = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(ShadowAlarmManager.WINDOW_HEURISTIC, scheduled.windowLengthMs)
+        assertTrue(scheduled.allowWhileIdle)
+        assertEquals(timerPendingIntent(TIMER_ID), scheduled.operation)
+    }
+
+    @Test
+    @Config(shadows = [FailingAllTimerSchedulingShadow::class])
+    fun timerExactAndInexactRejectionReturnsFailureAndCancelsPendingIntentEvenIfManagerCancelThrows() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+        val result = AndroidAlarmScheduler(context).scheduleTimer(sampleTimer())
+
+        assertEquals(TimerScheduleResult.Failed(TimerScheduleFailureReason.SCHEDULING_REJECTED), result)
+        assertTrue("rejected timer must leave no registered alarms", shadowAlarmManager.scheduledAlarms.isEmpty())
+        assertNull("rejected timer must cancel speculative PendingIntent", timerPendingIntent(TIMER_ID))
+    }
+
+    @Test
+    @Config(shadows = [RetryTimerSchedulingShadow::class])
+    fun timerCanRetryAfterBothSchedulingAttemptsFailAndKeepsPendingIntentIdentity() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        RetryTimerSchedulingShadow.exactAttempts = 0
+
+        val scheduler = AndroidAlarmScheduler(context)
+        val first = scheduler.scheduleTimer(sampleTimer())
+        assertEquals(TimerScheduleResult.Failed(TimerScheduleFailureReason.SCHEDULING_REJECTED), first)
+        assertNull(timerPendingIntent(TIMER_ID))
+
+        val retry = scheduler.scheduleTimer(sampleTimer())
+
+        assertEquals(TimerScheduleResult.Scheduled(TimerSchedulePrecision.EXACT), retry)
+        val scheduled = shadowAlarmManager.scheduledAlarms.single()
+        assertEquals(timerPendingIntent(TIMER_ID), scheduled.operation)
+        assertNotNull(timerPendingIntent(TIMER_ID))
+    }
+
     private fun firePendingIntent(alarmId: Long): PendingIntent? {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_FIRE_ALARM
@@ -270,6 +360,19 @@ class AlarmSchedulerRobolectricTest {
         )
     }
 
+    private fun timerPendingIntent(timerId: Long): PendingIntent? {
+        val intent = Intent(context, TimerReceiver::class.java).apply {
+            action = TimerReceiver.ACTION_FIRE_TIMER
+            data = Uri.parse("daylight://timer/$timerId/fire")
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            30_000 + (timerId % 9_000L).toInt(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     private fun sampleAlarm() = AlarmItem(
         id = ALARM_ID,
         hour24 = 23,
@@ -286,11 +389,27 @@ class AlarmSchedulerRobolectricTest {
         smartWake = false
     )
 
+    private fun sampleTimer() = TimerItem(
+        id = TIMER_ID,
+        name = "Timer scheduler branch test",
+        totalSeconds = 300,
+        remainingSeconds = 300,
+        running = true,
+        deadlineEpochMs = NOW + 300_000L,
+        firedDeadlineEpochMs = null
+    )
+
     companion object {
         private const val ALARM_ID = 81_234L
         private const val NOW = 1_735_689_600_000L
         private const val AUTO_STOP_TOKEN = 7_654_321L
+        private const val TIMER_ID = 82_345L
     }
+}
+
+private class MissingAlarmManagerContext(base: Context) : ContextWrapper(base) {
+    override fun <T : Any?> getSystemService(serviceClass: Class<T>): T? =
+        if (serviceClass == AlarmManager::class.java) null else super.getSystemService(serviceClass)
 }
 
 @Implements(AlarmManager::class)
@@ -337,5 +456,49 @@ class FailingAllAutoStopSchedulingShadow : ShadowAlarmManager() {
     @Implementation
     override fun cancel(operation: PendingIntent) {
         throw SecurityException("Simulated AlarmManager cancel failure")
+    }
+}
+
+@Implements(AlarmManager::class)
+class FailingExactTimerSchedulingShadow : ShadowAlarmManager() {
+    @Implementation
+    override fun setExactAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
+        throw SecurityException("Simulated exact timer rejection")
+    }
+}
+
+@Implements(AlarmManager::class)
+class FailingAllTimerSchedulingShadow : ShadowAlarmManager() {
+    @Implementation
+    override fun setExactAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
+        throw SecurityException("Simulated exact timer rejection")
+    }
+
+    @Implementation
+    override fun setAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
+        throw SecurityException("Simulated inexact timer rejection")
+    }
+
+    @Implementation
+    override fun cancel(operation: PendingIntent) {
+        throw SecurityException("Simulated timer cancellation failure")
+    }
+}
+
+@Implements(AlarmManager::class)
+class RetryTimerSchedulingShadow : ShadowAlarmManager() {
+    @Implementation
+    override fun setExactAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
+        if (exactAttempts++ == 0) throw SecurityException("Simulated first exact timer rejection")
+        super.setExactAndAllowWhileIdle(type, triggerAtMs, operation)
+    }
+
+    @Implementation
+    override fun setAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
+        throw SecurityException("Simulated first inexact timer rejection")
+    }
+
+    companion object {
+        var exactAttempts: Int = 0
     }
 }

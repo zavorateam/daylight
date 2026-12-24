@@ -190,6 +190,9 @@ class DaylightDatabaseMigrationChainRobolectricTest {
 
             DaylightDatabase.MIGRATION_8_9.migrate(db)
             assertAlarmValue(db, "dawnMode", 0)
+            DaylightDatabase.MIGRATION_9_10.migrate(db)
+            assertAlarmValue(db, "questEnabled", 0)
+            assertAlarmText(db, "questDifficulty", "EASY")
             assertEquals(
                 listOf("OCEAN", "DARK", 1, 1, "ALARMS", "COMBINED", 0),
                 db.query(
@@ -260,6 +263,13 @@ class DaylightDatabaseMigrationChainRobolectricTest {
         assertEquals(expected, db.query("SELECT $column FROM alarms WHERE id = 42").use {
             assertTrue(it.moveToFirst())
             it.getInt(0)
+        })
+    }
+
+    private fun assertAlarmText(db: SupportSQLiteDatabase, column: String, expected: String) {
+        assertEquals(expected, db.query("SELECT $column FROM alarms WHERE id = 42").use {
+            assertTrue(it.moveToFirst())
+            it.getString(0)
         })
     }
 

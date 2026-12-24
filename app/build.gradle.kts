@@ -27,6 +27,8 @@ android {
     versionCode = 2
     versionName = "0.912.2026"
     buildConfigField("String", "RELEASE_VERIFICATION_CODE", "\"1840211008517482140\"")
+    manifestPlaceholders["updateInstallPermissionNode"] =
+      if (providers.gradleProperty("playDistribution").orNull == "true") "remove" else "merge"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -137,6 +139,7 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation(libs.apksig)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

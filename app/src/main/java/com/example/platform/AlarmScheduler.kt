@@ -12,6 +12,24 @@ import com.example.domain.AlarmScheduleCalculator
 import com.example.domain.TimerItem
 import java.util.TimeZone
 
+enum class TimerSchedulePrecision {
+    EXACT,
+    INEXACT,
+    IN_PROCESS
+}
+
+enum class TimerScheduleFailureReason {
+    NOT_RUNNING,
+    ALARM_MANAGER_UNAVAILABLE,
+    PENDING_INTENT_CREATION_FAILED,
+    SCHEDULING_REJECTED
+}
+
+sealed interface TimerScheduleResult {
+    data class Scheduled(val precision: TimerSchedulePrecision) : TimerScheduleResult
+    data class Failed(val reason: TimerScheduleFailureReason) : TimerScheduleResult
+}
+
 interface AlarmTimerScheduler {
     /** Returns the trigger epoch ms only when AlarmManager accepts the schedule. */
     fun scheduleAlarm(alarm: AlarmItem, nowEpochMs: Long = System.currentTimeMillis()): Long?
@@ -20,7 +38,8 @@ interface AlarmTimerScheduler {
     fun cancelSnooze(alarmId: Long)
     fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long = 0L): Boolean = false
     fun cancelAlarmAutoStop(alarmId: Long, generationToken: Long = 0L) = Unit
-    fun scheduleTimer(timer: TimerItem)
+    /** Returns a typed success only after timer delivery has been accepted by the scheduler. */
+    fun scheduleTimer(timer: TimerItem): TimerScheduleResult
     fun cancelTimer(timerId: Long)
 }
 
@@ -33,7 +52,12 @@ object NoOpAlarmTimerScheduler : AlarmTimerScheduler {
     override fun cancelSnooze(alarmId: Long) = Unit
     override fun scheduleAlarmAutoStop(alarmId: Long, triggerEpochMs: Long, generationToken: Long): Boolean = false
     override fun cancelAlarmAutoStop(alarmId: Long, generationToken: Long) = Unit
-    override fun scheduleTimer(timer: TimerItem) = Unit
+    override fun scheduleTimer(timer: TimerItem): TimerScheduleResult =
+        if (timer.running && timer.deadlineEpochMs != null) {
+            TimerScheduleResult.Scheduled(TimerSchedulePrecision.IN_PROCESS)
+        } else {
+            TimerScheduleResult.Failed(TimerScheduleFailureReason.NOT_RUNNING)
+        }
     override fun cancelTimer(timerId: Long) = Unit
 }
 
@@ -280,56 +304,74 @@ class AndroidAlarmScheduler(
         }
     }
 
-    override fun scheduleTimer(timer: TimerItem) {
+    override fun scheduleTimer(timer: TimerItem): TimerScheduleResult {
         val deadline = timer.deadlineEpochMs
         if (!timer.running || deadline == null) {
-            cancelTimer(timer.id)
-            return
+            runCatching { cancelTimer(timer.id) }
+            return TimerScheduleResult.Failed(TimerScheduleFailureReason.NOT_RUNNING)
         }
-        val am = alarmManager ?: return
-        val fireIntent = Intent(context, TimerReceiver::class.java).apply {
-            action = TimerReceiver.ACTION_FIRE_TIMER
-            data = Uri.parse("daylight://timer/${timer.id}/fire")
-            putExtra(TimerReceiver.EXTRA_TIMER_ID, timer.id)
-            putExtra(TimerReceiver.EXTRA_DEADLINE_MS, deadline)
+        val am = runCatching { alarmManager }.getOrNull()
+            ?: run {
+                runCatching { cancelTimer(timer.id) }
+                return TimerScheduleResult.Failed(TimerScheduleFailureReason.ALARM_MANAGER_UNAVAILABLE)
+            }
+        val pi = try {
+            val fireIntent = Intent(context, TimerReceiver::class.java).apply {
+                action = TimerReceiver.ACTION_FIRE_TIMER
+                data = Uri.parse("daylight://timer/${timer.id}/fire")
+                putExtra(TimerReceiver.EXTRA_TIMER_ID, timer.id)
+                putExtra(TimerReceiver.EXTRA_DEADLINE_MS, deadline)
+            }
+            PendingIntent.getBroadcast(
+                context,
+                timerRequestCode(timer.id),
+                fireIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } catch (_: Exception) {
+            return TimerScheduleResult.Failed(TimerScheduleFailureReason.PENDING_INTENT_CREATION_FAILED)
         }
-        val pi = PendingIntent.getBroadcast(
-            context,
-            timerRequestCode(timer.id),
-            fireIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            am.canScheduleExactAlarms()
+            runCatching { am.canScheduleExactAlarms() }.getOrDefault(false)
         } else {
             true
         }
         if (canExact) {
-            runCatching {
+            val exactScheduled = runCatching {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pi)
-            }.onFailure {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pi)
-            }
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pi)
+            }.isSuccess
+            if (exactScheduled) return TimerScheduleResult.Scheduled(TimerSchedulePrecision.EXACT)
         }
+
+        val inexactScheduled = runCatching {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pi)
+        }.isSuccess
+        if (inexactScheduled) return TimerScheduleResult.Scheduled(TimerSchedulePrecision.INEXACT)
+
+        // Both scheduling attempts failed. Keep cleanup independent: a manager
+        // cancellation exception must not prevent invalidating the speculative PI.
+        runCatching { am.cancel(pi) }
+        runCatching { pi.cancel() }
+        return TimerScheduleResult.Failed(TimerScheduleFailureReason.SCHEDULING_REJECTED)
     }
 
     override fun cancelTimer(timerId: Long) {
-        val am = alarmManager ?: return
-        val intent = Intent(context, TimerReceiver::class.java).apply {
-            action = TimerReceiver.ACTION_FIRE_TIMER
-            data = Uri.parse("daylight://timer/$timerId/fire")
-        }
-        val pi = PendingIntent.getBroadcast(
-            context,
-            timerRequestCode(timerId),
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
+        val am = runCatching { alarmManager }.getOrNull()
+        val pi = runCatching {
+            val intent = Intent(context, TimerReceiver::class.java).apply {
+                action = TimerReceiver.ACTION_FIRE_TIMER
+                data = Uri.parse("daylight://timer/$timerId/fire")
+            }
+            PendingIntent.getBroadcast(
+                context,
+                timerRequestCode(timerId),
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+        }.getOrNull()
         if (pi != null) {
-            am.cancel(pi)
-            pi.cancel()
+            runCatching { am?.cancel(pi) }
+            runCatching { pi.cancel() }
         }
     }
 

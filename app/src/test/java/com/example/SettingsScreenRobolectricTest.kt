@@ -224,5 +224,15 @@ class SettingsScreenRobolectricTest {
             composeRule.waitForIdle()
         }
     }
+
+    @Test
+    fun alarmsSectionShowsFullScreenIntentStatusWithoutExtraSettingsScreenWiring() {
+        renderSettings(SettingsSection.ALARMS)
+
+        composeRule.onNodeWithText(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+                .getString(R.string.delivery_status_full_screen_title)
+        ).performScrollTo().assertIsDisplayed()
+    }
 }
 

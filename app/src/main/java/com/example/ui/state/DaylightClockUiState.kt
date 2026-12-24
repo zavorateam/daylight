@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import com.example.data.AppReferenceData
 import com.example.domain.AlarmDraft
 import com.example.domain.AlarmItem
+import com.example.platform.AlarmQuestPrompt
+import com.example.platform.AlarmQuestStoreStatus
 import com.example.domain.AppPreferences
 import com.example.domain.AppRoute
 import com.example.domain.CityItem
@@ -36,6 +38,9 @@ data class DaylightClockUiState(
     val ringingToken: Long = 0L,
     val ringingAudioStatus: com.example.platform.ActiveAlarmAudioStatus = com.example.platform.ActiveAlarmAudioStatus.IDLE,
     val ringingNotificationPosted: Boolean = true,
+    val ringingQuestPrompt: AlarmQuestPrompt? = null,
+    val ringingQuestStatus: AlarmQuestStoreStatus? = null,
+    val ringingQuestFeedbackResId: Int? = null,
     val cities: List<CityItem> = AppReferenceData.cityCatalog,
     val savedCityIds: List<String> = emptyList(),
     val homeCityId: String = "",

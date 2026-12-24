@@ -19,6 +19,10 @@ import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
 import com.example.domain.AppRoute
 import com.example.platform.ActiveAlarmStateStore
+import com.example.platform.AlarmQuestStateStore
+import com.example.platform.AlarmQuestStoreResult
+import com.example.platform.AlarmQuestStoreStatus
+import com.example.platform.AlarmWindowPresentation
 import com.example.platform.AlarmReceiver
 import com.example.platform.AlarmRingPlayer
 import com.example.platform.AndroidAlarmScheduler
@@ -34,6 +38,8 @@ import com.example.ui.DaylightClockApp
 import com.example.ui.state.DaylightClockViewModel
 
 class MainActivity : ComponentActivity() {
+    private var alarmPresentationIntent: Intent? = null
+    private var alarmWindowLifecycleStarted = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
@@ -92,26 +98,30 @@ class MainActivity : ComponentActivity() {
                     true
                 } else when (active.phase) {
                     com.example.platform.ActiveAlarmPhase.RINGING -> {
-                        val cleared = ActiveAlarmStateStore.clearIfMatchesResult(
-                            applicationContext,
-                            alarmId,
-                            active.generationToken,
-                            com.example.platform.ActiveAlarmPhase.DISMISSED
-                        ) == com.example.platform.ActiveAlarmClearResult.PERSISTED
-                        if (cleared) {
-                            AlarmRingPlayer.stop(applicationContext, alarmId, active.generationToken)
-                            scheduler.cancelAlarmAutoStop(alarmId, active.generationToken)
-                            ActiveAlarmStateStore.runIfNoRingingOwner(applicationContext) {
-                                getSystemService(NotificationManager::class.java)?.apply {
-                                    cancel(
-                                        AlarmReceiver.notificationTag(alarmId, active.generationToken),
-                                        NotificationChannels.ALARM_NOTIFICATION_BASE_ID
-                                    )
-                                    cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                        if (active.questEnabled && !AlarmQuestStateStore.canDismissAlarm(applicationContext, active)) {
+                            false
+                        } else {
+                            val cleared = ActiveAlarmStateStore.clearIfMatchesResult(
+                                applicationContext,
+                                alarmId,
+                                active.generationToken,
+                                com.example.platform.ActiveAlarmPhase.DISMISSED
+                            ) == com.example.platform.ActiveAlarmClearResult.PERSISTED
+                            if (cleared) {
+                                AlarmRingPlayer.stop(applicationContext, alarmId, active.generationToken)
+                                scheduler.cancelAlarmAutoStop(alarmId, active.generationToken)
+                                ActiveAlarmStateStore.runIfNoRingingOwner(applicationContext) {
+                                    getSystemService(NotificationManager::class.java)?.apply {
+                                        cancel(
+                                            AlarmReceiver.notificationTag(alarmId, active.generationToken),
+                                            NotificationChannels.ALARM_NOTIFICATION_BASE_ID
+                                        )
+                                        cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+                                    }
                                 }
                             }
+                            cleared
                         }
-                        cleared
                     }
                     com.example.platform.ActiveAlarmPhase.SNOOZED -> {
                         val cleared = ActiveAlarmStateStore.clearSnoozedIfMatches(
@@ -129,6 +139,48 @@ class MainActivity : ComponentActivity() {
                     else -> true
                 }
             },
+            onReadQuestState = { alarmId, token ->
+                runCatching {
+                    val active = ActiveAlarmStateStore.read(applicationContext)
+                    if (active.isRinging && active.questEnabled &&
+                        ActiveAlarmStateStore.matchesOwner(active, alarmId, token)
+                    ) AlarmQuestStateStore.current(applicationContext, alarmId, token)
+                    else AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+                }.getOrElse { AlarmQuestStoreResult(AlarmQuestStoreStatus.CORRUPT) }
+            },
+            onSubmitQuestAnswer = { alarmId, token, answer ->
+                runCatching {
+                    val active = ActiveAlarmStateStore.read(applicationContext)
+                    if (active.isRinging && active.questEnabled &&
+                        ActiveAlarmStateStore.matchesOwner(active, alarmId, token)
+                    ) AlarmQuestStateStore.submitAnswer(applicationContext, alarmId, token, answer)
+                    else AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+                }.getOrElse { AlarmQuestStoreResult(AlarmQuestStoreStatus.CORRUPT) }
+            },
+            onArmQuestRecovery = { alarmId, token ->
+                AlarmQuestStateStore.armRecovery(applicationContext, alarmId, token)
+            },
+            onConfirmQuestRecovery = { alarmId, token ->
+                AlarmQuestStateStore.confirmRecovery(applicationContext, alarmId, token)
+            },
+            onCanDismissQuest = { alarmId, token, expectedQuestEnabled ->
+                runCatching {
+                    val active = ActiveAlarmStateStore.read(applicationContext)
+                    active.isRinging && active.questEnabled == expectedQuestEnabled &&
+                        ActiveAlarmStateStore.matchesOwner(active, alarmId, token) &&
+                        AlarmQuestStateStore.canDismissAlarm(applicationContext, active)
+                }.getOrDefault(false)
+            },
+            onCanCancelAlarmOwner = { alarmId ->
+                runCatching {
+                    val active = ActiveAlarmStateStore.read(applicationContext)
+                    !active.isRinging || active.alarmId != alarmId ||
+                        AlarmQuestStateStore.canDismissAlarm(applicationContext, active)
+                }.getOrDefault(false)
+            },
+            onClearQuestState = { alarmId, token ->
+                AlarmQuestStateStore.clearIfMatches(applicationContext, alarmId, token)
+            },
             defaultAlarmLabel = locCtx.getString(R.string.alarm_default_label),
             defaultTimerLabel = locCtx.getString(R.string.timer_default_name),
             timerCompletedFormat = { t -> locCtx.getString(R.string.timer_completed_at, t) },
@@ -143,6 +195,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val restoredAlarmId = savedInstanceState?.getLong(STATE_ALARM_PRESENTATION_ID, -1L) ?: -1L
+        val restoredGenerationToken = savedInstanceState?.getLong(STATE_ALARM_PRESENTATION_TOKEN, 0L) ?: 0L
+        if (restoredAlarmId > 0L && restoredGenerationToken > 0L) {
+            alarmPresentationIntent = Intent().apply {
+                putExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID, restoredAlarmId)
+                putExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN, restoredGenerationToken)
+            }
+        }
         enableEdgeToEdge()
         val locCtx = AppLocaleManager.localizedContext(applicationContext)
         NotificationChannels.ensureCreated(locCtx)
@@ -156,6 +216,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             ActiveAlarmStateStore.state.collect { record ->
                 viewModel.reconcileActiveAlarmState(record)
+                updateAlarmWindowPresentation(record)
             }
         }
         handleLaunchIntent(intent)
@@ -171,11 +232,44 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshLocale(locCtx, AppLocaleManager.resolveActiveLocale(applicationContext))
         viewModel.updateDeliveryStatus(PlatformCapabilities.inspect(this))
         val activeAlarmState = ActiveAlarmStateStore.read(applicationContext)
+        updateAlarmWindowPresentation(activeAlarmState)
         restoreActiveAlarmPlayback(activeAlarmState)
         restorePersistedSnoozeSchedule(activeAlarmState)
         viewModel.reconcileActiveAlarmState(activeAlarmState)
         viewModel.syncWidgetsSnapshot()
         viewModel.refreshAutomaticIntegrations()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        alarmWindowLifecycleStarted = true
+        updateAlarmWindowPresentation(ActiveAlarmStateStore.read(applicationContext))
+    }
+
+    override fun onStop() {
+        alarmWindowLifecycleStarted = false
+        AlarmWindowPresentation.clear(this)
+        super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        alarmPresentationIntent?.let { request ->
+            outState.putLong(
+                STATE_ALARM_PRESENTATION_ID,
+                request.getLongExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID, -1L)
+            )
+            outState.putLong(
+                STATE_ALARM_PRESENTATION_TOKEN,
+                request.getLongExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN, 0L)
+            )
+        }
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        AlarmWindowPresentation.clear(this)
+        alarmPresentationIntent = null
+        super.onDestroy()
     }
 
     private fun restoreActiveAlarmPlayback(record: com.example.platform.ActiveAlarmRecord) {
@@ -283,17 +377,54 @@ class MainActivity : ComponentActivity() {
             val token = intent.getLongExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN, 0L)
             val active = ActiveAlarmStateStore.readActive(applicationContext)
             if (token > 0L && active != null && ActiveAlarmStateStore.matchesOwner(active, alarmId, token)) {
-                viewModel.openAlarmFromIntent(alarmId, token)
+                alarmPresentationIntent = Intent().apply {
+                    putExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID, alarmId)
+                    putExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN, token)
+                }
+                viewModel.openAlarmFromIntent(alarmId, token, active.questEnabled)
             } else {
+                alarmPresentationIntent = null
                 viewModel.navigate(AppRoute.ALARMS)
             }
             intent.removeExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID)
             intent.removeExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN)
         }
+        updateAlarmWindowPresentation(ActiveAlarmStateStore.read(applicationContext))
         val timerId = intent.getLongExtra(TimerReceiver.EXTRA_OPEN_TIMER_ID, -1L)
         if (timerId > 0L) {
             viewModel.openTimerFromIntent(timerId)
             intent.removeExtra(TimerReceiver.EXTRA_OPEN_TIMER_ID)
         }
+    }
+
+    private fun updateAlarmWindowPresentation(
+        activeAlarm: com.example.platform.ActiveAlarmRecord
+    ) {
+        if (!alarmWindowLifecycleStarted) {
+            AlarmWindowPresentation.clear(this)
+            return
+        }
+        val launchIntent = alarmPresentationIntent
+        if (launchIntent != null) {
+            val alarmId = launchIntent.getLongExtra(AlarmReceiver.EXTRA_OPEN_ALARM_ID, -1L)
+            val generationToken = launchIntent.getLongExtra(AlarmReceiver.EXTRA_GENERATION_TOKEN, 0L)
+            if (!activeAlarm.isRinging || !ActiveAlarmStateStore.matchesOwner(activeAlarm, alarmId, generationToken)) {
+                alarmPresentationIntent = null
+            }
+        }
+        val capabilities = PlatformCapabilities.inspect(this)
+        AlarmWindowPresentation.apply(
+            activity = this,
+            launchIntent = alarmPresentationIntent,
+            activeAlarm = activeAlarm,
+            fullScreenPresentationAllowed = capabilities.fullScreenIntentAllowed &&
+                capabilities.notificationsGranted && !capabilities.alarmChannelBlocked &&
+                !capabilities.alarmChannelLowImportance
+        )
+    }
+
+    companion object {
+        private const val STATE_ALARM_PRESENTATION_ID = "alarm_window_presentation_id"
+        private const val STATE_ALARM_PRESENTATION_TOKEN = "alarm_window_presentation_token"
     }
 }

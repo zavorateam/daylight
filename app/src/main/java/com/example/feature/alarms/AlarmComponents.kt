@@ -97,6 +97,7 @@ import com.example.design.SwitchControl
 import com.example.design.TimeDisplay
 import com.example.domain.AlarmDraft
 import com.example.domain.AlarmItem
+import com.example.domain.AlarmQuestDifficulty
 import com.example.domain.ClockFormat
 import com.example.domain.TimeFormatting
 
@@ -775,6 +776,46 @@ fun AlarmEditorSheet(
                 contentDescriptionText = stringResource(R.string.alarm_field_dawn),
                 modifier = Modifier.testTag("alarm_editor_dawn_toggle")
             )
+        }
+
+        SettingRow(
+            title = stringResource(R.string.alarm_quest_title),
+            subtitle = stringResource(R.string.alarm_quest_hint)
+        ) {
+            SwitchControl(
+                checked = draft.questEnabled,
+                onCheckedChange = { on -> onUpdateDraft { it.copy(questEnabled = on) } },
+                contentDescriptionText = stringResource(R.string.alarm_quest_title),
+                modifier = Modifier.testTag("alarm_editor_quest_toggle")
+            )
+        }
+
+        if (draft.questEnabled) {
+            Text(
+                text = stringResource(R.string.alarm_quest_difficulty),
+                style = MaterialTheme.typography.labelMedium,
+                color = c.muted
+            )
+            listOf(
+                AlarmQuestDifficulty.EASY to R.string.alarm_quest_easy,
+                AlarmQuestDifficulty.MEDIUM to R.string.alarm_quest_medium,
+                AlarmQuestDifficulty.HARD to R.string.alarm_quest_hard
+            ).forEach { (difficulty, labelRes) ->
+                SheetOptionRow(
+                    title = stringResource(labelRes),
+                    subtitle = stringResource(
+                        when (difficulty) {
+                            AlarmQuestDifficulty.EASY -> R.string.alarm_quest_easy_hint
+                            AlarmQuestDifficulty.MEDIUM -> R.string.alarm_quest_medium_hint
+                            AlarmQuestDifficulty.HARD -> R.string.alarm_quest_hard_hint
+                        }
+                    ),
+                    selected = draft.questDifficulty == difficulty,
+                    onClick = { onUpdateDraft { it.copy(questDifficulty = difficulty) } },
+                    trailing = { SelectionCheckIcon(draft.questDifficulty == difficulty) },
+                    testTag = "alarm_editor_quest_${difficulty.name.lowercase()}"
+                )
+            }
         }
 
         SettingRow(

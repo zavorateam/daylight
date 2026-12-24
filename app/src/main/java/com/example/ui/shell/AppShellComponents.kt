@@ -1,6 +1,9 @@
 package com.example.ui.shell
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -10,8 +13,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,22 +61,31 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.design.DaylightColorTokens
 import com.example.design.DaylightTheme
 import com.example.domain.AppRoute
 import com.example.domain.PrimaryTab
@@ -238,11 +256,25 @@ fun BottomNavigation(
     visibleTabs: List<PrimaryTab>,
     currentRoute: AppRoute,
     showLabels: Boolean,
+    reduceMotion: Boolean,
     onSelectRoute: (AppRoute) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
     val navCd = stringResource(R.string.cd_main_nav)
+    val selectedIndex = visibleTabs.indexOfFirst { it.route == currentRoute }
+    var isPressed by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPosition by remember { mutableStateOf<Float?>(null) }
+    var hoveredIndex by remember { mutableStateOf<Int?>(null) }
+    val targetPosition = dragPosition ?: selectedIndex.coerceAtLeast(0).toFloat()
+    val isFloating = isPressed || isDragging
+    val indicatorPosition by animateFloatAsState(
+        targetValue = targetPosition,
+        animationSpec = if (reduceMotion || isDragging) snap() else spring(dampingRatio = 0.82f, stiffness = 520f),
+        label = "bottom_nav_indicator_position"
+    )
+    val itemHeight = if (showLabels) 56.dp else 50.dp
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -254,41 +286,125 @@ fun BottomNavigation(
         border = BorderStroke(1.dp, c.border),
         shadowElevation = 10.dp
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(6.dp)
+                .pointerInput(visibleTabs, reduceMotion, onSelectRoute) {
+                    if (reduceMotion || visibleTabs.isEmpty()) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial
+                        )
+                        val width = size.width.toFloat()
+                        fun indexAt(x: Float): Int? {
+                            if (x < 0f || x > width || width <= 0f) return null
+                            return (x / (width / visibleTabs.size)).toInt()
+                                .coerceIn(0, visibleTabs.lastIndex)
+                        }
+                        var finalIndex = indexAt(down.position.x)
+                        if (finalIndex == null) return@awaitEachGesture
+                        try {
+                            isPressed = true
+                            dragPosition = finalIndex.toFloat()
+                            hoveredIndex = finalIndex
+                            val slopChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                change.consume()
+                                val index = indexAt(change.position.x)
+                                isDragging = true
+                                dragPosition = (change.position.x / (width / visibleTabs.size))
+                                    .coerceIn(0f, visibleTabs.lastIndex.toFloat())
+                                hoveredIndex = index
+                                finalIndex = index
+                            }
+                            if (slopChange != null) {
+                                val completed = horizontalDrag(down.id) { change ->
+                                    val x = change.position.x
+                                    val index = indexAt(x)
+                                    dragPosition = (x / (width / visibleTabs.size))
+                                        .coerceIn(0f, visibleTabs.lastIndex.toFloat())
+                                    hoveredIndex = index
+                                    finalIndex = index
+                                    change.consume()
+                                }
+                                if (completed) finalIndex?.let { onSelectRoute(visibleTabs[it].route) }
+                            }
+                        } finally {
+                            isPressed = false
+                            isDragging = false
+                            dragPosition = null
+                            hoveredIndex = null
+                        }
+                    }
+                }
+                .testTag("nav_drag_surface")
         ) {
-            visibleTabs.forEach { tab ->
+            BoxWithConstraintsForNavigation(
+                visibleTabs = visibleTabs,
+                itemHeight = itemHeight,
+                indicatorPosition = indicatorPosition,
+                showIndicator = selectedIndex >= 0 || isFloating,
+                isFloating = isFloating,
+                hoveredIndex = hoveredIndex,
+                currentRoute = currentRoute,
+                onSelectRoute = onSelectRoute,
+                colors = c
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxWithConstraintsForNavigation(
+    visibleTabs: List<PrimaryTab>,
+    itemHeight: Dp,
+    indicatorPosition: Float,
+    showIndicator: Boolean,
+    isFloating: Boolean,
+    hoveredIndex: Int?,
+    currentRoute: AppRoute,
+    onSelectRoute: (AppRoute) -> Unit,
+    colors: DaylightColorTokens
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val slotWidth = if (visibleTabs.isEmpty()) 0.dp else maxWidth / visibleTabs.size
+        if (showIndicator && visibleTabs.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .offset(x = slotWidth * indicatorPosition)
+                    .width(slotWidth)
+                    .height(itemHeight)
+                    .graphicsLayer {
+                        translationY = if (isFloating) -6.dp.toPx() else 0f
+                        scaleX = if (isFloating) 1.04f else 1f
+                        scaleY = if (isFloating) 1.06f else 1f
+                    }
+                    .shadow(if (isFloating) 12.dp else 0.dp, RoundedCornerShape(17.dp))
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(colors.accent.copy(alpha = 0.16f))
+                    .testTag("nav_floating_indicator")
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            visibleTabs.forEachIndexed { index, tab ->
                 val isSelected = currentRoute == tab.route
+                val isHighlighted = if (isFloating) hoveredIndex == index else isSelected
                 val label = primaryTabLabel(tab, short = true)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(if (showLabels) 56.dp else 50.dp)
+                        .height(itemHeight)
                         .clip(RoundedCornerShape(17.dp))
-                        .background(if (isSelected) c.accent.copy(alpha = 0.16f) else Color.Transparent)
                         .clickable(role = Role.Tab) { onSelectRoute(tab.route) }
                         .semantics {
                             selected = isSelected
                             contentDescription = label
+                            role = Role.Tab
                         }
                         .testTag("nav_tab_${tab.name.lowercase()}"),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 4.dp)
-                                .width(20.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
-                                .background(c.accent)
-                        )
-                    }
                     if (showLabels) {
                         Column(
                             modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
@@ -296,25 +412,25 @@ fun BottomNavigation(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Icon(
-                                imageVector = primaryTabIcon(tab, active = isSelected),
+                                imageVector = primaryTabIcon(tab, active = isHighlighted),
                                 contentDescription = null,
-                                tint = if (isSelected) c.accent else c.muted,
+                                tint = if (isHighlighted) colors.accent else colors.muted,
                                 modifier = Modifier.size(21.dp)
                             )
                             Text(
                                 text = label,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isSelected) c.accent else c.muted,
+                                color = if (isHighlighted) colors.accent else colors.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     } else {
                         Icon(
-                            imageVector = primaryTabIcon(tab, active = isSelected),
+                            imageVector = primaryTabIcon(tab, active = isHighlighted),
                             contentDescription = null,
-                            tint = if (isSelected) c.accent else c.muted,
+                            tint = if (isHighlighted) colors.accent else colors.muted,
                             modifier = Modifier.size(22.dp)
                         )
                     }

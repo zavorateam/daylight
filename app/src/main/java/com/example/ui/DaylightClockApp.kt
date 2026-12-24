@@ -138,9 +138,11 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
     }
 
     val openFullScreenIntentSettings: () -> Unit = {
-        PlatformCapabilities.fullScreenIntentSettingsIntent(context)?.let { intent ->
-            runCatching { context.startActivity(intent) }
-        }
+        PlatformCapabilities.openFullScreenIntentSettings(context)
+    }
+
+    val openAlarmChannelSettings: () -> Unit = {
+        PlatformCapabilities.openAlarmChannelSettings(context)
     }
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
@@ -388,6 +390,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                                     onOpenNotificationSettings = openNotificationSettings,
                                     onOpenExactAlarmSettings = openExactAlarmSettings,
                                     onOpenFullScreenIntentSettings = openFullScreenIntentSettings,
+                                    onOpenAlarmChannelSettings = openAlarmChannelSettings,
                                     onSelectFilter = viewModel::setNotificationFilter,
                                     onMarkAllRead = viewModel::markAllNotificationsRead,
                                     onClearAll = viewModel::clearNotifications,
@@ -412,6 +415,7 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                             visibleTabs = visibleTabs,
                             currentRoute = state.route,
                             showLabels = prefs.showNavLabels,
+                            reduceMotion = prefs.reduceMotion,
                             onSelectRoute = viewModel::navigate,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
@@ -746,8 +750,22 @@ fun DaylightClockApp(viewModel: DaylightClockViewModel) {
                     startedAtElapsedMs = state.ringingStartedAtElapsedMs,
                     audioStatus = state.ringingAudioStatus,
                     notificationPosted = state.ringingNotificationPosted,
-                    onSnooze = viewModel::snoozeRinging,
-                    onStop = viewModel::stopRinging
+                    questPrompt = state.ringingQuestPrompt,
+                    questGenerationToken = state.ringingToken,
+                    questSolved = state.ringingQuestStatus in setOf(
+                        com.example.platform.AlarmQuestStoreStatus.SOLVED,
+                        com.example.platform.AlarmQuestStoreStatus.RECOVERY_CONFIRMED
+                    ),
+                    questRecoveryArmed = state.ringingQuestStatus ==
+                        com.example.platform.AlarmQuestStoreStatus.RECOVERY_ARMED,
+                    questFeedback = state.ringingQuestFeedbackResId?.let { stringResource(it) },
+                    onQuestSubmit = { alarmId, token, answer -> viewModel.submitQuestAnswer(alarmId, token, answer) },
+                    onArmQuestRecovery = { alarmId, token -> viewModel.armQuestRecovery(alarmId, token) },
+                    onConfirmQuestRecovery = { alarmId, token -> viewModel.confirmQuestRecovery(alarmId, token) },
+                    onSnoozeForGeneration = { alarmId, token -> viewModel.snoozeRinging(alarmId, token) },
+                    onStopForGeneration = { alarmId, token -> viewModel.stopRinging(alarmId, token) },
+                    onSnooze = {},
+                    onStop = {}
                 )
             }
 

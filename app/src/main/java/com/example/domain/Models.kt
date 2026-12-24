@@ -86,7 +86,9 @@ data class AlarmItem(
     val autoStopMinutes: Int,
     val smartWake: Boolean,
     val dawnMode: Boolean = false,
-    val nextTriggerEpochMs: Long? = null
+    val nextTriggerEpochMs: Long? = null,
+    val questEnabled: Boolean = false,
+    val questDifficulty: AlarmQuestDifficulty = AlarmQuestDifficulty.EASY
 ) {
     val timeText24: String get() = String.format("%02d:%02d", hour24, minute)
 }
@@ -106,7 +108,9 @@ data class AlarmDraft(
     val snoozeMinutes: Int = 10,
     val autoStopMinutes: Int = 15,
     val smartWake: Boolean = false,
-    val dawnMode: Boolean = false
+    val dawnMode: Boolean = false,
+    val questEnabled: Boolean = false,
+    val questDifficulty: AlarmQuestDifficulty = AlarmQuestDifficulty.EASY
 )
 
 @Immutable

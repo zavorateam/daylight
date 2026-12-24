@@ -45,19 +45,19 @@ class AlarmFlowInstrumentedTest {
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     private var createdAlarmId: Long? = null
+    private var originalPostNotificationsGranted: Boolean? = null
+    private var originalExactAlarmAppOpMode: Int? = null
 
     @Before
     fun grantNotificationPermissionForAlarmActions() {
-        // Persist the original platform state before changing it. Permission revocation
-        // can SIGKILL this target process, so restoration must run from the host script
-        // after connectedDebugAndroidTest exits, not from @After in this process.
-        val originalPostNotificationsGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        // Capture each original state before mutating either platform control.
+        originalPostNotificationsGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED
         } else {
             null
         }
-        val originalExactAlarmAppOpMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        originalExactAlarmAppOpMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val appOps = context.getSystemService(AppOpsManager::class.java)
             appOps.checkOpNoThrow(
                 SCHEDULE_EXACT_ALARM_OP,
@@ -67,25 +67,6 @@ class AlarmFlowInstrumentedTest {
         } else {
             null
         }
-        // Use Settings.Global as the hand-off channel because the host runner executes
-        // after this target process exits and must not depend on run-as/file permissions.
-        originalPostNotificationsGranted?.let {
-            executeShellCommand("settings put global $RESTORE_POST_NOTIFICATIONS_SETTING $it")
-            assertEquals(
-                "host restore state for POST_NOTIFICATIONS was not persisted",
-                it.toString(),
-                executeShellCommand("settings get global $RESTORE_POST_NOTIFICATIONS_SETTING").trim()
-            )
-        }
-        originalExactAlarmAppOpMode?.let {
-            executeShellCommand("settings put global $RESTORE_EXACT_ALARM_APP_OP_SETTING $it")
-            assertEquals(
-                "host restore state for SCHEDULE_EXACT_ALARM was not persisted",
-                it.toString(),
-                executeShellCommand("settings get global $RESTORE_EXACT_ALARM_APP_OP_SETTING").trim()
-            )
-        }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
@@ -107,6 +88,14 @@ class AlarmFlowInstrumentedTest {
 
     @After
     fun cleanUpAlarmDeliveryState() {
+        try {
+            cleanUpAlarmRowsAndDeliveryState()
+        } finally {
+            restoreOriginalPermissionAndAppOpsState()
+        }
+    }
+
+    private fun cleanUpAlarmRowsAndDeliveryState() {
         val database = runCatching { DaylightDatabase.getInstance(context) }.getOrNull()
         val matchingRows = database?.let { db ->
             runCatching {
@@ -155,6 +144,44 @@ class AlarmFlowInstrumentedTest {
                     runBlocking { withContext(Dispatchers.IO) { db.alarmDao().deleteById(id) } }
                 }
             }
+        }
+    }
+
+    private fun restoreOriginalPermissionAndAppOpsState() {
+        // Restore AppOps before a possible permission-revocation process restart.
+        originalExactAlarmAppOpMode?.let { mode ->
+            runCatching {
+                val shellMode = when (mode) {
+                    AppOpsManager.MODE_ALLOWED -> "allow"
+                    AppOpsManager.MODE_IGNORED -> "ignore"
+                    AppOpsManager.MODE_ERRORED -> "deny"
+                    AppOpsManager.MODE_DEFAULT -> "default"
+                    AppOpsManager.MODE_FOREGROUND -> "foreground"
+                    else -> error("Unsupported SCHEDULE_EXACT_ALARM AppOps mode: $mode")
+                }
+                executeShellCommand("appops set ${context.packageName} SCHEDULE_EXACT_ALARM $shellMode")
+                val restoredMode = context.getSystemService(AppOpsManager::class.java).checkOpNoThrow(
+                    SCHEDULE_EXACT_ALARM_OP,
+                    context.applicationInfo.uid,
+                    context.packageName
+                )
+                check(restoredMode == mode) { "SCHEDULE_EXACT_ALARM AppOps restore mismatch: $restoredMode != $mode" }
+            }.onFailure { android.util.Log.e("AlarmFlowInstrumentedTest", "Failed to restore SCHEDULE_EXACT_ALARM AppOps mode", it) }
+        }
+        originalPostNotificationsGranted?.let { wasGranted ->
+            runCatching {
+                val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                if (wasGranted) {
+                    uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    uiAutomation.revokeRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+                }
+                val restoredGrant = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+                check(restoredGrant == wasGranted) {
+                    "POST_NOTIFICATIONS restore mismatch: $restoredGrant != $wasGranted"
+                }
+            }.onFailure { android.util.Log.e("AlarmFlowInstrumentedTest", "Failed to restore POST_NOTIFICATIONS grant", it) }
         }
     }
 
@@ -269,8 +296,6 @@ class AlarmFlowInstrumentedTest {
 
     private companion object {
         const val SCHEDULE_EXACT_ALARM_OP = "android:schedule_exact_alarm"
-        const val RESTORE_POST_NOTIFICATIONS_SETTING = "daylight_ci_restore_post_notifications"
-        const val RESTORE_EXACT_ALARM_APP_OP_SETTING = "daylight_ci_restore_exact_alarm_app_op"
         const val TEST_ALARM_LABEL = "Instrumented one-shot"
     }
 }

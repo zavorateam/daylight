@@ -6,6 +6,8 @@ import android.app.AppOpsManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -252,6 +254,43 @@ class PlatformCapabilitiesPermissionMatrixRobolectricTest {
         assertEquals(context.packageName, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
         assertNull(intent.data)
         assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun alarmChannelSettingsIntentTargetsExactAlarmChannel() {
+        val intent = PlatformCapabilities.alarmChannelSettingsIntent(context)
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, intent.action)
+        assertEquals(context.packageName, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        assertEquals(NotificationChannels.CHANNEL_ALARMS, intent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+        assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun alarmChannelSettingsFallsBackToAppNotificationSettingsWhenUnsupported() {
+        val launched = mutableListOf<Intent>()
+        val contextThatRejectsChannelSettings = object : ContextWrapper(context) {
+            override fun startActivity(intent: Intent) {
+                if (intent.action == Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) {
+                    throw ActivityNotFoundException("Channel settings are unavailable")
+                }
+                launched += intent
+            }
+        }
+
+        assertTrue(PlatformCapabilities.openAlarmChannelSettings(contextThatRejectsChannelSettings))
+        assertEquals(1, launched.size)
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, launched.single().action)
+        assertEquals(context.packageName, launched.single().getStringExtra(Settings.EXTRA_APP_PACKAGE))
+    }
+
+    @Test
+    @Config(sdk = [25])
+    fun preOreoAlarmChannelSettingsFallsBackToApplicationDetails() {
+        val intent = PlatformCapabilities.alarmChannelSettingsIntent(context)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+        assertEquals(Uri.parse("package:${context.packageName}"), intent.data)
     }
 
     @Test

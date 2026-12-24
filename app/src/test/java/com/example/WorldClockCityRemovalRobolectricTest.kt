@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.test.core.app.ApplicationProvider
 import com.example.R
 import com.example.design.DaylightClockTheme
 import com.example.domain.AnalogDial
@@ -157,7 +159,8 @@ class WorldClockCityRemovalRobolectricTest {
             .assertHasClickAction()
         val addCityDescription = addCity.fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription]
-        assertTrue(addCityDescription.contains(composeRule.activity.getString(R.string.world_add_city)))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(addCityDescription.contains(context.getString(R.string.world_add_city)))
         assertCompactAddCityControlFitsWithoutOverlappingGlobe(320f, 640f)
         composeRule.onNodeWithTag("city_strip_add_button").assertDoesNotExist()
         composeRule.onNodeWithTag("city_list_add_button").assertDoesNotExist()
@@ -234,7 +237,7 @@ class WorldClockCityRemovalRobolectricTest {
         expectedWidthDp: Float,
         expectedHeightDp: Float
     ) {
-        val density = composeRule.activity.resources.displayMetrics.density
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
         val root = composeRule.onNodeWithTag("world_screen_root").fetchSemanticsNode().boundsInRoot
         val add = composeRule.onNodeWithTag("globe_add_city_button").fetchSemanticsNode().boundsInRoot
         val globe = composeRule.onNodeWithTag("globe_viewport_sphere").fetchSemanticsNode().boundsInRoot
@@ -258,7 +261,7 @@ class WorldClockCityRemovalRobolectricTest {
         node: androidx.compose.ui.test.SemanticsNodeInteraction,
         expectedHeightDp: Float
     ) {
-        val density = composeRule.activity.resources.displayMetrics.density
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
         val heightDp = node.fetchSemanticsNode().boundsInRoot.height / density
         assertTrue(
             "unaffected Add city card should retain its $expectedHeightDp dp height (was $heightDp dp)",

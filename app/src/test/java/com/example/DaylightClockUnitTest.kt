@@ -8,6 +8,10 @@ import com.example.domain.AlarmItem
 import com.example.domain.TimerItem
 import com.example.domain.WorldMode
 import com.example.platform.AlarmTimerScheduler
+import com.example.platform.NoOpAlarmTimerScheduler
+import com.example.platform.TimerScheduleFailureReason
+import com.example.platform.TimerSchedulePrecision
+import com.example.platform.TimerScheduleResult
 import com.example.ui.state.DaylightClockViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -152,8 +156,9 @@ class DaylightClockUnitTest {
             override fun cancelAlarm(alarmId: Long) = Unit
             override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = true
             override fun cancelSnooze(alarmId: Long) = Unit
-            override fun scheduleTimer(timer: TimerItem) {
+            override fun scheduleTimer(timer: TimerItem): TimerScheduleResult {
                 if (timer.name == "first") duplicateAccepted = vm.createTimer("second", 300)
+                return TimerScheduleResult.Scheduled(TimerSchedulePrecision.IN_PROCESS)
             }
             override fun cancelTimer(timerId: Long) = Unit
         }
@@ -169,14 +174,14 @@ class DaylightClockUnitTest {
     }
 
     @Test
-    fun timerScheduleFailureRollsBackOptimisticTimerAndCompletesSubmission() {
+    fun timerScheduleFailureDoesNotPublishRunningTimerAndCompletesSubmission() {
         val cancelledIds = mutableListOf<Long>()
         val scheduler = object : AlarmTimerScheduler {
             override fun scheduleAlarm(alarm: AlarmItem, nowEpochMs: Long): Long? = null
             override fun cancelAlarm(alarmId: Long) = Unit
             override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = true
             override fun cancelSnooze(alarmId: Long) = Unit
-            override fun scheduleTimer(timer: TimerItem) {
+            override fun scheduleTimer(timer: TimerItem): TimerScheduleResult {
                 throw IllegalStateException("schedule failed")
             }
             override fun cancelTimer(timerId: Long) {
@@ -193,9 +198,73 @@ class DaylightClockUnitTest {
         assertFalse(vm.createTimer("failed", 300) { completionCalls++ })
 
         assertTrue(vm.uiState.value.timers.isEmpty())
-        assertEquals(1, cancelledIds.size)
+        assertTrue(cancelledIds.isEmpty())
         assertNotNull(vm.uiState.value.toast)
         assertEquals(1, completionCalls)
+    }
+
+    @Test
+    fun timerCreationFailureResultRollsBackOptimisticTimer() {
+        val scheduler = object : AlarmTimerScheduler by NoOpAlarmTimerScheduler {
+            override fun scheduleTimer(timer: TimerItem) =
+                TimerScheduleResult.Failed(TimerScheduleFailureReason.SCHEDULING_REJECTED)
+        }
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 0L },
+            wallClockProvider = { 0L },
+            scheduler = scheduler
+        )
+
+        assertFalse(vm.createTimer("rejected", 300))
+
+        assertTrue(vm.uiState.value.timers.isEmpty())
+        assertNotNull(vm.uiState.value.toast)
+    }
+
+    @Test
+    fun timerResumeFailureLeavesTimerPausedAndShowsRecoverableError() {
+        var scheduleResult: TimerScheduleResult = TimerScheduleResult.Scheduled(TimerSchedulePrecision.IN_PROCESS)
+        val scheduler = object : AlarmTimerScheduler by NoOpAlarmTimerScheduler {
+            override fun scheduleTimer(timer: TimerItem) = scheduleResult
+        }
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 0L },
+            wallClockProvider = { 10_000L },
+            scheduler = scheduler
+        )
+        assertTrue(vm.createTimer("resume", 300))
+        val id = vm.uiState.value.timers.single().id
+        vm.toggleTimer(id)
+        scheduleResult = TimerScheduleResult.Failed(TimerScheduleFailureReason.SCHEDULING_REJECTED)
+
+        vm.toggleTimer(id)
+
+        assertFalse(vm.uiState.value.timers.single().running)
+        assertNotNull(vm.uiState.value.toast)
+    }
+
+    @Test
+    fun timerRepeatFailureKeepsCompletedTimerPausedAndRetryable() {
+        var scheduleResult: TimerScheduleResult = TimerScheduleResult.Scheduled(TimerSchedulePrecision.IN_PROCESS)
+        val scheduler = object : AlarmTimerScheduler by NoOpAlarmTimerScheduler {
+            override fun scheduleTimer(timer: TimerItem) = scheduleResult
+        }
+        val vm = DaylightClockViewModel(
+            elapsedRealtimeProvider = { 0L },
+            wallClockProvider = { 10_000L },
+            scheduler = scheduler
+        )
+        assertTrue(vm.createTimer("repeat", 300))
+        val id = vm.uiState.value.timers.single().id
+        vm.toggleTimer(id)
+        vm.openTimerFromIntent(id)
+        scheduleResult = TimerScheduleResult.Failed(TimerScheduleFailureReason.SCHEDULING_REJECTED)
+
+        vm.repeatFinishedTimer()
+
+        assertFalse(vm.uiState.value.timers.single().running)
+        assertNotNull(vm.uiState.value.finishedTimer)
+        assertNotNull(vm.uiState.value.toast)
     }
 
     @Test

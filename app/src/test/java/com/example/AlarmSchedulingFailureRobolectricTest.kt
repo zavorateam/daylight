@@ -9,13 +9,19 @@ import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
 import com.example.data.local.AlarmEntity
 import com.example.domain.AlarmItem
+import com.example.domain.TimerItem
 import com.example.domain.UiText
 import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
 import com.example.platform.AlarmTimerScheduler
+import com.example.platform.TimerSchedulePrecision
+import com.example.platform.TimerScheduleFailureReason
+import com.example.platform.TimerScheduleResult
 import com.example.ui.state.DaylightClockViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -158,10 +164,35 @@ class AlarmSchedulingFailureRobolectricTest {
         assertEquals(UiText.Resource(R.string.alarm_schedule_failed), vm.uiState.value.toast)
     }
 
-    private fun newViewModel() = DaylightClockViewModel(
+    @Test
+    fun bootstrapWithRejectedTimerSchedule_pausesPersistedTimerAndSurfacesFailure() = runBlocking {
+        val timer = TimerItem(
+            id = 92L,
+            name = "Bootstrap timer",
+            totalSeconds = 60,
+            remainingSeconds = 60,
+            running = true,
+            deadlineEpochMs = 1_735_689_660_000L,
+            firedDeadlineEpochMs = null
+        )
+        repository.upsertTimer(timer)
+        val scheduler = object : AlarmTimerScheduler by RejectingAlarmScheduler {
+            override fun scheduleTimer(timer: TimerItem) =
+                TimerScheduleResult.Failed(TimerScheduleFailureReason.SCHEDULING_REJECTED)
+        }
+
+        val vm = newViewModel(scheduler)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(repository.getTimer(timer.id)!!.running)
+        assertFalse(vm.uiState.value.timers.single { it.id == timer.id }.running)
+        assertNotNull(vm.uiState.value.toast)
+    }
+
+    private fun newViewModel(scheduler: AlarmTimerScheduler = RejectingAlarmScheduler) = DaylightClockViewModel(
         wallClockProvider = { 1_735_689_600_000L },
         repository = repository,
-        scheduler = RejectingAlarmScheduler
+        scheduler = scheduler
     ).also { viewModelStore.put("alarm-scheduling-failure", it) }
 
     private fun sampleAlarm(enabled: Boolean) = AlarmItem(
@@ -185,7 +216,8 @@ class AlarmSchedulingFailureRobolectricTest {
         override fun cancelAlarm(alarmId: Long) = Unit
         override fun scheduleSnooze(alarm: AlarmItem, triggerEpochMs: Long) = true
         override fun cancelSnooze(alarmId: Long) = Unit
-        override fun scheduleTimer(timer: com.example.domain.TimerItem) = Unit
+        override fun scheduleTimer(timer: com.example.domain.TimerItem) =
+            TimerScheduleResult.Scheduled(TimerSchedulePrecision.IN_PROCESS)
         override fun cancelTimer(timerId: Long) = Unit
     }
 }

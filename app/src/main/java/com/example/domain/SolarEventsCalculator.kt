@@ -10,7 +10,9 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 enum class SolarState {
+    DAWN,
     DAY,
+    DUSK,
     NIGHT,
     POLAR_DAY,
     POLAR_NIGHT,
@@ -33,6 +35,9 @@ data class SolarEvents(
  * Pure JVM NOAA/Meeus solar event calculator for Day Timeline and Earth widgets (DL-080).
  * Uses the exact same solar declination & equation-of-time conventions as [TimeFormatting.computeSunDirection].
  * Handles DST transitions, IANA timezones, polar day/night, and invalid/unconfirmed coordinates.
+ * Phase policy: civil twilight is bounded by -6° elevation; apparent sunrise/sunset by -0.833°.
+ * The -6°..-0.833° interval is DAWN before local solar noon and DUSK after it.
+ * Continuous polar day/night retain their explicit states and are rendered as Day/Night.
  */
 object SolarEventsCalculator {
     private const val DEG_TO_RAD = Math.PI / 180.0
@@ -40,6 +45,7 @@ object SolarEventsCalculator {
     // Standard apparent sunrise/sunset zenith including refraction & solar semi-diameter (90.833 deg)
     private const val OFFICIAL_ZENITH_DEG = 90.833
     private const val APPARENT_HORIZON_DEG = -0.833
+    private const val CIVIL_TWILIGHT_DEG = -6.0
 
     fun compute(
         instantMillis: Long,
@@ -63,17 +69,12 @@ object SolarEventsCalculator {
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
 
-        val localMidnightCal = Calendar.getInstance(tz).apply {
-            clear()
-            set(year, month - 1, day, 0, 0, 0)
-        }
-        val localMidnightMs = localMidnightCal.timeInMillis
-
         // Local noon used as reference to evaluate NOAA fractional year stably across DST changes
         val localNoonCal = Calendar.getInstance(tz).apply {
             clear()
             set(year, month - 1, day, 12, 0, 0)
         }
+        val localNoonEpochMs = localNoonCal.timeInMillis
         val noonOffsetMin = tz.getOffset(localNoonCal.timeInMillis) / 60_000.0
         val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
         val daysInYear = cal.getActualMaximum(Calendar.DAY_OF_YEAR).coerceAtLeast(365)
@@ -96,6 +97,7 @@ object SolarEventsCalculator {
 
         val latRad = latitudeDeg * DEG_TO_RAD
         val zenithRad = OFFICIAL_ZENITH_DEG * DEG_TO_RAD
+        val civilZenithRad = (90.0 - CIVIL_TWILIGHT_DEG) * DEG_TO_RAD
 
         // Instantaneous solar elevation using TimeFormatting.computeSunDirection for parity with the Earth globe
         val sunVec = TimeFormatting.computeSunDirection(instantMillis)
@@ -108,8 +110,12 @@ object SolarEventsCalculator {
         val elevationNowDeg = 90.0 - acos(cosZenithNow) * RAD_TO_DEG
 
         val solarNoonUtcMin = 720.0 - 4.0 * longitudeDeg - eqTimeMin
-        val solarNoonLocalMin = (solarNoonUtcMin + noonOffsetMin)
-        val solarNoonEpochMs = utcMinutesToEpochMs(year, month, day, solarNoonUtcMin)
+        // Anchor to actual local noon (not a UTC reconstruction of local date fields).
+        // Normalize the local solar-noon clock value so date-line offsets in either
+        // direction remain on the observer's civil date; the local-noon epoch also
+        // preserves the correct UTC offset on DST transition dates.
+        val solarNoonLocalMin = ((solarNoonUtcMin + noonOffsetMin) % 1440.0 + 1440.0) % 1440.0
+        val solarNoonEpochMs = localNoonEpochMs + ((solarNoonLocalMin - 720.0) * 60_000.0).toLong()
         val solarNoonMod = minutesOfDayInZone(solarNoonEpochMs, tz)
 
         val denom = cos(latRad) * cos(declRad)
@@ -122,6 +128,12 @@ object SolarEventsCalculator {
         } else {
             (cos(zenithRad) / denom) - tan(latRad) * tan(declRad)
         }
+        val cosCivilHa = if (kotlin.math.abs(denom) < 1e-9) {
+            val sinElevation = sin(latRad) * sin(declRad)
+            if (sinElevation > sin(CIVIL_TWILIGHT_DEG * DEG_TO_RAD)) -2.0 else 2.0
+        } else {
+            (cos(civilZenithRad) / denom) - tan(latRad) * tan(declRad)
+        }
 
         return when {
             cosHa < -1.0 -> {
@@ -133,7 +145,7 @@ object SolarEventsCalculator {
                     sunElevationDeg = elevationNowDeg
                 )
             }
-            cosHa > 1.0 -> {
+            cosHa > 1.0 && cosCivilHa > 1.0 -> {
                 SolarEvents(
                     state = SolarState.POLAR_NIGHT,
                     solarNoonEpochMs = solarNoonEpochMs,
@@ -142,17 +154,26 @@ object SolarEventsCalculator {
                     sunElevationDeg = elevationNowDeg
                 )
             }
+            cosHa > 1.0 -> {
+                // No apparent sunrise, but civil twilight still occurs: retain Dawn/Dusk
+                // on either side of solar noon instead of incorrectly calling it polar night.
+                SolarEvents(
+                    state = classifyState(elevationNowDeg, instantMillis, solarNoonEpochMs),
+                    solarNoonEpochMs = solarNoonEpochMs,
+                    solarNoonMinutesOfDay = solarNoonMod,
+                    dayLengthMinutes = 0,
+                    sunElevationDeg = elevationNowDeg
+                )
+            }
             else -> {
                 val haDeg = acos(cosHa.coerceIn(-1.0, 1.0)) * RAD_TO_DEG
-                val sunriseUtcMin = solarNoonUtcMin - 4.0 * haDeg
-                val sunsetUtcMin = solarNoonUtcMin + 4.0 * haDeg
-                val sunriseEpochMs = utcMinutesToEpochMs(year, month, day, sunriseUtcMin)
-                val sunsetEpochMs = utcMinutesToEpochMs(year, month, day, sunsetUtcMin)
+                val sunriseEpochMs = solarNoonEpochMs - (4.0 * haDeg * 60_000.0).toLong()
+                val sunsetEpochMs = solarNoonEpochMs + (4.0 * haDeg * 60_000.0).toLong()
 
                 val sunriseMod = minutesOfDayInZone(sunriseEpochMs, tz)
                 val sunsetMod = minutesOfDayInZone(sunsetEpochMs, tz)
                 val dayLen = ((sunsetEpochMs - sunriseEpochMs) / 60_000L).toInt().coerceIn(0, 1440)
-                val state = if (elevationNowDeg >= APPARENT_HORIZON_DEG) SolarState.DAY else SolarState.NIGHT
+                val state = classifyState(elevationNowDeg, instantMillis, solarNoonEpochMs)
 
                 SolarEvents(
                     state = state,
@@ -167,6 +188,19 @@ object SolarEventsCalculator {
                 )
             }
         }
+    }
+
+    /** Classifies one physical instant; timezone affects the displayed clock/date, not elevation. */
+    internal fun classifyState(
+        elevationDeg: Double,
+        instantMillis: Long,
+        solarNoonEpochMs: Long
+    ): SolarState = when {
+        elevationDeg >= APPARENT_HORIZON_DEG -> SolarState.DAY
+        elevationDeg >= CIVIL_TWILIGHT_DEG -> {
+            if (instantMillis < solarNoonEpochMs) SolarState.DAWN else SolarState.DUSK
+        }
+        else -> SolarState.NIGHT
     }
 
     fun formatMinutes(minutesOfDay: Int, use24Hour: Boolean): String {
@@ -200,14 +234,6 @@ object SolarEventsCalculator {
                 candidateId.equals("GMT", ignoreCase = true) ||
                 candidateId.equals("UTC", ignoreCase = true)
         }
-    }
-
-    private fun utcMinutesToEpochMs(year: Int, month: Int, day: Int, utcMinutes: Double): Long {
-        val utcMidnight = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            clear()
-            set(year, month - 1, day, 0, 0, 0)
-        }.timeInMillis
-        return utcMidnight + (utcMinutes * 60_000.0).toLong()
     }
 
     private fun minutesOfDayInZone(epochMs: Long, tz: TimeZone): Int {

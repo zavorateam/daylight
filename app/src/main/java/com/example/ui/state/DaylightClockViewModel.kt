@@ -41,6 +41,10 @@ import com.example.domain.wake.WakeModelInputError
 import com.example.domain.wake.WakeOptimizer
 import com.example.platform.AlarmTimerScheduler
 import com.example.platform.NoOpAlarmTimerScheduler
+import com.example.platform.TimerScheduleFailureReason
+import com.example.platform.TimerScheduleResult
+import com.example.platform.AlarmQuestStoreResult
+import com.example.platform.AlarmQuestStoreStatus
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -50,6 +54,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +78,21 @@ class DaylightClockViewModel(
         }
     },
     private val onCancelAlarmOwner: (Long) -> Boolean = { true },
+    private val onReadQuestState: (Long, Long) -> AlarmQuestStoreResult = { _, _ ->
+        AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+    },
+    private val onSubmitQuestAnswer: (Long, Long, String) -> AlarmQuestStoreResult = { _, _, _ ->
+        AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+    },
+    private val onArmQuestRecovery: (Long, Long) -> AlarmQuestStoreResult = { _, _ ->
+        AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+    },
+    private val onConfirmQuestRecovery: (Long, Long) -> AlarmQuestStoreResult = { _, _ ->
+        AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+    },
+    private val onCanDismissQuest: (Long, Long, Boolean) -> Boolean = { _, _, questEnabled -> !questEnabled },
+    private val onCanCancelAlarmOwner: (Long) -> Boolean = { true },
+    private val onClearQuestState: (Long, Long) -> Unit = { _, _ -> },
     private val defaultAlarmLabel: String = "Alarm",
     private val defaultTimerLabel: String = "Timer",
     private val timerCompletedFormat: (String) -> String = { "Completed at $it" },
@@ -164,13 +184,27 @@ class DaylightClockViewModel(
             if (alarmSchedulingFailed) {
                 _uiState.update { it.copy(toast = UiText.Resource(R.string.alarm_schedule_failed)) }
             }
+            var timerSchedulingFailed = false
             timers.forEach { timer ->
                 if (timer.running && timer.deadlineEpochMs != null && timer.deadlineEpochMs > now) {
-                    scheduler.scheduleTimer(timer)
+                    if (scheduleTimerResult(timer) is TimerScheduleResult.Failed) {
+                        timerSchedulingFailed = true
+                        val paused = pauseTimerAfterScheduleFailure(timer, now)
+                        _uiState.update { state ->
+                            state.copy(timers = state.timers.map { current ->
+                                if (current.id == paused.id) paused else current
+                            })
+                        }
+                        runCatching { repo.upsertTimer(paused) }
+                    }
                 }
             }
             _uiState.update {
-                it.copy(alarms = resyncedAlarms, alarmScheduleStatusReady = true)
+                it.copy(
+                    alarms = resyncedAlarms,
+                    alarmScheduleStatusReady = true,
+                    toast = if (timerSchedulingFailed) UiText.Resource(R.string.timer_schedule_failed) else it.toast
+                )
             }
         }
         viewModelScope.launch {
@@ -353,17 +387,20 @@ class DaylightClockViewModel(
                         val timeStr = AlarmScheduleCalculator.formatShortEventTime(nowWall)
                         viewModelScope.launch {
                             val stored = repository.getTimer(timer.id)
-                            val shouldRecord = stored == null || TimerStateCalculator.shouldFireCompletion(
+                            val shouldRecord = stored != null && TimerStateCalculator.shouldFireCompletion(
                                 running = stored.running,
                                 deadlineEpochMs = stored.deadlineEpochMs,
                                 firedDeadlineEpochMs = stored.firedDeadlineEpochMs,
                                 nowEpochMs = nowWall
                             )
                             if (shouldRecord) {
-                                repository.recordTimerCompletion(
-                                    timer = stored ?: timer,
+                                repository.recordTimerCompletionAndNotification(
+                                    timer = checkNotNull(stored),
                                     completedAtEpochMs = nowWall,
-                                    label = timerCompletedFormat(timeStr)
+                                    label = timerCompletedFormat(timeStr),
+                                    notificationTitle = timer.name,
+                                    notificationMessage = timerCompletedFormat(timeStr),
+                                    notificationTimeLabel = timeStr
                                 )
                             }
                         }
@@ -405,20 +442,37 @@ class DaylightClockViewModel(
                     ringingStartedAtElapsedMs = 0L,
                     ringingToken = 0L,
                     ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.IDLE,
-                    ringingNotificationPosted = true
+                    ringingNotificationPosted = true,
+                    ringingQuestPrompt = null,
+                    ringingQuestStatus = null,
+                    ringingQuestFeedbackResId = null
                 )
             }
             return
+        }
+
+        // Only a generation already confirmed by ActiveAlarmStateStore may load its
+        // persisted challenge. Activity intents never create or reset Quest state.
+        val questState = if (record.questEnabled) {
+            onReadQuestState(record.alarmId, record.generationToken)
+        } else null
+        val questFeedback = when (questState?.status) {
+            AlarmQuestStoreStatus.CORRUPT, AlarmQuestStoreStatus.STALE -> R.string.alarm_quest_corrupt
+            AlarmQuestStoreStatus.PERSISTENCE_FAILED -> R.string.alarm_quest_persistence_error
+            else -> null
         }
 
         val current = _uiState.value
         val existing = current.alarms.firstOrNull { it.id == record.alarmId }
             ?: current.ringingAlarm?.takeIf { it.id == record.alarmId }
         if (existing != null) {
-            val resolvedAlarm = if (existing.dawnMode != record.dawnMode || existing.label != record.label) {
+            val resolvedAlarm = if (existing.dawnMode != record.dawnMode || existing.label != record.label ||
+                existing.questEnabled != record.questEnabled
+            ) {
                 existing.copy(
                     dawnMode = record.dawnMode,
-                    label = record.label.ifBlank { existing.label }
+                    label = record.label.ifBlank { existing.label },
+                    questEnabled = record.questEnabled
                 )
             } else existing
             _uiState.update {
@@ -427,7 +481,10 @@ class DaylightClockViewModel(
                     ringingStartedAtElapsedMs = record.startedAtElapsedMs,
                     ringingToken = record.generationToken,
                     ringingAudioStatus = record.audioStatus,
-                    ringingNotificationPosted = record.notificationPosted
+                    ringingNotificationPosted = record.notificationPosted,
+                    ringingQuestPrompt = questState?.prompt,
+                    ringingQuestStatus = questState?.status,
+                    ringingQuestFeedbackResId = questFeedback
                 )
             }
         } else if (repository != null) {
@@ -446,15 +503,22 @@ class DaylightClockViewModel(
                     snoozeMinutes = record.snoozeMinutes,
                     autoStopMinutes = record.autoStopMinutes,
                     smartWake = false,
-                    dawnMode = record.dawnMode
+                    dawnMode = record.dawnMode,
+                    questEnabled = record.questEnabled
                 )
                 _uiState.update {
                     it.copy(
-                        ringingAlarm = loaded.copy(dawnMode = record.dawnMode),
+                        ringingAlarm = loaded.copy(
+                            dawnMode = record.dawnMode,
+                            questEnabled = record.questEnabled
+                        ),
                         ringingStartedAtElapsedMs = record.startedAtElapsedMs,
                         ringingToken = record.generationToken,
                         ringingAudioStatus = record.audioStatus,
-                        ringingNotificationPosted = record.notificationPosted
+                        ringingNotificationPosted = record.notificationPosted,
+                        ringingQuestPrompt = questState?.prompt,
+                        ringingQuestStatus = questState?.status,
+                        ringingQuestFeedbackResId = questFeedback
                     )
                 }
             }
@@ -473,7 +537,8 @@ class DaylightClockViewModel(
                 snoozeMinutes = record.snoozeMinutes,
                 autoStopMinutes = record.autoStopMinutes,
                 smartWake = false,
-                dawnMode = record.dawnMode
+                dawnMode = record.dawnMode,
+                questEnabled = record.questEnabled
             )
             _uiState.update {
                 it.copy(
@@ -481,35 +546,56 @@ class DaylightClockViewModel(
                     ringingStartedAtElapsedMs = record.startedAtElapsedMs,
                     ringingToken = record.generationToken,
                     ringingAudioStatus = record.audioStatus,
-                    ringingNotificationPosted = record.notificationPosted
+                    ringingNotificationPosted = record.notificationPosted,
+                    ringingQuestPrompt = questState?.prompt,
+                    ringingQuestStatus = questState?.status,
+                    ringingQuestFeedbackResId = questFeedback
                 )
             }
         }
     }
 
-    fun openAlarmFromIntent(alarmId: Long, generationToken: Long = 0L) {
+    fun openAlarmFromIntent(
+        alarmId: Long,
+        generationToken: Long = 0L,
+        activeQuestEnabled: Boolean? = null
+    ) {
         if (generationToken <= 0L) {
             navigate(AppRoute.ALARMS)
             return
         }
         val requestRevision = navigationRevision.incrementAndGet()
+        val currentRing = _uiState.value.ringingAlarm?.takeIf {
+            it.id == alarmId && _uiState.value.ringingToken == generationToken
+        }
         val existing = _uiState.value.alarms.firstOrNull { it.id == alarmId }
         if (existing != null) {
+            val resolved = existing.copy(
+                questEnabled = activeQuestEnabled ?: currentRing?.questEnabled ?: existing.questEnabled
+            )
             _uiState.update {
                 it.copy(
                     previousRoute = if (it.route == AppRoute.ALARMS) it.previousRoute else it.route,
                     route = AppRoute.ALARMS,
                     downMenuStack = emptyList(),
                     alarmDraft = null,
-                    ringingAlarm = existing,
+                    ringingAlarm = resolved,
                     ringingToken = if (generationToken > 0L) generationToken else it.ringingToken,
-                    ringingStartedAtElapsedMs = if (it.ringingStartedAtElapsedMs > 0L) it.ringingStartedAtElapsedMs else elapsedRealtimeProvider()
+                    ringingStartedAtElapsedMs = if (it.ringingStartedAtElapsedMs > 0L &&
+                        it.ringingToken == generationToken && it.ringingAlarm?.id == alarmId
+                    ) it.ringingStartedAtElapsedMs else elapsedRealtimeProvider(),
+                    ringingQuestPrompt = if (it.ringingToken == generationToken && it.ringingAlarm?.id == alarmId)
+                        it.ringingQuestPrompt else null,
+                    ringingQuestStatus = if (it.ringingToken == generationToken && it.ringingAlarm?.id == alarmId)
+                        it.ringingQuestStatus else null,
+                    ringingQuestFeedbackResId = null
                 )
             }
         } else if (repository != null) {
             _uiState.update { it.copy(downMenuStack = emptyList(), alarmDraft = null) }
             viewModelScope.launch {
                 val loaded = repository.getAlarm(alarmId) ?: return@launch
+                val questEnabled = activeQuestEnabled ?: currentRing?.questEnabled ?: loaded.questEnabled
                 _uiState.update {
                     if (navigationRevision.get() == requestRevision &&
                         it.downMenuStack.isEmpty() && it.alarmDraft == null
@@ -517,14 +603,24 @@ class DaylightClockViewModel(
                         it.copy(
                             previousRoute = if (it.route == AppRoute.ALARMS) it.previousRoute else it.route,
                             route = AppRoute.ALARMS,
-                            ringingAlarm = loaded,
+                            ringingAlarm = loaded.copy(questEnabled = questEnabled),
                             ringingToken = if (generationToken > 0L) generationToken else it.ringingToken,
-                            ringingStartedAtElapsedMs = if (it.ringingStartedAtElapsedMs > 0L) it.ringingStartedAtElapsedMs else elapsedRealtimeProvider()
+                            ringingStartedAtElapsedMs = if (it.ringingStartedAtElapsedMs > 0L &&
+                                it.ringingToken == generationToken && it.ringingAlarm?.id == alarmId
+                            ) it.ringingStartedAtElapsedMs else elapsedRealtimeProvider(),
+                            ringingQuestPrompt = if (it.ringingToken == generationToken && it.ringingAlarm?.id == alarmId)
+                                it.ringingQuestPrompt else null,
+                            ringingQuestStatus = if (it.ringingToken == generationToken && it.ringingAlarm?.id == alarmId)
+                                it.ringingQuestStatus else null,
+                            ringingQuestFeedbackResId = null
                         )
                     } else {
                         it.copy(
-                            ringingAlarm = loaded,
-                            ringingToken = if (generationToken > 0L) generationToken else it.ringingToken
+                            ringingAlarm = loaded.copy(questEnabled = questEnabled),
+                            ringingToken = if (generationToken > 0L) generationToken else it.ringingToken,
+                            ringingQuestPrompt = null,
+                            ringingQuestStatus = null,
+                            ringingQuestFeedbackResId = null
                         )
                     }
                 }
@@ -631,8 +727,14 @@ class DaylightClockViewModel(
     }
 
     // ===== Alarms =====
+    private fun canClearQuestAlarm(alarmId: Long): Boolean {
+        val state = _uiState.value
+        val active = state.ringingAlarm?.takeIf { it.id == alarmId && it.questEnabled } ?: return true
+        return onCanDismissQuest(active.id, state.ringingToken, active.questEnabled)
+    }
+
     fun toggleAlarm(id: Long, enabled: Boolean) {
-        if (!enabled && !onCancelAlarmOwner(id)) {
+        if (!enabled && (!onCanCancelAlarmOwner(id) || !canClearQuestAlarm(id) || !onCancelAlarmOwner(id))) {
             _uiState.update { it.copy(toast = UiText.Resource(R.string.alarm_change_failed)) }
             return
         }
@@ -662,6 +764,9 @@ class DaylightClockViewModel(
                 ringingAudioStatus = if (!enabled && state.ringingAlarm?.id == id) {
                     com.example.platform.ActiveAlarmAudioStatus.IDLE
                 } else state.ringingAudioStatus,
+                ringingQuestPrompt = if (!enabled && state.ringingAlarm?.id == id) null else state.ringingQuestPrompt,
+                ringingQuestStatus = if (!enabled && state.ringingAlarm?.id == id) null else state.ringingQuestStatus,
+                ringingQuestFeedbackResId = if (!enabled && state.ringingAlarm?.id == id) null else state.ringingQuestFeedbackResId,
                 toast = toast ?: state.toast
             )
         }
@@ -710,7 +815,9 @@ class DaylightClockViewModel(
             snoozeMinutes = alarm.snoozeMinutes,
             autoStopMinutes = alarm.autoStopMinutes,
             smartWake = alarm.smartWake,
-            dawnMode = alarm.dawnMode
+            dawnMode = alarm.dawnMode,
+            questEnabled = alarm.questEnabled,
+            questDifficulty = alarm.questDifficulty
         )
         _uiState.update {
             it.copy(alarmDraft = draft, downMenuStack = listOf(DownMenuRoute.AlarmEditor))
@@ -743,7 +850,9 @@ class DaylightClockViewModel(
                 snoozeMinutes = draft.snoozeMinutes,
                 autoStopMinutes = draft.autoStopMinutes,
                 smartWake = draft.smartWake,
-                dawnMode = draft.dawnMode
+                dawnMode = draft.dawnMode,
+                questEnabled = draft.questEnabled,
+                questDifficulty = draft.questDifficulty
             ) ?: return
         } else {
             AlarmItem(
@@ -760,7 +869,9 @@ class DaylightClockViewModel(
                 snoozeMinutes = draft.snoozeMinutes,
                 autoStopMinutes = draft.autoStopMinutes,
                 smartWake = draft.smartWake,
-                dawnMode = draft.dawnMode
+                dawnMode = draft.dawnMode,
+                questEnabled = draft.questEnabled,
+                questDifficulty = draft.questDifficulty
             )
         }
         val nextTrigger = if (savedAlarm.enabled) scheduler.scheduleAlarm(savedAlarm, now) else {
@@ -818,7 +929,7 @@ class DaylightClockViewModel(
     }
 
     fun deleteAlarm(alarmId: Long) {
-        if (!onCancelAlarmOwner(alarmId)) {
+        if (!onCanCancelAlarmOwner(alarmId) || !canClearQuestAlarm(alarmId) || !onCancelAlarmOwner(alarmId)) {
             _uiState.update { it.copy(toast = UiText.Resource(R.string.alarm_change_failed)) }
             return
         }
@@ -831,6 +942,9 @@ class DaylightClockViewModel(
                 ringingAudioStatus = if (state.ringingAlarm?.id == alarmId) {
                     com.example.platform.ActiveAlarmAudioStatus.IDLE
                 } else state.ringingAudioStatus,
+                ringingQuestPrompt = if (state.ringingAlarm?.id == alarmId) null else state.ringingQuestPrompt,
+                ringingQuestStatus = if (state.ringingAlarm?.id == alarmId) null else state.ringingQuestStatus,
+                ringingQuestFeedbackResId = if (state.ringingAlarm?.id == alarmId) null else state.ringingQuestFeedbackResId,
                 downMenuStack = emptyList(),
                 toast = UiText.Resource(R.string.alarm_deleted_toast)
             )
@@ -843,24 +957,45 @@ class DaylightClockViewModel(
     fun stopRinging() {
         val current = _uiState.value.ringingAlarm
         val token = _uiState.value.ringingToken
-        if (current != null) {
-            val cleared = onClearActiveAlarm(current.id, token, com.example.platform.ActiveAlarmPhase.DISMISSED, null)
-            if (!cleared) {
-                _uiState.update { it.copy(ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.ERROR) }
-                return
+        if (current == null) return
+        if (!onCanDismissQuest(current.id, token, current.questEnabled)) {
+            _uiState.update {
+                it.copy(
+                    ringingQuestFeedbackResId = when (it.ringingQuestStatus) {
+                        AlarmQuestStoreStatus.PERSISTENCE_FAILED -> R.string.alarm_quest_persistence_error
+                        AlarmQuestStoreStatus.CORRUPT, AlarmQuestStoreStatus.STALE -> R.string.alarm_quest_corrupt
+                        else -> null
+                    }
+                )
             }
-            scheduler.cancelAlarmAutoStop(current.id, token)
+            return
         }
-        onStopRingAudio(current?.id, token.takeIf { it > 0L })
+        val cleared = onClearActiveAlarm(current.id, token, com.example.platform.ActiveAlarmPhase.DISMISSED, null)
+        if (!cleared) {
+            _uiState.update { it.copy(ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.ERROR) }
+            return
+        }
+        scheduler.cancelAlarmAutoStop(current.id, token)
+        if (current.questEnabled) onClearQuestState(current.id, token)
+        onStopRingAudio(current.id, token.takeIf { it > 0L })
         _uiState.update {
             it.copy(
                 ringingAlarm = null,
                 ringingStartedAtElapsedMs = 0L,
                 ringingToken = 0L,
                 ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.IDLE,
-                ringingNotificationPosted = true
+                ringingNotificationPosted = true,
+                ringingQuestPrompt = null,
+                ringingQuestStatus = null,
+                ringingQuestFeedbackResId = null
             )
         }
+    }
+
+    fun stopRinging(alarmId: Long, generationToken: Long) {
+        val state = _uiState.value
+        if (state.ringingAlarm?.id != alarmId || state.ringingToken != generationToken) return
+        stopRinging()
     }
 
     fun snoozeRinging() {
@@ -882,7 +1017,73 @@ class DaylightClockViewModel(
                 ringingToken = 0L,
                 ringingAudioStatus = com.example.platform.ActiveAlarmAudioStatus.IDLE,
                 ringingNotificationPosted = true,
+                ringingQuestPrompt = null,
+                ringingQuestStatus = null,
+                ringingQuestFeedbackResId = null,
                 toast = UiText.Resource(R.string.alarm_snoozed_toast, mins)
+            )
+        }
+    }
+
+    fun snoozeRinging(alarmId: Long, generationToken: Long) {
+        val state = _uiState.value
+        if (state.ringingAlarm?.id != alarmId || state.ringingToken != generationToken) return
+        snoozeRinging()
+    }
+
+    fun submitQuestAnswer(alarmId: Long, token: Long, answer: String) {
+        val state = _uiState.value
+        val current = state.ringingAlarm?.takeIf {
+            it.id == alarmId && it.questEnabled && state.ringingToken == token
+        } ?: return
+        if (token <= 0L) return
+        val result = onSubmitQuestAnswer(current.id, token, answer)
+        val feedback = when (result.status) {
+            AlarmQuestStoreStatus.READY -> R.string.alarm_quest_wrong
+            AlarmQuestStoreStatus.PERSISTENCE_FAILED -> R.string.alarm_quest_persistence_error
+            AlarmQuestStoreStatus.CORRUPT, AlarmQuestStoreStatus.STALE -> R.string.alarm_quest_corrupt
+            else -> null
+        }
+        _uiState.update { state ->
+            if (state.ringingAlarm?.id != current.id || state.ringingToken != token) state
+            else state.copy(
+                ringingQuestPrompt = result.prompt ?: state.ringingQuestPrompt,
+                ringingQuestStatus = result.status,
+                ringingQuestFeedbackResId = feedback
+            )
+        }
+    }
+
+    fun armQuestRecovery(alarmId: Long, token: Long) = updateQuestRecoveryState(alarmId, token) { id, generation ->
+        onArmQuestRecovery(id, generation)
+    }
+
+    fun confirmQuestRecovery(alarmId: Long, token: Long) = updateQuestRecoveryState(alarmId, token) { id, generation ->
+        onConfirmQuestRecovery(id, generation)
+    }
+
+    private fun updateQuestRecoveryState(
+        alarmId: Long,
+        token: Long,
+        action: (Long, Long) -> AlarmQuestStoreResult
+    ) {
+        val state = _uiState.value
+        val current = state.ringingAlarm?.takeIf {
+            it.id == alarmId && it.questEnabled && state.ringingToken == token
+        } ?: return
+        if (token <= 0L) return
+        val result = action(current.id, token)
+        val feedback = when (result.status) {
+            AlarmQuestStoreStatus.PERSISTENCE_FAILED -> R.string.alarm_quest_persistence_error
+            AlarmQuestStoreStatus.CORRUPT, AlarmQuestStoreStatus.STALE -> R.string.alarm_quest_corrupt
+            else -> null
+        }
+        _uiState.update { state ->
+            if (state.ringingAlarm?.id != current.id || state.ringingToken != token) state
+            else state.copy(
+                ringingQuestPrompt = result.prompt ?: state.ringingQuestPrompt,
+                ringingQuestStatus = result.status,
+                ringingQuestFeedbackResId = feedback
             )
         }
     }
@@ -1036,87 +1237,172 @@ class DaylightClockViewModel(
     }
 
     // ===== Timers =====
+    private fun scheduleTimerResult(timer: TimerItem): TimerScheduleResult = try {
+        scheduler.scheduleTimer(timer)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        TimerScheduleResult.Failed(TimerScheduleFailureReason.SCHEDULING_REJECTED)
+    }
+
+    private fun pauseTimerAfterScheduleFailure(timer: TimerItem, nowEpochMs: Long): TimerItem {
+        val remaining = TimerStateCalculator.remainingSeconds(
+            running = timer.running,
+            deadlineEpochMs = timer.deadlineEpochMs,
+            storedRemainingSeconds = timer.remainingSeconds,
+            nowEpochMs = nowEpochMs
+        )
+        return timer.copy(
+            running = false,
+            remainingSeconds = remaining,
+            endElapsedMs = null,
+            deadlineEpochMs = null,
+            firedDeadlineEpochMs = null
+        )
+    }
+
+    private fun showTimerScheduleFailure() {
+        showToast(UiText.Resource(R.string.timer_schedule_failed))
+    }
+
+    private suspend fun restoreTimerAfterPersistenceFailure(
+        repo: DaylightLocalRepository,
+        previous: TimerItem,
+        attempted: TimerItem,
+        nowEpochMs: Long
+    ): TimerItem {
+        if (attempted.running) runCatching { scheduler.cancelTimer(attempted.id) }
+        val restored = if (previous.running) {
+            if (scheduleTimerResult(previous) is TimerScheduleResult.Scheduled) {
+                previous
+            } else {
+                pauseTimerAfterScheduleFailure(previous, nowEpochMs)
+            }
+        } else {
+            previous
+        }
+        _uiState.update { state ->
+            val updated = state.timers.map { timer ->
+                if (timer.id == previous.id) restored else timer
+            }
+            state.copy(timers = if (updated.any { it.id == previous.id }) updated else updated + restored)
+        }
+        if (previous.running && !restored.running) runCatching { repo.upsertTimer(restored) }
+        showToast(UiText.Resource(R.string.timer_persist_failed))
+        return restored
+    }
+
     fun toggleTimer(id: Long) {
         val nowMono = elapsedRealtimeProvider()
         val nowWall = wallClockProvider()
-        var changed: TimerItem? = null
-
-        _uiState.update { state ->
-            state.copy(
-                timers = state.timers.map { t ->
-                    if (t.id != id) t
-                    else if (t.running) {
-                        val remMs = when {
-                            t.endElapsedMs != null -> (t.endElapsedMs - nowMono).coerceAtLeast(0L)
-                            t.deadlineEpochMs != null -> (t.deadlineEpochMs - nowWall).coerceAtLeast(0L)
-                            else -> t.remainingSeconds * 1000L
-                        }
-                        val remSec = ((remMs + 999L) / 1000L).toInt()
-                        val paused = t.copy(
-                            running = false,
-                            remainingSeconds = remSec,
-                            endElapsedMs = null,
-                            deadlineEpochMs = null,
-                            firedDeadlineEpochMs = null
-                        )
-                        changed = paused
-                        paused
-                    } else {
-                        val startSec = if (t.remainingSeconds <= 0) t.totalSeconds else t.remainingSeconds
-                        val started = t.copy(
-                            running = true,
-                            remainingSeconds = startSec,
-                            endElapsedMs = nowMono + startSec * 1000L,
-                            deadlineEpochMs = nowWall + startSec * 1000L,
-                            firedDeadlineEpochMs = null
-                        )
-                        changed = started
-                        started
-                    }
-                }
+        val current = _uiState.value.timers.firstOrNull { it.id == id } ?: return
+        val changed = if (current.running) {
+            val remMs = when {
+                current.endElapsedMs != null -> (current.endElapsedMs - nowMono).coerceAtLeast(0L)
+                current.deadlineEpochMs != null -> (current.deadlineEpochMs - nowWall).coerceAtLeast(0L)
+                else -> current.remainingSeconds * 1000L
+            }
+            current.copy(
+                running = false,
+                remainingSeconds = ((remMs + 999L) / 1000L).toInt(),
+                endElapsedMs = null,
+                deadlineEpochMs = null,
+                firedDeadlineEpochMs = null
+            )
+        } else {
+            val startSec = if (current.remainingSeconds <= 0) current.totalSeconds else current.remainingSeconds
+            current.copy(
+                running = true,
+                remainingSeconds = startSec,
+                endElapsedMs = nowMono + startSec * 1000L,
+                deadlineEpochMs = nowWall + startSec * 1000L,
+                firedDeadlineEpochMs = null
             )
         }
 
-        changed?.let { timer ->
-            if (timer.running) scheduler.scheduleTimer(timer) else scheduler.cancelTimer(timer.id)
-            repository?.let { repo ->
-                viewModelScope.launch { repo.upsertTimer(timer) }
+        if (changed.running) {
+            if (scheduleTimerResult(changed) !is TimerScheduleResult.Scheduled) {
+                showTimerScheduleFailure()
+                return
+            }
+        } else {
+            runCatching { scheduler.cancelTimer(changed.id) }
+        }
+        _uiState.update { state ->
+            state.copy(timers = state.timers.map { timer -> if (timer.id == id) changed else timer })
+        }
+        repository?.let { repo ->
+            viewModelScope.launch {
+                try {
+                    repo.upsertTimer(changed)
+                } catch (cancelled: CancellationException) {
+                    withContext(NonCancellable) {
+                        restoreTimerAfterPersistenceFailure(repo, current, changed, nowWall)
+                    }
+                    throw cancelled
+                } catch (_: Exception) {
+                    restoreTimerAfterPersistenceFailure(repo, current, changed, nowWall)
+                }
             }
         }
     }
 
     fun resetTimer(id: Long) {
-        scheduler.cancelTimer(id)
-        var resetItem: TimerItem? = null
+        val previous = _uiState.value.timers.firstOrNull { it.id == id } ?: return
+        runCatching { scheduler.cancelTimer(id) }
+        val resetItem = previous.copy(
+            running = false,
+            remainingSeconds = previous.totalSeconds,
+            endElapsedMs = null,
+            deadlineEpochMs = null,
+            firedDeadlineEpochMs = null
+        )
         _uiState.update { state ->
-            state.copy(
-                timers = state.timers.map { t ->
-                    if (t.id == id) {
-                        val r = t.copy(
-                            running = false,
-                            remainingSeconds = t.totalSeconds,
-                            endElapsedMs = null,
-                            deadlineEpochMs = null,
-                            firedDeadlineEpochMs = null
-                        )
-                        resetItem = r
-                        r
-                    } else t
-                }
-            )
+            state.copy(timers = state.timers.map { timer -> if (timer.id == id) resetItem else timer })
         }
-        resetItem?.let { item ->
-            repository?.let { repo ->
-                viewModelScope.launch { repo.upsertTimer(item) }
+        repository?.let { repo ->
+            viewModelScope.launch {
+                try {
+                    repo.upsertTimer(resetItem)
+                } catch (cancelled: CancellationException) {
+                    withContext(NonCancellable) {
+                        restoreTimerAfterPersistenceFailure(repo, previous, resetItem, wallClockProvider())
+                    }
+                    throw cancelled
+                } catch (_: Exception) {
+                    restoreTimerAfterPersistenceFailure(repo, previous, resetItem, wallClockProvider())
+                }
             }
         }
     }
 
     fun deleteTimer(id: Long) {
-        scheduler.cancelTimer(id)
+        val previous = _uiState.value.timers.firstOrNull { it.id == id } ?: return
+        runCatching { scheduler.cancelTimer(id) }
         _uiState.update { state -> state.copy(timers = state.timers.filterNot { it.id == id }) }
         repository?.let { repo ->
-            viewModelScope.launch { repo.deleteTimer(id) }
+            viewModelScope.launch {
+                try {
+                    repo.deleteTimer(id)
+                } catch (cancelled: CancellationException) {
+                    withContext(NonCancellable) {
+                        restoreTimerAfterPersistenceFailure(
+                            repo,
+                            previous,
+                            previous.copy(running = false, deadlineEpochMs = null, endElapsedMs = null),
+                            wallClockProvider()
+                        )
+                    }
+                    throw cancelled
+                } catch (_: Exception) {
+                    restoreTimerAfterPersistenceFailure(
+                        repo,
+                        previous,
+                        previous.copy(running = false, deadlineEpochMs = null, endElapsedMs = null),
+                        wallClockProvider()
+                    )
+                }
+            }
         }
     }
 
@@ -1132,58 +1418,57 @@ class DaylightClockViewModel(
         val nowMono = elapsedRealtimeProvider()
         val nowWall = wallClockProvider()
         val cleanName = name.trim().ifEmpty { defaultTimerLabel }
-        var createdItem: TimerItem? = null
+        val created = TimerItem(
+            id = ++nextId,
+            name = cleanName,
+            totalSeconds = safeSec,
+            remainingSeconds = safeSec,
+            running = true,
+            endElapsedMs = nowMono + safeSec * 1000L,
+            deadlineEpochMs = nowWall + safeSec * 1000L,
+            firedDeadlineEpochMs = null
+        )
+        val scheduleResult = try {
+            scheduleTimerResult(created)
+        } catch (cancelled: CancellationException) {
+            timerCreationInFlight = false
+            onComplete()
+            throw cancelled
+        }
+        if (scheduleResult !is TimerScheduleResult.Scheduled) {
+            timerCreationInFlight = false
+            showTimerScheduleFailure()
+            onComplete()
+            return false
+        }
 
         _uiState.update { state ->
-            val created = TimerItem(
-                id = ++nextId,
-                name = cleanName,
-                totalSeconds = safeSec,
-                remainingSeconds = safeSec,
-                running = true,
-                endElapsedMs = nowMono + safeSec * 1000L,
-                deadlineEpochMs = nowWall + safeSec * 1000L,
-                firedDeadlineEpochMs = null
-            )
-            createdItem = created
             state.copy(
                 timers = state.timers + created,
                 downMenuStack = emptyList()
             )
         }
-
-        createdItem?.let { created ->
-            try {
-                scheduler.scheduleTimer(created)
-            } catch (error: Exception) {
-                rollbackCreatedTimer(created.id)
-                timerCreationInFlight = false
-                showToast(UiText.Resource(R.string.timer_persist_failed))
-                onComplete()
-                return false
-            }
-            val repo = repository
-            if (repo == null) {
-                timerCreationInFlight = false
-                onComplete()
-            } else {
-                viewModelScope.launch {
-                    try {
-                        repo.upsertTimer(created)
-                    } catch (cancelled: CancellationException) {
-                        rollbackCreatedTimer(created.id)
-                        throw cancelled
-                    } catch (error: Exception) {
-                        rollbackCreatedTimer(created.id)
-                        showToast(UiText.Resource(R.string.timer_persist_failed))
-                    } finally {
-                        timerCreationInFlight = false
-                        onComplete()
-                    }
+        val repo = repository
+        if (repo == null) {
+            timerCreationInFlight = false
+            onComplete()
+        } else {
+            viewModelScope.launch {
+                try {
+                    repo.upsertTimer(created)
+                } catch (cancelled: CancellationException) {
+                    rollbackCreatedTimer(created.id)
+                    throw cancelled
+                } catch (error: Exception) {
+                    rollbackCreatedTimer(created.id)
+                    showToast(UiText.Resource(R.string.timer_persist_failed))
+                } finally {
+                    timerCreationInFlight = false
+                    onComplete()
                 }
             }
         }
-        return createdItem != null
+        return true
     }
 
     fun dismissFinishedTimer() {
@@ -1194,31 +1479,38 @@ class DaylightClockViewModel(
         val done = _uiState.value.finishedTimer ?: return
         val nowMono = elapsedRealtimeProvider()
         val nowWall = wallClockProvider()
-        var restartedItem: TimerItem? = null
-
+        val current = _uiState.value.timers.firstOrNull { it.id == done.id } ?: done
+        val restarted = current.copy(
+            running = true,
+            remainingSeconds = current.totalSeconds,
+            endElapsedMs = nowMono + current.totalSeconds * 1000L,
+            deadlineEpochMs = nowWall + current.totalSeconds * 1000L,
+            firedDeadlineEpochMs = null
+        )
+        if (scheduleTimerResult(restarted) !is TimerScheduleResult.Scheduled) {
+            showTimerScheduleFailure()
+            return
+        }
         _uiState.update { state ->
             state.copy(
                 finishedTimer = null,
-                timers = state.timers.map { t ->
-                    if (t.id == done.id) {
-                        val r = t.copy(
-                            running = true,
-                            remainingSeconds = t.totalSeconds,
-                            endElapsedMs = nowMono + t.totalSeconds * 1000L,
-                            deadlineEpochMs = nowWall + t.totalSeconds * 1000L,
-                            firedDeadlineEpochMs = null
-                        )
-                        restartedItem = r
-                        r
-                    } else t
-                }
+                timers = state.timers.map { timer -> if (timer.id == restarted.id) restarted else timer }
             )
         }
-
-        restartedItem?.let { item ->
-            scheduler.scheduleTimer(item)
-            repository?.let { repo ->
-                viewModelScope.launch { repo.upsertTimer(item) }
+        repository?.let { repo ->
+            viewModelScope.launch {
+                try {
+                    repo.upsertTimer(restarted)
+                } catch (cancelled: CancellationException) {
+                    val restored = withContext(NonCancellable) {
+                        restoreTimerAfterPersistenceFailure(repo, current, restarted, nowWall)
+                    }
+                    _uiState.update { it.copy(finishedTimer = restored) }
+                    throw cancelled
+                } catch (_: Exception) {
+                    val restored = restoreTimerAfterPersistenceFailure(repo, current, restarted, nowWall)
+                    _uiState.update { it.copy(finishedTimer = restored) }
+                }
             }
         }
     }
@@ -1979,6 +2271,7 @@ class DaylightClockViewModel(
             com.example.platform.widgets.WidgetSnapshot(
                 homeCityName = homeCityName,
                 homeZoneId = homeZoneId,
+                homeZoneUsesSystemDefault = configuredHome == null,
                 homeOffsetLabel = offsetStr,
                 worldStyle = worldCfg?.style ?: ClockStyle.DIGITAL,
                 worldShowSecondary = worldCfg?.showSecondaryField ?: true,
@@ -2493,6 +2786,21 @@ class DaylightClockViewModel(
             }
         },
         private val onCancelAlarmOwner: (Long) -> Boolean = { true },
+        private val onReadQuestState: (Long, Long) -> AlarmQuestStoreResult = { _, _ ->
+            AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+        },
+        private val onSubmitQuestAnswer: (Long, Long, String) -> AlarmQuestStoreResult = { _, _, _ ->
+            AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+        },
+        private val onArmQuestRecovery: (Long, Long) -> AlarmQuestStoreResult = { _, _ ->
+            AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+        },
+        private val onConfirmQuestRecovery: (Long, Long) -> AlarmQuestStoreResult = { _, _ ->
+            AlarmQuestStoreResult(AlarmQuestStoreStatus.STALE)
+        },
+        private val onCanDismissQuest: (Long, Long, Boolean) -> Boolean = { _, _, questEnabled -> !questEnabled },
+        private val onCanCancelAlarmOwner: (Long) -> Boolean = { true },
+        private val onClearQuestState: (Long, Long) -> Unit = { _, _ -> },
         private val defaultAlarmLabel: String = "Alarm",
         private val defaultTimerLabel: String = "Timer",
         private val timerCompletedFormat: (String) -> String = { "Completed at $it" },
@@ -2512,6 +2820,13 @@ class DaylightClockViewModel(
                 onClearActiveAlarm = onClearActiveAlarm,
                 onSnoozeActiveAlarm = onSnoozeActiveAlarm,
                 onCancelAlarmOwner = onCancelAlarmOwner,
+                onReadQuestState = onReadQuestState,
+                onSubmitQuestAnswer = onSubmitQuestAnswer,
+                onArmQuestRecovery = onArmQuestRecovery,
+                onConfirmQuestRecovery = onConfirmQuestRecovery,
+                onCanDismissQuest = onCanDismissQuest,
+                onCanCancelAlarmOwner = onCanCancelAlarmOwner,
+                onClearQuestState = onClearQuestState,
                 defaultAlarmLabel = defaultAlarmLabel,
                 defaultTimerLabel = defaultTimerLabel,
                 timerCompletedFormat = timerCompletedFormat,
