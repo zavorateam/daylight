@@ -60,6 +60,9 @@ interface TimerDao {
     @Query("SELECT * FROM timer_history WHERE id = :id LIMIT 1")
     suspend fun getHistoryById(id: Long): TimerHistoryEntity?
 
+    @Query("SELECT MAX(id) FROM timer_history")
+    suspend fun getMaxHistoryId(): Long?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHistory(entity: TimerHistoryEntity)
 
