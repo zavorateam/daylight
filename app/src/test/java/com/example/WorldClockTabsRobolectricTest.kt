@@ -65,17 +65,17 @@ class WorldClockTabsRobolectricTest {
         val tabs = composeRule.onNodeWithTag("world_tabs_drag_surface")
         tabs.performTouchInput {
             down(Offset(width * 0.16f, height / 2f))
-            moveTo(Offset(width + 28f, height / 2f), durationMillis = 180)
+            moveTo(Offset(width + 28f, height / 2f), delayMillis = 180)
             up()
         }
         tabs.performTouchInput {
             down(Offset(width * 0.5f, height / 2f))
-            moveTo(Offset(width * 0.5f, height + 36f), durationMillis = 180)
+            moveTo(Offset(width * 0.5f, height + 36f), delayMillis = 180)
             up()
         }
         tabs.performTouchInput {
             down(Offset(width * 0.5f, height / 2f))
-            moveTo(Offset(width * 0.84f, height / 2f), durationMillis = 180)
+            moveTo(Offset(width * 0.84f, height / 2f), delayMillis = 180)
             cancel()
         }
         assertEquals(0, selections)
@@ -88,7 +88,7 @@ class WorldClockTabsRobolectricTest {
         setTabs(selected, reduceMotion = true) { selected = it }
         composeRule.onNodeWithTag("world_tabs_drag_surface").performTouchInput {
             down(Offset(width * 0.16f, height / 2f))
-            moveTo(Offset(width * 0.84f, height / 2f), durationMillis = 180)
+            moveTo(Offset(width * 0.84f, height / 2f), delayMillis = 180)
             up()
         }
         assertEquals(WorldMode.GLOBE, selected)
@@ -104,13 +104,13 @@ class WorldClockTabsRobolectricTest {
         val tabs = composeRule.onNodeWithTag("world_tabs_drag_surface")
         tabs.performTouchInput {
             down(Offset(width * 0.5f, height / 2f))
-            moveTo(Offset(width * 0.5f + 2f, height / 2f), durationMillis = 40)
+            moveTo(Offset(width * 0.5f + 2f, height / 2f), delayMillis = 40)
             cancel()
         }
         assertEquals(WorldMode.COMBINED, selected)
         tabs.performTouchInput {
             down(Offset(1f, height / 2f))
-            moveTo(Offset(width - 1f, height / 2f), durationMillis = 180)
+            moveTo(Offset(width - 1f, height / 2f), delayMillis = 180)
             up()
         }
         assertEquals(WorldMode.LIST, selected)
@@ -123,7 +123,7 @@ class WorldClockTabsRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_mode_pager").performTouchInput {
             down(Offset(width * 0.8f, height / 2f))
-            moveTo(Offset(width * 0.2f, height / 2f), durationMillis = 400)
+            moveTo(Offset(width * 0.2f, height / 2f), delayMillis = 400)
             up()
         }
         composeRule.waitUntil(5_000) { mode == WorldMode.COMBINED }
@@ -147,7 +147,7 @@ class WorldClockTabsRobolectricTest {
         setWorldScreen(reduceMotion = true, currentMode = { mode }, onSelectMode = { mode = it })
         composeRule.onNodeWithTag("world_mode_pager").performTouchInput {
             down(Offset(width * 0.8f, height / 2f))
-            moveTo(Offset(width * 0.2f, height / 2f), durationMillis = 400)
+            moveTo(Offset(width * 0.2f, height / 2f), delayMillis = 400)
             up()
         }
         composeRule.waitUntil(5_000) { mode == WorldMode.COMBINED }
@@ -169,7 +169,7 @@ class WorldClockTabsRobolectricTest {
                 WorldMode.LIST -> 0.84f
             }
             down(Offset(width * startFraction, height / 2f))
-            moveTo(Offset(width * destinationFraction, height / 2f), durationMillis = 180)
+            moveTo(Offset(width * destinationFraction, height / 2f), delayMillis = 180)
             up()
         }
         assertEquals(destination, selected)
