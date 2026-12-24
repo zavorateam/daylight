@@ -112,7 +112,7 @@ class TimerReceiver : BroadcastReceiver() {
                     }
                 }
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
                 onReceiverFinishedForTest()
             }
         }
