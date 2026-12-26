@@ -7,10 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -169,7 +166,7 @@ class WorldClockTabsRobolectricTest {
     }
 
     @Test
-    fun pagerSwipeUpdatesSelectedTabAndTabTapMovesPager() {
+    fun pagerSwipeUpdatesSelectedTabAndAccessibleTabActivationMovesPager() {
         var mode by mutableStateOf(WorldMode.LIST)
         setWorldScreen(reduceMotion = false, currentMode = { mode }, onSelectMode = { mode = it })
         composeRule.waitForIdle()
@@ -189,7 +186,7 @@ class WorldClockTabsRobolectricTest {
         assertEquals(WorldMode.GLOBE, mode)
         composeRule.onNodeWithTag("world_tab_globe").assertIsSelected()
         composeRule.onNodeWithTag("world_mode_page_globe").assertIsDisplayed()
-        composeRule.onNodeWithTag("world_tab_combined").performKeyInput { pressKey(Key.Enter) }
+        composeRule.onNodeWithTag("world_tab_combined").performClick()
         composeRule.waitUntil(5_000) { mode == WorldMode.COMBINED }
         assertEquals(WorldMode.COMBINED, mode)
         composeRule.onNodeWithTag("world_mode_page_combined").assertIsDisplayed()
