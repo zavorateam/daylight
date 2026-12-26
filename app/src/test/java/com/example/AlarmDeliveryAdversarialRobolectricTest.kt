@@ -213,6 +213,7 @@ class AlarmDeliveryAdversarialRobolectricTest {
     fun staleAutoStopCannotClearNewGenerationOrRunItsCleanup() {
         val now = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtime()
+        val scheduler = AndroidAlarmScheduler(context)
         val oldOwner = ActiveAlarmStateStore.claimRinging(
             context,
             ActiveAlarmRecord(
@@ -224,6 +225,9 @@ class AlarmDeliveryAdversarialRobolectricTest {
                 generationToken = 200L
             )
         ).record ?: error("old generation must claim the slot")
+        val oldTimeoutAt = now + 5L * 60_000L
+        assertTrue(scheduler.scheduleAlarmAutoStop(oldOwner.alarmId, oldTimeoutAt, oldOwner.generationToken))
+        assertNotNull(autoStopPendingIntent(oldOwner.alarmId, oldOwner.generationToken))
         assertTrue(
             ActiveAlarmStateStore.clearIfMatches(
                 context, oldOwner.alarmId, oldOwner.generationToken, ActiveAlarmPhase.DISMISSED
@@ -240,6 +244,10 @@ class AlarmDeliveryAdversarialRobolectricTest {
                 generationToken = 201L
             )
         ).record ?: error("new generation must claim the released slot")
+        val newTimeoutAt = now + 10L * 60_000L
+        assertTrue(scheduler.scheduleAlarmAutoStop(newOwner.alarmId, newTimeoutAt, newOwner.generationToken))
+        assertNotNull("new generation must own a distinct timeout PendingIntent",
+            autoStopPendingIntent(newOwner.alarmId, newOwner.generationToken))
 
         val notificationManager = context.getSystemService(NotificationManager::class.java)
         val newNotification = Notification.Builder(context, NotificationChannels.CHANNEL_ALARMS)
@@ -248,10 +256,8 @@ class AlarmDeliveryAdversarialRobolectricTest {
             .build()
         val newTag = AlarmReceiver.notificationTag(newOwner.alarmId, newOwner.generationToken)
         notificationManager.notify(newTag, NotificationChannels.ALARM_NOTIFICATION_BASE_ID, newNotification)
+        notificationManager.notify(NotificationChannels.ALARM_NOTIFICATION_BASE_ID, newNotification)
 
-        var audioStops = 0
-        var timeoutCancellations = 0
-        var notificationCancellations = 0
         val staleAutoStop = ActiveAlarmStateStore.clearIfMatchesResult(
             context,
             oldOwner.alarmId,
@@ -259,21 +265,27 @@ class AlarmDeliveryAdversarialRobolectricTest {
             ActiveAlarmPhase.AUTO_STOPPED,
             forceTransientTerminalOnFailure = true
         )
-        if (staleAutoStop == ActiveAlarmClearResult.PERSISTED ||
-            staleAutoStop == ActiveAlarmClearResult.TRANSIENT_TERMINAL
-        ) {
-            audioStops += 1
-            timeoutCancellations += 1
-            notificationManager.cancel(newTag, NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
-            notificationCancellations += 1
-        }
-
         assertEquals(ActiveAlarmClearResult.NOT_MATCHED, staleAutoStop)
-        assertEquals(0, audioStops)
-        assertEquals(0, timeoutCancellations)
-        assertEquals(0, notificationCancellations)
+        // Exercise cancellation identity independently: even if a delayed cleanup
+        // path reaches this primitive, the old token must not match the new timeout.
+        scheduler.cancelAlarmAutoStop(oldOwner.alarmId, oldOwner.generationToken)
+        assertNull("old generation timeout should be canceled",
+            autoStopPendingIntent(oldOwner.alarmId, oldOwner.generationToken))
+        assertNotNull("stale timeout cancellation must preserve the new generation timeout",
+            autoStopPendingIntent(newOwner.alarmId, newOwner.generationToken))
+        var sharedNotificationCleanupRan = false
+        assertFalse(
+            ActiveAlarmStateStore.runIfNoRingingOwner(context) {
+                sharedNotificationCleanupRan = true
+                notificationManager.cancel(NotificationChannels.ALARM_NOTIFICATION_BASE_ID)
+            }
+        )
+        assertFalse(sharedNotificationCleanupRan)
         assertEquals(newOwner.generationToken, ActiveAlarmStateStore.readActive(context)?.generationToken)
         assertNotNull(shadowOf(notificationManager).getNotification(newTag, NotificationChannels.ALARM_NOTIFICATION_BASE_ID))
+        assertNotNull("stale auto-stop replay must preserve the shared foreground notification",
+            shadowOf(notificationManager).getNotification(NotificationChannels.ALARM_NOTIFICATION_BASE_ID))
+        scheduler.cancelAlarmAutoStop(newOwner.alarmId, newOwner.generationToken)
     }
 
     @Test
@@ -341,7 +353,13 @@ class AlarmDeliveryAdversarialRobolectricTest {
                 generationToken = reopened.generationToken + 1L
             )
         )
-        assertEquals(ActiveAlarmClaimStatus.ACTIVE_OWNER, staleScheduledFire.status)
+        assertEquals(
+            "replaying the already-consumed original trigger must be rejected as a duplicate",
+            ActiveAlarmClaimStatus.DUPLICATE,
+            staleScheduledFire.status
+        )
+        assertEquals(ActiveAlarmPhase.SNOOZED, ActiveAlarmStateStore.read(context).phase)
+        assertEquals(oldOwner.generationToken, ActiveAlarmStateStore.read(context).generationToken)
         assertEquals(
             ActiveAlarmClearResult.NOT_MATCHED,
             ActiveAlarmStateStore.clearIfMatchesResult(
@@ -455,5 +473,18 @@ class AlarmDeliveryAdversarialRobolectricTest {
 
         scheduler.cancelAlarmAutoStop(alarmId, generationToken)
         scheduler.cancelAlarm(alarmId)
+    }
+
+    private fun autoStopPendingIntent(alarmId: Long, generationToken: Long): PendingIntent? {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DISMISS_ALARM
+            data = Uri.parse("daylight://alarm/$alarmId/auto-stop/$generationToken")
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            70_000 + (alarmId % 9_000L).toInt(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 }

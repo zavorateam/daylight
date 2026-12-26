@@ -1,6 +1,11 @@
 package com.example
 
 import android.content.Context
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.widget.TextClock
+import android.widget.TextView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,6 +35,8 @@ import com.example.platform.widgets.WidgetRichContext
 import com.example.platform.widgets.WidgetSnapshot
 import com.example.platform.widgets.WidgetStateStore
 import com.example.platform.widgets.WidgetTimeMath
+import com.example.platform.widgets.WorldClockWidgetProvider
+import com.example.platform.SystemTimeReceiver
 import com.example.ui.state.DaylightClockViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,16 +90,16 @@ class WidgetsRedesignRobolectricTest {
         )
         assertEquals(SolarState.POLAR_DAY, tromsoSummer.state)
 
-        // Polar night in Tromso (Dec 21)
+        // Continuous polar night at 80°N (Dec 21); Tromso still has civil twilight.
         val winterSolstice = utcMillis(2026, 12, 21, 12, 0)
-        val tromsoWinter = SolarEventsCalculator.compute(
+        val continuousPolarNight = SolarEventsCalculator.compute(
             instantMillis = winterSolstice,
-            latitudeDeg = 69.6492,
-            longitudeDeg = 18.9553,
-            zoneId = "Europe/Oslo",
+            latitudeDeg = 80.0,
+            longitudeDeg = 20.0,
+            zoneId = "Arctic/Longyearbyen",
             locationConfirmed = true
         )
-        assertEquals(SolarState.POLAR_NIGHT, tromsoWinter.state)
+        assertEquals(SolarState.POLAR_NIGHT, continuousPolarNight.state)
 
         // Unconfirmed or NaN coordinates must report UNAVAILABLE
         val unconfirmed = SolarEventsCalculator.compute(
@@ -126,21 +133,279 @@ class WidgetsRedesignRobolectricTest {
 
     @Test
     fun solarCalculator_exactPolesRespectApparentHorizonRefractionBand() {
-        fun polarState(month: Int, day: Int, latitude: Double) = SolarEventsCalculator.compute(
+        fun polarEvents(month: Int, day: Int, latitude: Double) = SolarEventsCalculator.compute(
             instantMillis = utcMillis(2026, month, day, 12, 0),
             latitudeDeg = latitude,
             longitudeDeg = 0.0,
             zoneId = "UTC",
             locationConfirmed = true
+        )
+
+        // At the exact pole, solar elevation is nearly constant through the day. Within civil twilight
+        // but below apparent sunrise it is Dawn/Dusk, not a continuous polar night.
+        // Phase, polar classification and event duration must use the same Meeus vector
+        // as the globe; a mixed NOAA/Meeus model gave contradictory DAY + zero-day length.
+        val northMarch19 = polarEvents(3, 19, 90.0)
+        assertEquals(SolarState.POLAR_DAY, northMarch19.state)
+        assertEquals(1440, northMarch19.dayLengthMinutes)
+        assertTrue((northMarch19.sunElevationDeg ?: Double.NEGATIVE_INFINITY) >= -0.833)
+        assertEquals(SolarState.POLAR_DAY, polarEvents(3, 20, 90.0).state)
+
+        // In the southern hemisphere, March 22 remains above the apparent horizon;
+        // March 23 falls into civil twilight and is therefore Dawn before solar noon.
+        val southMarch22 = polarEvents(3, 22, -90.0)
+        assertEquals(SolarState.POLAR_DAY, southMarch22.state)
+        assertEquals(1440, southMarch22.dayLengthMinutes)
+        val southMarch23 = polarEvents(3, 23, -90.0)
+        assertEquals(SolarState.DAWN, southMarch23.state)
+        assertEquals(0, southMarch23.dayLengthMinutes)
+        assertTrue((southMarch23.sunElevationDeg ?: Double.POSITIVE_INFINITY) in -6.0..-0.833)
+    }
+
+    @Test
+    fun solarCalculator_classifiesCivilTwilightAndApparentSunriseBoundaries() {
+        val solarNoon = utcMillis(2026, 3, 20, 12, 0)
+        assertEquals(
+            SolarState.NIGHT,
+            SolarEventsCalculator.classifyState(-6.000001, solarNoon - 1L, solarNoon)
+        )
+        assertEquals(
+            SolarState.DAWN,
+            SolarEventsCalculator.classifyState(-6.0, solarNoon - 1L, solarNoon)
+        )
+        assertEquals(
+            SolarState.DAWN,
+            SolarEventsCalculator.classifyState(-0.833001, solarNoon - 1L, solarNoon)
+        )
+        assertEquals(
+            SolarState.DAY,
+            SolarEventsCalculator.classifyState(-0.833, solarNoon - 1L, solarNoon)
+        )
+        assertEquals(
+            SolarState.DUSK,
+            SolarEventsCalculator.classifyState(-6.0, solarNoon + 1L, solarNoon)
+        )
+        assertEquals(
+            SolarState.NIGHT,
+            SolarEventsCalculator.classifyState(-6.000001, solarNoon + 1L, solarNoon)
+        )
+    }
+
+    @Test
+    fun solarCalculator_transitionsThroughDawnDayDuskAndNightAroundComputedSunEvents() {
+        val noon = utcMillis(2026, 3, 21, 12, 0)
+        val baseline = SolarEventsCalculator.compute(noon, 51.5074, -0.1278, "Europe/London", true)
+        val sunrise = baseline.sunriseEpochMs!!
+        val sunset = baseline.sunsetEpochMs!!
+        fun phaseAt(epochMs: Long) = SolarEventsCalculator.compute(
+            epochMs, 51.5074, -0.1278, "Europe/London", true
         ).state
 
-        // NOAA declination crosses the apparent -0.833° horizon between these dates.
-        assertEquals(SolarState.POLAR_NIGHT, polarState(3, 19, 90.0))
-        assertEquals(SolarState.POLAR_DAY, polarState(3, 20, 90.0))
-        // In the southern hemisphere, +0.723° declination still leaves the sun
-        // above the apparent horizon; +1.118° moves it below that threshold.
-        assertEquals(SolarState.POLAR_DAY, polarState(3, 23, -90.0))
-        assertEquals(SolarState.POLAR_NIGHT, polarState(3, 24, -90.0))
+        assertEquals(SolarState.DAWN, phaseAt(sunrise - 20L * 60_000L))
+        assertEquals(SolarState.DAY, phaseAt(sunrise + 5L * 60_000L))
+        assertEquals(SolarState.DAY, phaseAt(sunset - 5L * 60_000L))
+        assertEquals(SolarState.DUSK, phaseAt(sunset + 20L * 60_000L))
+        assertEquals(SolarState.NIGHT, phaseAt(sunset + 40L * 60_000L))
+    }
+
+    @Test
+    fun solarCalculator_usesOnePhysicalInstantAcrossZonesAndLocalDatesAcrossDateLine() {
+        val instant = utcMillis(2026, 6, 21, 12, 0)
+        val londonUtc = SolarEventsCalculator.compute(
+            instant, 51.5074, -0.1278, "UTC", true
+        )
+        val londonLocal = SolarEventsCalculator.compute(
+            instant, 51.5074, -0.1278, "Europe/London", true
+        )
+        assertEquals(londonUtc.sunElevationDeg!!, londonLocal.sunElevationDeg!!, 1e-10)
+        assertEquals(londonUtc.state, londonLocal.state)
+        val moscowAtSameInstant = SolarEventsCalculator.compute(
+            instant, 55.7558, 37.6173, "Europe/Moscow", true
+        )
+        assertTrue(kotlin.math.abs(londonUtc.sunElevationDeg!! - moscowAtSameInstant.sunElevationDeg!!) > 1.0)
+
+        // The same UTC instant is already the next civil date east of the date line,
+        // while it is still the previous date west of it. Event dates follow each zone.
+        val dateLineInstant = utcMillis(2026, 1, 1, 11, 30)
+        listOf(
+            Triple("Pacific/Kiritimati", 1.8721, -157.4278),
+            Triple("Pacific/Pago_Pago", -14.2756, -170.7020)
+        ).forEach { (zone, lat, lon) ->
+            val events = SolarEventsCalculator.compute(dateLineInstant, lat, lon, zone, true)
+            assertNotNull(events.sunriseEpochMs)
+            val expectedDate = Calendar.getInstance(TimeZone.getTimeZone(zone)).apply {
+                timeInMillis = dateLineInstant
+            }
+            val sunriseDate = Calendar.getInstance(TimeZone.getTimeZone(zone)).apply {
+                timeInMillis = events.sunriseEpochMs!!
+            }
+            val sunsetDate = Calendar.getInstance(TimeZone.getTimeZone(zone)).apply {
+                timeInMillis = events.sunsetEpochMs!!
+            }
+            val solarNoonDate = Calendar.getInstance(TimeZone.getTimeZone(zone)).apply {
+                timeInMillis = events.solarNoonEpochMs!!
+            }
+            assertEquals(expectedDate.get(Calendar.YEAR), sunriseDate.get(Calendar.YEAR))
+            assertEquals(expectedDate.get(Calendar.DAY_OF_YEAR), sunriseDate.get(Calendar.DAY_OF_YEAR))
+            assertEquals(expectedDate.get(Calendar.YEAR), sunsetDate.get(Calendar.YEAR))
+            assertEquals(expectedDate.get(Calendar.DAY_OF_YEAR), sunsetDate.get(Calendar.DAY_OF_YEAR))
+            assertEquals(expectedDate.get(Calendar.YEAR), solarNoonDate.get(Calendar.YEAR))
+            assertEquals(expectedDate.get(Calendar.DAY_OF_YEAR), solarNoonDate.get(Calendar.DAY_OF_YEAR))
+            assertEquals(
+                solarNoonDate.get(Calendar.HOUR_OF_DAY) * 60 + solarNoonDate.get(Calendar.MINUTE),
+                events.solarNoonMinutesOfDay
+            )
+        }
+
+        // London DST transition: solar event epochs stay tied to the local civil date
+        // while the UTC offset changes before local noon.
+        val londonDstInstant = utcMillis(2026, 3, 29, 12, 0)
+        val londonDst = SolarEventsCalculator.compute(
+            londonDstInstant, 51.5074, -0.1278, "Europe/London", true
+        )
+        val londonLocalDate = Calendar.getInstance(TimeZone.getTimeZone("Europe/London")).apply {
+            timeInMillis = londonDstInstant
+        }
+        listOf(londonDst.sunriseEpochMs!!, londonDst.solarNoonEpochMs!!, londonDst.sunsetEpochMs!!).forEach { event ->
+            val eventDate = Calendar.getInstance(TimeZone.getTimeZone("Europe/London")).apply {
+                timeInMillis = event
+            }
+            assertEquals(londonLocalDate.get(Calendar.YEAR), eventDate.get(Calendar.YEAR))
+            assertEquals(londonLocalDate.get(Calendar.DAY_OF_YEAR), eventDate.get(Calendar.DAY_OF_YEAR))
+        }
+    }
+
+    @Test
+    fun solarCalculator_keepsCivilTwilightWhenApparentSunNeverRises() {
+        val beforeSolarNoon = SolarEventsCalculator.compute(
+            utcMillis(2026, 12, 21, 10, 0),
+            69.6492,
+            18.9553,
+            "Europe/Oslo",
+            true
+        )
+        val afterSolarNoon = SolarEventsCalculator.compute(
+            utcMillis(2026, 12, 21, 11, 0),
+            69.6492,
+            18.9553,
+            "Europe/Oslo",
+            true
+        )
+        assertEquals(SolarState.DAWN, beforeSolarNoon.state)
+        assertEquals(SolarState.DUSK, afterSolarNoon.state)
+        assertTrue(beforeSolarNoon.sunriseEpochMs == null)
+        assertTrue(beforeSolarNoon.sunsetEpochMs == null)
+    }
+
+    @Test
+    fun earthWidget_localizesFourPhasesMapsContinuousPolarStatesAndRefreshesOnClockChanges() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = WidgetStateStore(context)
+        assertEquals("Dawn", EarthWidgetProvider.solarStatusText(context, SolarState.DAWN))
+        assertEquals("Day", EarthWidgetProvider.solarStatusText(context, SolarState.DAY))
+        assertEquals("Dusk", EarthWidgetProvider.solarStatusText(context, SolarState.DUSK))
+        assertEquals("Night", EarthWidgetProvider.solarStatusText(context, SolarState.NIGHT))
+        assertEquals("Day", EarthWidgetProvider.solarStatusText(context, SolarState.POLAR_DAY))
+        assertEquals("Night", EarthWidgetProvider.solarStatusText(context, SolarState.POLAR_NIGHT))
+
+        assertTrue(SystemTimeReceiver.isSupportedAction(android.content.Intent.ACTION_TIME_CHANGED))
+        assertTrue(SystemTimeReceiver.isSupportedAction(android.content.Intent.ACTION_DATE_CHANGED))
+        assertTrue(SystemTimeReceiver.isSupportedAction(android.content.Intent.ACTION_TIMEZONE_CHANGED))
+
+        store.saveSnapshot(WidgetSnapshot(homeCityName = "London", homeZoneId = "Europe/London"))
+        store.saveRichContext(
+            WidgetRichContext(
+                observerLocationConfirmed = true,
+                observerLat = 51.5074,
+                observerLon = -0.1278,
+                observerZoneId = "Europe/London",
+                locationLabel = "London"
+            )
+        )
+        val earthViews = EarthWidgetProvider.buildRemoteViews(
+            context,
+            widgetId = 990,
+            instantMillis = utcMillis(2026, 6, 21, 12, 0)
+        ).apply(context, null)
+        assertEquals("Day", earthViews.findViewById<TextView>(R.id.widget_earth_status).text.toString())
+        assertEquals("Europe/London", earthViews.findViewById<TextClock>(R.id.widget_earth_clock).timeZone)
+
+        val fallbackSnapshot = WidgetSnapshot(
+            homeZoneId = "Europe/London",
+            homeZoneUsesSystemDefault = true
+        )
+        store.saveSnapshot(fallbackSnapshot)
+        assertTrue(store.loadSnapshot().homeZoneUsesSystemDefault)
+        store.saveSnapshot(WidgetSnapshot(homeCityName = "Europe/London", homeZoneId = "Europe/London"))
+        context.getSharedPreferences("daylight_widgets", Context.MODE_PRIVATE)
+            .edit().remove("world_zone_system_default").commit()
+        assertTrue(store.loadSnapshot().homeZoneUsesSystemDefault)
+        store.saveSnapshot(WidgetSnapshot(homeCityName = "London", homeZoneId = "Europe/London"))
+        context.getSharedPreferences("daylight_widgets", Context.MODE_PRIVATE)
+            .edit().remove("world_zone_system_default").commit()
+        assertFalse(store.loadSnapshot().homeZoneUsesSystemDefault)
+        store.saveSnapshot(fallbackSnapshot)
+        val unconfirmedContext = WidgetRichContext(
+            observerLocationConfirmed = false,
+            observerZoneId = "Europe/London"
+        )
+        assertEquals(
+            "Asia/Tokyo",
+            com.example.platform.widgets.resolveWidgetObserverZone(
+                fallbackSnapshot, unconfirmedContext, systemZoneId = "Asia/Tokyo"
+            )
+        )
+        val confirmedContext = unconfirmedContext.copy(
+            observerLocationConfirmed = true,
+            observerZoneId = "Europe/Oslo"
+        )
+        assertEquals(
+            "Europe/Oslo",
+            com.example.platform.widgets.resolveWidgetObserverZone(
+                fallbackSnapshot, confirmedContext, systemZoneId = "Asia/Tokyo"
+            )
+        )
+
+        val previousDefault = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+            store.saveRichContext(unconfirmedContext)
+            val earthFallback = EarthWidgetProvider.buildRemoteViews(
+                context,
+                widgetId = 992,
+                instantMillis = utcMillis(2026, 6, 21, 12, 0)
+            ).apply(context, null)
+            assertEquals("Asia/Tokyo", earthFallback.findViewById<TextClock>(R.id.widget_earth_clock).timeZone)
+            assertEquals("Asia/Tokyo", earthFallback.findViewById<TextView>(R.id.widget_earth_city).text.toString())
+
+            val worldClock = WorldClockWidgetProvider.buildRemoteViews(context, widgetId = 991)
+                .apply(context, null)
+            assertEquals("Asia/Tokyo", worldClock.findViewById<TextClock>(R.id.widget_world_clock).timeZone)
+            assertEquals("Asia/Tokyo", worldClock.findViewById<TextView>(R.id.widget_world_city).text.toString())
+        } finally {
+            TimeZone.setDefault(previousDefault)
+        }
+    }
+
+    @Test
+    fun systemTimeReceiver_isManifestRegisteredForTimeDateAndTimezoneChanges() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        listOf(
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED
+        ).forEach { action ->
+            val receivers = context.packageManager.queryBroadcastReceivers(
+                Intent(action),
+                PackageManager.MATCH_ALL
+            )
+            assertTrue(
+                "SystemTimeReceiver must be registered for $action",
+                receivers.any {
+                    it.activityInfo?.name == ComponentName(context, SystemTimeReceiver::class.java).className
+                }
+            )
+        }
     }
 
     @Test

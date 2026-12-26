@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 import com.example.domain.AlarmItem
+import com.example.domain.AlarmQuestDifficulty
 import com.example.domain.AnalogDial
 import com.example.domain.AppPreferences
 import com.example.domain.AppRoute
@@ -35,7 +36,9 @@ data class AlarmEntity(
     val autoStopMinutes: Int,
     val smartWake: Boolean,
     @ColumnInfo(defaultValue = "0") val dawnMode: Boolean = false,
-    val nextTriggerEpochMs: Long? = null
+    val nextTriggerEpochMs: Long? = null,
+    @ColumnInfo(defaultValue = "0") val questEnabled: Boolean = false,
+    @ColumnInfo(defaultValue = "'EASY'") val questDifficulty: String = AlarmQuestDifficulty.EASY.name
 ) {
     fun toDomain(): AlarmItem = AlarmItem(
         id = id,
@@ -55,11 +58,15 @@ data class AlarmEntity(
         snoozeMinutes = snoozeMinutes,
         autoStopMinutes = autoStopMinutes,
         smartWake = smartWake,
-        dawnMode = dawnMode
+        dawnMode = dawnMode,
+        nextTriggerEpochMs = nextTriggerEpochMs,
+        questEnabled = questEnabled,
+        questDifficulty = runCatching { AlarmQuestDifficulty.valueOf(questDifficulty) }
+            .getOrDefault(AlarmQuestDifficulty.EASY)
     )
 
     companion object {
-        fun fromDomain(item: AlarmItem, nextTriggerEpochMs: Long? = null): AlarmEntity = AlarmEntity(
+        fun fromDomain(item: AlarmItem, nextTriggerEpochMs: Long? = item.nextTriggerEpochMs): AlarmEntity = AlarmEntity(
             id = item.id,
             hour24 = item.hour24,
             minute = item.minute,
@@ -74,7 +81,9 @@ data class AlarmEntity(
             autoStopMinutes = item.autoStopMinutes,
             smartWake = item.smartWake,
             dawnMode = item.dawnMode,
-            nextTriggerEpochMs = nextTriggerEpochMs
+            nextTriggerEpochMs = nextTriggerEpochMs,
+            questEnabled = item.questEnabled,
+            questDifficulty = item.questDifficulty.name
         )
     }
 }

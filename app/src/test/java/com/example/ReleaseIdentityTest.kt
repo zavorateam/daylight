@@ -5,9 +5,9 @@ import org.junit.Test
 
 class ReleaseIdentityTest {
   @Test
-  fun applicationIdAndVersionMatchTheOwnerApprovedRelease() {
+  fun applicationIdAndVersionMatchTheNextReleaseCandidate() {
     assertEquals("ru.zavorateam.daylightclock.vkmpzq", BuildConfig.APPLICATION_ID)
-    assertEquals("0.911.2026", BuildConfig.VERSION_NAME)
-    assertEquals(1, BuildConfig.VERSION_CODE)
+    assertEquals("0.912.2026", BuildConfig.VERSION_NAME)
+    assertEquals(2, BuildConfig.VERSION_CODE)
   }
 }

@@ -4,20 +4,25 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.example.design.DaylightClockTheme
 import com.example.domain.AlarmDraft
 import com.example.domain.AlarmItem
 import com.example.domain.ClockFormat
 import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
 import com.example.feature.alarms.AlarmEditorSheet
+import com.example.feature.alarms.AlarmCard
 import com.example.feature.alarms.AlarmRingingMotion
 import com.example.feature.alarms.AlarmRingingOverlay
 import com.example.platform.ActiveAlarmAudioStatus
@@ -207,5 +212,46 @@ class AlarmRingingUiRobolectricTest {
         composeRule.onNodeWithTag("alarm_editor_dawn_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(draft.dawnMode)
+    }
+
+    @Test
+    fun alarmCard_scheduleFailureBadgeRequiresReadyEnabledAndMissingTrigger() {
+        var currentAlarm by mutableStateOf(sampleAlarm())
+        var ready by mutableStateOf(false)
+        composeRule.setContent {
+            DaylightClockTheme {
+                AlarmCard(
+                    alarm = currentAlarm,
+                    clockFormat = ClockFormat.H24,
+                    cardHeight = 280.dp,
+                    showLabel = false,
+                    showRepeatDays = false,
+                    alarmScheduleStatusReady = ready,
+                    onToggle = {},
+                    onEdit = {},
+                    onOpenMenu = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithTag("alarm_schedule_failed_1").assertCountEquals(0)
+
+        ready = true
+        composeRule.waitForIdle()
+        // AlarmCard merges descendant semantics into its card-level content description.
+        // Inspect the unmerged tree to assert that the warning badge itself is visible.
+        composeRule.onNodeWithTag("alarm_schedule_failed_1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Not scheduled", useUnmergedTree = true).assertIsDisplayed()
+        val cardDescription = composeRule.onNodeWithTag("alarm_card_1")
+            .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString()
+        assertTrue(cardDescription.contains("Could not schedule this alarm. It remains enabled in your list, but it will not ring until scheduling succeeds."))
+
+        currentAlarm = currentAlarm.copy(enabled = false)
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("alarm_schedule_failed_1").assertCountEquals(0)
+
+        currentAlarm = currentAlarm.copy(enabled = true, nextTriggerEpochMs = 1_735_700_000_000L)
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("alarm_schedule_failed_1").assertCountEquals(0)
     }
 }

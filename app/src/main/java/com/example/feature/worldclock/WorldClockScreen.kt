@@ -33,12 +33,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -51,7 +48,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,8 +75,6 @@ import com.example.design.DaylightTextField
 import com.example.design.DaylightTheme
 import com.example.design.HybridClock
 import com.example.design.OptionChipGroup
-import com.example.design.SegmentedControl
-import com.example.design.SegmentedOption
 import com.example.design.SheetOptionRow
 import com.example.design.UiBodyFontFamily
 import com.example.domain.AnalogDial
@@ -87,39 +84,9 @@ import com.example.domain.ClockStyle
 import com.example.domain.TimeFormatting
 import com.example.domain.WindowWidthClass
 import com.example.domain.WorldMode
-
-@Composable
-fun ClockModeControl(
-    selectedMode: WorldMode,
-    onSelectMode: (WorldMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    SegmentedControl(
-        items = listOf(
-            SegmentedOption(
-                value = WorldMode.GLOBE,
-                icon = Icons.Rounded.Public,
-                contentDescription = stringResource(R.string.world_mode_globe)
-            ),
-            SegmentedOption(
-                value = WorldMode.COMBINED,
-                icon = Icons.Rounded.ViewAgenda,
-                contentDescription = stringResource(R.string.world_mode_combined)
-            ),
-            SegmentedOption(
-                value = WorldMode.LIST,
-                icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
-                contentDescription = stringResource(R.string.world_mode_list)
-            )
-        ),
-        selected = selectedMode,
-        onSelect = onSelectMode,
-        scrollable = false,
-        groupContentDescription = stringResource(R.string.world_mode_cd),
-        testTagPrefix = "world_mode",
-        modifier = modifier
-    )
-}
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.flow.collect
 
 @Composable
 fun WorldClockScreen(
@@ -156,179 +123,201 @@ fun WorldClockScreen(
         if (home == null) cities else listOf(home) + cities.filterNot { it.id == homeCityId }
     }
 
+    val reduceMotion = DaylightTheme.scale.reduceMotion
+    val pagerState = rememberPagerState(
+        initialPage = worldModes.indexOf(mode).coerceAtLeast(0),
+        pageCount = { worldModes.size }
+    )
+    val currentMode by rememberUpdatedState(mode)
+    val selectMode by rememberUpdatedState(onSelectMode)
+    var programmaticPage by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(mode, reduceMotion) {
+        val targetPage = worldModes.indexOf(mode).coerceAtLeast(0)
+        if (pagerState.settledPage != targetPage) {
+            programmaticPage = targetPage
+            try {
+                if (reduceMotion) pagerState.scrollToPage(targetPage) else pagerState.animateScrollToPage(targetPage)
+            } finally {
+                programmaticPage = null
+            }
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val pendingProgrammaticPage = programmaticPage
+            if (pendingProgrammaticPage != null) {
+                if (page == pendingProgrammaticPage) {
+                    programmaticPage = null
+                } else if (worldModes[page] != currentMode) {
+                    programmaticPage = null
+                    selectMode(worldModes[page])
+                }
+            } else if (worldModes[page] != currentMode) {
+                selectMode(worldModes[page])
+            }
+        }
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val availW = maxWidth
         val availH = maxHeight
-        val useSideBySide = (windowClass >= WindowWidthClass.MEDIUM || availW >= 620.dp) &&
-            mode == WorldMode.COMBINED
 
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ClockModeControl(
+            WorldClockTabs(
                 selectedMode = mode,
                 onSelectMode = onSelectMode
             )
 
-            when {
-                mode == WorldMode.GLOBE -> {
-                    val sphereMax = min(availW - 24.dp, availH - 270.dp).coerceAtLeast(200.dp)
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .widthIn(max = 1280.dp)
-                            .fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            GlobeViewport(
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("world_mode_pager"),
+                key = { worldModes[it] }
+            ) { page ->
+                val pageMode = worldModes[page]
+                val useSideBySide = (windowClass >= WindowWidthClass.MEDIUM || availW >= 620.dp) &&
+                    pageMode == WorldMode.COMBINED
+                Column(modifier = Modifier.fillMaxSize().testTag("world_mode_page_${pageMode.name.lowercase()}")) {
+                    when {
+                        pageMode == WorldMode.GLOBE -> {
+                            val sphereMax = min(availW - 24.dp, availH - 270.dp).coerceAtLeast(200.dp)
+                            Column(
+                                modifier = Modifier.weight(1f).widthIn(max = 1280.dp).fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    GlobeViewport(
+                                        cities = orderedCities,
+                                        homeCityId = homeCityId,
+                                        selectedCityId = selectedCityId,
+                                        rotX = rotX,
+                                        rotY = rotY,
+                                        zoom = zoom,
+                                        simInstantMillis = simInstantMs,
+                                        offsetMinutes = globeTimeOffsetMin,
+                                        maxSphereSize = sphereMax,
+                                        onTransform = onTransformGlobe,
+                                        onCityClick = onSelectCity,
+                                        onOffsetChange = onOffsetChange,
+                                        onResetGlobe = onResetGlobe,
+                                        onAddCity = onAddCity,
+                                        showAddCityControl = true
+                                    )
+                                }
+                            }
+                        }
+
+                        useSideBySide -> {
+                            val sphereMax = min((availW * 0.50f) - 36.dp, availH - 196.dp).coerceAtLeast(220.dp)
+                            Row(
+                                modifier = Modifier.weight(1f).widthIn(max = 1400.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                GlobeViewport(
+                                    cities = orderedCities,
+                                    homeCityId = homeCityId,
+                                    selectedCityId = selectedCityId,
+                                    rotX = rotX,
+                                    rotY = rotY,
+                                    zoom = zoom,
+                                    simInstantMillis = simInstantMs,
+                                    offsetMinutes = globeTimeOffsetMin,
+                                    maxSphereSize = sphereMax,
+                                    onTransform = onTransformGlobe,
+                                    onCityClick = onSelectCity,
+                                    onOffsetChange = onOffsetChange,
+                                    onResetGlobe = onResetGlobe,
+                                    onAddCity = onAddCity,
+                                    modifier = Modifier.weight(1.1f)
+                                )
+                                AdaptiveCityList(
+                                    cities = orderedCities,
+                                    homeCityId = homeCityId,
+                                    homeZoneId = homeZone,
+                                    selectedCityId = selectedCityId,
+                                    simInstantMs = simInstantMs,
+                                    cityClockOverrides = cityClockOverrides,
+                                    globalClockStyle = globalClockStyle,
+                                    clockFormat = clockFormat,
+                                    showSeconds = showSeconds,
+                                    analogDial = analogDial,
+                                    showAddAction = true,
+                                    onCityClick = onSelectCity,
+                                    onAddCity = onAddCity,
+                                    showContainerFrame = true,
+                                    modifier = Modifier.weight(0.9f).fillMaxHeight()
+                                )
+                            }
+                        }
+
+                        pageMode == WorldMode.COMBINED -> {
+                            val sphereMax = min(availW - 24.dp, (availH * 0.56f).coerceAtLeast(200.dp))
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                GlobeViewport(
+                                    cities = orderedCities,
+                                    homeCityId = homeCityId,
+                                    selectedCityId = selectedCityId,
+                                    rotX = rotX,
+                                    rotY = rotY,
+                                    zoom = zoom,
+                                    simInstantMillis = simInstantMs,
+                                    offsetMinutes = globeTimeOffsetMin,
+                                    maxSphereSize = sphereMax,
+                                    onTransform = onTransformGlobe,
+                                    onCityClick = onSelectCity,
+                                    onOffsetChange = onOffsetChange,
+                                    onResetGlobe = onResetGlobe,
+                                    onAddCity = onAddCity
+                                )
+                                CityStrip(
+                                    cities = orderedCities,
+                                    homeCityId = homeCityId,
+                                    homeZoneId = homeZone,
+                                    selectedCityId = selectedCityId,
+                                    simInstantMs = simInstantMs,
+                                    cityClockOverrides = cityClockOverrides,
+                                    globalClockStyle = globalClockStyle,
+                                    clockFormat = clockFormat,
+                                    showSeconds = showSeconds,
+                                    analogDial = analogDial,
+                                    onCityClick = onSelectCity,
+                                    onAddCity = onAddCity
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                        }
+
+                        else -> {
+                            AdaptiveCityList(
                                 cities = orderedCities,
                                 homeCityId = homeCityId,
+                                homeZoneId = homeZone,
                                 selectedCityId = selectedCityId,
-                                rotX = rotX,
-                                rotY = rotY,
-                                zoom = zoom,
-                                simInstantMillis = simInstantMs,
-                                offsetMinutes = globeTimeOffsetMin,
-                                maxSphereSize = sphereMax,
-                                onTransform = onTransformGlobe,
+                                simInstantMs = simInstantMs,
+                                cityClockOverrides = cityClockOverrides,
+                                globalClockStyle = globalClockStyle,
+                                clockFormat = clockFormat,
+                                showSeconds = showSeconds,
+                                analogDial = analogDial,
+                                showAddAction = true,
                                 onCityClick = onSelectCity,
-                                onOffsetChange = onOffsetChange,
-                                onResetGlobe = onResetGlobe,
-                                onAddCity = onAddCity
+                                onAddCity = onAddCity,
+                                modifier = Modifier.weight(1f).widthIn(max = 1400.dp).fillMaxWidth()
                             )
                         }
-                        AddActionCard(
-                            label = stringResource(R.string.world_add_city),
-                            onClick = onAddCity,
-                            compact = true,
-                            testTag = "globe_add_city_button",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(78.dp)
-                        )
                     }
-                }
-
-                useSideBySide -> {
-                    val sphereMax = min((availW * 0.50f) - 36.dp, availH - 196.dp).coerceAtLeast(220.dp)
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .widthIn(max = 1400.dp)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        GlobeViewport(
-                            cities = orderedCities,
-                            homeCityId = homeCityId,
-                            selectedCityId = selectedCityId,
-                            rotX = rotX,
-                            rotY = rotY,
-                            zoom = zoom,
-                            simInstantMillis = simInstantMs,
-                            offsetMinutes = globeTimeOffsetMin,
-                            maxSphereSize = sphereMax,
-                            onTransform = onTransformGlobe,
-                            onCityClick = onSelectCity,
-                            onOffsetChange = onOffsetChange,
-                            onResetGlobe = onResetGlobe,
-                            onAddCity = onAddCity,
-                            modifier = Modifier.weight(1.1f)
-                        )
-                        AdaptiveCityList(
-                            cities = orderedCities,
-                            homeCityId = homeCityId,
-                            homeZoneId = homeZone,
-                            selectedCityId = selectedCityId,
-                            simInstantMs = simInstantMs,
-                            cityClockOverrides = cityClockOverrides,
-                            globalClockStyle = globalClockStyle,
-                            clockFormat = clockFormat,
-                            showSeconds = showSeconds,
-                            analogDial = analogDial,
-                            showAddAction = true,
-                            onCityClick = onSelectCity,
-                            onAddCity = onAddCity,
-                            showContainerFrame = true,
-                            modifier = Modifier.weight(0.9f).fillMaxHeight()
-                        )
-                    }
-                }
-
-                mode == WorldMode.COMBINED -> {
-                    val sphereMax = min(availW - 24.dp, (availH * 0.56f).coerceAtLeast(200.dp))
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        GlobeViewport(
-                            cities = orderedCities,
-                            homeCityId = homeCityId,
-                            selectedCityId = selectedCityId,
-                            rotX = rotX,
-                            rotY = rotY,
-                            zoom = zoom,
-                            simInstantMillis = simInstantMs,
-                            offsetMinutes = globeTimeOffsetMin,
-                            maxSphereSize = sphereMax,
-                            onTransform = onTransformGlobe,
-                            onCityClick = onSelectCity,
-                            onOffsetChange = onOffsetChange,
-                            onResetGlobe = onResetGlobe,
-                            onAddCity = onAddCity
-                        )
-                        CityStrip(
-                            cities = orderedCities,
-                            homeCityId = homeCityId,
-                            homeZoneId = homeZone,
-                            selectedCityId = selectedCityId,
-                            simInstantMs = simInstantMs,
-                            cityClockOverrides = cityClockOverrides,
-                            globalClockStyle = globalClockStyle,
-                            clockFormat = clockFormat,
-                            showSeconds = showSeconds,
-                            analogDial = analogDial,
-                            onCityClick = onSelectCity,
-                            onAddCity = onAddCity
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                }
-
-                else -> {
-                    AdaptiveCityList(
-                        cities = orderedCities,
-                        homeCityId = homeCityId,
-                        homeZoneId = homeZone,
-                        selectedCityId = selectedCityId,
-                        simInstantMs = simInstantMs,
-                        cityClockOverrides = cityClockOverrides,
-                        globalClockStyle = globalClockStyle,
-                        clockFormat = clockFormat,
-                        showSeconds = showSeconds,
-                        analogDial = analogDial,
-                        showAddAction = true,
-                        onCityClick = onSelectCity,
-                        onAddCity = onAddCity,
-                        modifier = Modifier
-                            .weight(1f)
-                            .widthIn(max = 1400.dp)
-                            .fillMaxWidth()
-                    )
                 }
             }
         }

@@ -58,8 +58,15 @@ object AppLocaleManager {
                 }
             }
         }
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return normalizeTag(prefs.getString(KEY_LANGUAGE_TAG, ""))
+        // Locale preferences are optional presentation state. If storage is temporarily
+        // unavailable/corrupt, follow the system locale rather than failing receivers or app startup.
+        val storedTag = try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_LANGUAGE_TAG, "")
+        } catch (_: RuntimeException) {
+            ""
+        }
+        return normalizeTag(storedTag)
     }
 
     fun setAppLanguage(context: Context, tag: String) {

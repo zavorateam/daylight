@@ -16,7 +16,7 @@ internal sealed interface GitHubReleaseVerification {
 /** Confirms that the expected public GitHub Release and its build-time marker exist. */
 internal object GitHubReleaseVerifier {
     private const val REPOSITORY = "zavorateam/daylight"
-    private const val RELEASE_TAG = "v0.911.2026"
+    private const val RELEASE_TAG = "v0.912.2026"
     private const val EXPECTED_RELEASE_URL =
         "https://github.com/$REPOSITORY/releases/tag/$RELEASE_TAG"
     private const val API_URL =

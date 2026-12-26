@@ -10,6 +10,7 @@ import com.example.domain.WidgetSize
 data class WidgetSnapshot(
     val homeCityName: String = "",
     val homeZoneId: String = java.util.TimeZone.getDefault().id,
+    val homeZoneUsesSystemDefault: Boolean = false,
     val homeOffsetLabel: String = "",
     val worldStyle: ClockStyle = ClockStyle.DIGITAL,
     val worldShowSecondary: Boolean = true,
@@ -64,6 +65,18 @@ data class WidgetPerInstanceConfig(
     val style: ClockStyle = ClockStyle.DIGITAL,
     val showSecondary: Boolean = true
 )
+
+internal fun resolveWidgetObserverZone(
+    snapshot: WidgetSnapshot,
+    richContext: WidgetRichContext,
+    systemZoneId: String = java.util.TimeZone.getDefault().id
+): String = if (!richContext.observerLocationConfirmed && snapshot.homeZoneUsesSystemDefault) {
+    systemZoneId
+} else {
+    richContext.observerZoneId.ifBlank {
+        if (snapshot.homeZoneUsesSystemDefault) systemZoneId else snapshot.homeZoneId
+    }
+}
 
 /**
  * Pure time-math helpers for Android AppWidget Chronometer rendering.
@@ -131,6 +144,7 @@ class WidgetStateStore(context: Context) {
         prefs.edit()
             .putString(KEY_WORLD_CITY, snapshot.homeCityName)
             .putString(KEY_WORLD_ZONE, snapshot.homeZoneId)
+            .putBoolean(KEY_WORLD_ZONE_SYSTEM_DEFAULT, snapshot.homeZoneUsesSystemDefault)
             .putString(KEY_WORLD_OFFSET, snapshot.homeOffsetLabel)
             .putString(KEY_WORLD_STYLE, snapshot.worldStyle.name)
             .putBoolean(KEY_WORLD_SECONDARY, snapshot.worldShowSecondary)
@@ -161,10 +175,18 @@ class WidgetStateStore(context: Context) {
         val rawStyle = prefs.getString(KEY_WORLD_STYLE, ClockStyle.DIGITAL.name)
         val style = runCatching { ClockStyle.valueOf(rawStyle ?: ClockStyle.DIGITAL.name) }
             .getOrDefault(ClockStyle.DIGITAL)
+        val homeCityName = prefs.getString(KEY_WORLD_CITY, "") ?: ""
+        val homeZoneId = prefs.getString(KEY_WORLD_ZONE, java.util.TimeZone.getDefault().id)
+            ?: java.util.TimeZone.getDefault().id
         return WidgetSnapshot(
-            homeCityName = prefs.getString(KEY_WORLD_CITY, "") ?: "",
-            homeZoneId = prefs.getString(KEY_WORLD_ZONE, java.util.TimeZone.getDefault().id)
-                ?: java.util.TimeZone.getDefault().id,
+            homeCityName = homeCityName,
+            homeZoneId = homeZoneId,
+            // Older snapshots predate this flag. The ViewModel stored the zone ID itself
+            // as the city label only when no explicit home city was selected.
+            homeZoneUsesSystemDefault = prefs.getBoolean(
+                KEY_WORLD_ZONE_SYSTEM_DEFAULT,
+                homeCityName.isBlank() || homeCityName == homeZoneId
+            ),
             homeOffsetLabel = prefs.getString(KEY_WORLD_OFFSET, "") ?: "",
             worldStyle = style,
             worldShowSecondary = prefs.getBoolean(KEY_WORLD_SECONDARY, true),
@@ -328,6 +350,7 @@ class WidgetStateStore(context: Context) {
         private const val PREFS_NAME = "daylight_widgets"
         private const val KEY_WORLD_CITY = "world_city"
         private const val KEY_WORLD_ZONE = "world_zone"
+        private const val KEY_WORLD_ZONE_SYSTEM_DEFAULT = "world_zone_system_default"
         private const val KEY_WORLD_OFFSET = "world_offset"
         private const val KEY_WORLD_STYLE = "world_style"
         private const val KEY_WORLD_SECONDARY = "world_secondary"

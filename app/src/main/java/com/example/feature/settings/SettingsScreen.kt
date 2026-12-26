@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,6 +93,15 @@ import com.example.domain.ThemeMode
 import com.example.domain.ThemePaletteId
 import com.example.domain.WindowWidthClass
 import com.example.domain.WorldMode
+import com.example.feature.update.UpdateBackgroundChecks
+import com.example.feature.update.UpdateCheckResult
+import com.example.feature.update.UpdateDistributionChannel
+import com.example.feature.update.UpdateNotifier
+import com.example.feature.update.UpdateRepository
+import com.example.feature.update.UpdateInstallationStateStore
+import com.example.feature.update.UpdateUiEvent
+import com.example.feature.update.UpdateUiState
+import com.example.feature.update.UpdateUiStateMachine
 import com.example.ui.shell.primaryTabLabel
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -326,6 +336,71 @@ fun SettingsDetail(
         mutableStateOf<GitHubReleaseUiState>(GitHubReleaseUiState.NotChecked)
     }
     val githubReleaseScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val updateRepository = remember(context) { UpdateRepository(context.applicationContext) }
+    var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.NotChecked) }
+    var updateNotificationsEnabled by remember { mutableStateOf(UpdateNotifier.notificationsEnabled(context)) }
+    val updateChannel = remember(context) { updateRepository.distributionChannel() }
+    LaunchedEffect(section, updateChannel) {
+        if (section == SettingsSection.ABOUT && updateChannel == UpdateDistributionChannel.GITHUB_SIDELOAD) {
+            runCatching { UpdateBackgroundChecks.ensureScheduled(context.applicationContext) }
+            UpdateInstallationStateStore.consumeInstalled(context.applicationContext)?.let { installed ->
+                updateState = UpdateUiStateMachine.transition(
+                    updateState,
+                    UpdateUiEvent.InstallationConfirmed(installed.versionCode, installed.tag)
+                )
+            }
+        }
+    }
+    val launchUpdateInstaller: (java.io.File) -> Unit = { file ->
+        updateState = UpdateUiStateMachine.transition(updateState, UpdateUiEvent.InstallStarted)
+        githubReleaseScope.launch {
+            val release = (updateState as? UpdateUiState.VerifyingInstall)?.release
+            val verifiedApk = release?.let { expectedRelease ->
+                withContext(Dispatchers.IO) { updateRepository.verifyForInstall(file, expectedRelease) }
+            }
+            if (verifiedApk == null) {
+                updateState = UpdateUiStateMachine.transition(
+                    updateState,
+                    UpdateUiEvent.Failed("APK package, signature or signer verification failed")
+                )
+            } else {
+                val pendingRecorded = UpdateInstallationStateStore.recordPending(
+                    context.applicationContext,
+                    verifiedApk.release.tag,
+                    verifiedApk.release.versionCode
+                )
+                runCatching {
+                    check(pendingRecorded) { "Installation state could not be saved" }
+                    updateRepository.launchInstaller(verifiedApk)
+                }
+                    .onSuccess { launched ->
+                        if (!launched) {
+                            UpdateInstallationStateStore.clearPending(
+                                context.applicationContext,
+                                verifiedApk.release.tag,
+                                verifiedApk.release.versionCode
+                            )
+                        }
+                        updateState = UpdateUiStateMachine.transition(
+                            updateState,
+                            if (launched) UpdateUiEvent.InstallerLaunched else UpdateUiEvent.InstallerPermissionRequired
+                        )
+                    }
+                    .onFailure {
+                        UpdateInstallationStateStore.clearPending(
+                            context.applicationContext,
+                            verifiedApk.release.tag,
+                            verifiedApk.release.versionCode
+                        )
+                        updateState = UpdateUiStateMachine.transition(
+                            updateState,
+                            UpdateUiEvent.Failed(it.message ?: "Installer could not be opened")
+                        )
+                    }
+            }
+        }
+    }
     val c = DaylightTheme.colors
     Surface(
         shape = RoundedCornerShape(DaylightTheme.shapes.cardRadius),
@@ -1081,6 +1156,177 @@ fun SettingsDetail(
                         StatusBadge(
                             text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                             tone = BadgeTone.ACCENT
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = stringResource(R.string.update_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.update_installed_version,
+                            BuildConfig.VERSION_NAME,
+                            BuildConfig.VERSION_CODE
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (updateChannel == UpdateDistributionChannel.GOOGLE_PLAY) {
+                        Text(
+                            text = stringResource(R.string.update_play_channel),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ActionButton(
+                            text = stringResource(R.string.update_open_play),
+                            variant = ActionVariant.SECONDARY,
+                            onClick = { updateRepository.openPlayStore() },
+                            testTag = "updates_open_play"
+                        )
+                    } else {
+                        when (val state = updateState) {
+                            UpdateUiState.NotChecked -> Unit
+                            UpdateUiState.Checking -> StatusBadge(
+                                text = stringResource(R.string.update_checking), tone = BadgeTone.ACCENT
+                            )
+                            UpdateUiState.UpToDate -> StatusBadge(
+                                text = stringResource(R.string.update_up_to_date), tone = BadgeTone.TEAL
+                            )
+                            is UpdateUiState.Failed -> Text(
+                                text = stringResource(R.string.update_failed, state.reason),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            is UpdateUiState.Available -> {
+                                StatusBadge(text = stringResource(R.string.update_available), tone = BadgeTone.ACCENT)
+                                Text(
+                                    text = stringResource(
+                                        R.string.update_available_version,
+                                        state.release.versionName,
+                                        state.release.versionCode
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = stringResource(R.string.update_published, state.release.publishedAt),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(stringResource(R.string.update_release_notes), style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = state.release.releaseNotes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 10,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                ActionButton(
+                                    text = stringResource(R.string.update_open_release),
+                                    variant = ActionVariant.SECONDARY,
+                                    onClick = {
+                                        context.startActivity(
+                                            android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(state.release.releaseUrl)
+                                            )
+                                        )
+                                    },
+                                    testTag = "updates_open_release"
+                                )
+                                ActionButton(
+                                    text = stringResource(R.string.update_download),
+                                    variant = ActionVariant.SECONDARY,
+                                    onClick = {
+                                        updateState = UpdateUiStateMachine.transition(updateState, UpdateUiEvent.DownloadStarted)
+                                        githubReleaseScope.launch {
+                                            val downloaded = try {
+                                                Result.success(withContext(Dispatchers.IO) { updateRepository.download(state.release) })
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                                throw cancelled
+                                            } catch (failure: Exception) {
+                                                Result.failure(failure)
+                                            }
+                                            updateState = downloaded.fold(
+                                                onSuccess = { UpdateUiStateMachine.transition(updateState, UpdateUiEvent.DownloadCompleted(it)) },
+                                                onFailure = { UpdateUiStateMachine.transition(updateState, UpdateUiEvent.Failed(it.message ?: "Download failed")) }
+                                            )
+                                        }
+                                    },
+                                    testTag = "updates_download_apk"
+                                )
+                            }
+                            is UpdateUiState.Downloading -> StatusBadge(
+                                text = stringResource(R.string.update_downloading), tone = BadgeTone.ACCENT
+                            )
+                            is UpdateUiState.Downloaded -> {
+                                StatusBadge(text = stringResource(R.string.update_downloaded), tone = BadgeTone.TEAL)
+                                ActionButton(
+                                    text = stringResource(R.string.update_install),
+                                    onClick = { launchUpdateInstaller(state.file) },
+                                    testTag = "updates_install_apk"
+                                )
+                            }
+                            is UpdateUiState.VerifyingInstall -> StatusBadge(
+                                text = stringResource(R.string.update_verifying_install), tone = BadgeTone.ACCENT
+                            )
+                            is UpdateUiState.InstallPending -> {
+                                StatusBadge(
+                                    text = stringResource(R.string.update_install_pending), tone = BadgeTone.WARNING
+                                )
+                                ActionButton(
+                                    text = stringResource(R.string.update_install),
+                                    onClick = { launchUpdateInstaller(state.file) },
+                                    testTag = "updates_install_retry"
+                                )
+                            }
+                            is UpdateUiState.Installed -> StatusBadge(
+                                text = stringResource(R.string.update_installed, state.tag, state.versionCode),
+                                tone = BadgeTone.TEAL
+                            )
+                        }
+                        SettingRow(
+                            title = stringResource(R.string.update_notifications),
+                            showDivider = false
+                        ) {
+                            SwitchControl(
+                                checked = updateNotificationsEnabled,
+                                onCheckedChange = { enabled ->
+                                    updateNotificationsEnabled = enabled
+                                    UpdateNotifier.setNotificationsEnabled(context, enabled)
+                                    if (enabled) onRequestNotifications()
+                                },
+                                contentDescriptionText = stringResource(R.string.update_notifications)
+                            )
+                        }
+                        ActionButton(
+                            text = stringResource(
+                                if (updateState == UpdateUiState.Checking) R.string.update_checking else R.string.update_check
+                            ),
+                            enabled = updateState != UpdateUiState.Checking &&
+                                updateState !is UpdateUiState.Downloading &&
+                                updateState !is UpdateUiState.VerifyingInstall &&
+                                updateState !is UpdateUiState.InstallPending,
+                            variant = ActionVariant.SECONDARY,
+                            onClick = {
+                                updateState = UpdateUiStateMachine.transition(updateState, UpdateUiEvent.CheckStarted)
+                                githubReleaseScope.launch {
+                                    val (result, downloadedFile) = withContext(Dispatchers.IO) {
+                                        val checked = updateRepository.check()
+                                        val downloaded = (checked as? UpdateCheckResult.Available)?.let {
+                                            updateRepository.findVerifiedDownloaded(it.release)
+                                        }
+                                        checked to downloaded
+                                    }
+                                    updateState = UpdateUiStateMachine.transition(updateState, UpdateUiEvent.CheckCompleted(result))
+                                    if (downloadedFile != null) {
+                                        updateState = UpdateUiStateMachine.transition(updateState, UpdateUiEvent.DownloadedFileFound(downloadedFile))
+                                    }
+                                }
+                            },
+                            testTag = "updates_manual_check"
+                        )
+                        Text(
+                            text = stringResource(R.string.update_legacy_reinstall),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     SettingRow(

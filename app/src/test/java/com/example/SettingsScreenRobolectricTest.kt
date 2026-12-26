@@ -169,8 +169,10 @@ class SettingsScreenRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("Room v8", substring = true)
+            .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("7 widget families", substring = true)
+            .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText(BuildConfig.APPLICATION_ID)
             .performScrollTo()
@@ -223,6 +225,16 @@ class SettingsScreenRobolectricTest {
             section = target
             composeRule.waitForIdle()
         }
+    }
+
+    @Test
+    fun alarmsSectionShowsFullScreenIntentStatusWithoutExtraSettingsScreenWiring() {
+        renderSettings(SettingsSection.ALARMS)
+
+        composeRule.onNodeWithText(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+                .getString(R.string.delivery_status_full_screen_title)
+        ).performScrollTo().assertIsDisplayed()
     }
 }
 

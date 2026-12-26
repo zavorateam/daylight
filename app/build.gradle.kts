@@ -2,6 +2,7 @@ import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesS
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 import org.cyclonedx.gradle.CyclonedxDirectTask
 import org.cyclonedx.model.Component
+import org.gradle.api.tasks.testing.Test
 
 plugins {
   alias(libs.plugins.android.application)
@@ -13,7 +14,7 @@ plugins {
 }
 
 group = "ru.zavorateam.daylightclock"
-version = "0.911.2026"
+version = "0.912.2026"
 
 android {
   namespace = "com.example"
@@ -23,11 +24,17 @@ android {
     applicationId = "ru.zavorateam.daylightclock.vkmpzq"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "0.911.2026"
-    buildConfigField("String", "RELEASE_VERIFICATION_CODE", "\"5844446406279934934\"")
-
+    versionCode = 2
+    versionName = "0.912.2026"
+    buildConfigField("String", "RELEASE_VERIFICATION_CODE", "\"1840211008517482140\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  // Distribution is explicit: only sideload artifacts may request APK package installation.
+  flavorDimensions += "distribution"
+  productFlavors {
+    create("sideload") { dimension = "distribution" }
+    create("play") { dimension = "distribution" }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -77,6 +84,9 @@ android {
     includeInBundle = true
   }
 }
+
+// Robolectric loads multiple Android resource SDK jars; give its Test worker enough heap.
+tasks.withType<Test>().configureEach { maxHeapSize = "1g" }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
@@ -133,6 +143,7 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation(libs.apksig)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
@@ -156,7 +167,7 @@ dependencies {
 // Device instrumentation is validated in a separate CI emulator job; Kover does not instrument it.
 kover {
   reports {
-    variant("debug") {
+    variant("sideloadDebug") {
       xml {
         xmlFile = layout.buildDirectory.file("reports/kover/reportDebug.xml").get().asFile
       }
@@ -176,7 +187,7 @@ kover {
 
 // The release SBOM must describe the actual release runtime/compile graph, not test tooling.
 tasks.named<CyclonedxDirectTask>("cyclonedxDirectBom") {
-  includeConfigs.set(listOf("releaseRuntimeClasspath", "releaseCompileClasspath"))
+  includeConfigs.set(listOf("sideloadReleaseRuntimeClasspath", "sideloadReleaseCompileClasspath"))
   testConfigs.set(emptyList())
   projectType.set(Component.Type.APPLICATION)
   failOnUnresolvedDependencies.set(true)
