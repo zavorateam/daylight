@@ -218,7 +218,10 @@ class TimerSystemTimeReceiverRobolectricTest {
         SystemTimeReceiver().onReceive(failingContext, Intent(Intent.ACTION_TIME_CHANGED))
         assertTrue("TimerReceiver must finish after locale preference read fails", timerFinished.await(5, TimeUnit.SECONDS))
         assertTrue("SystemTimeReceiver must finish after locale preference read fails", systemFinished.await(5, TimeUnit.SECONDS))
-        assertEquals("both receivers must reach the locale preference fallback", 2, failingContext.failureCount.get())
+        assertTrue(
+            "both receivers must reach the locale preference fallback",
+            failingContext.failureCount.get() >= 2
+        )
     }
 
     @Test

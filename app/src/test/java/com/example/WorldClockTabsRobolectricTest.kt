@@ -190,7 +190,7 @@ class WorldClockTabsRobolectricTest {
         composeRule.onNodeWithTag("world_tab_globe").assertIsSelected()
         composeRule.onNodeWithTag("world_mode_page_globe").assertIsDisplayed()
         composeRule.onNodeWithTag("world_tab_combined").performKeyInput { pressKey(Key.Enter) }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) { mode == WorldMode.COMBINED }
         assertEquals(WorldMode.COMBINED, mode)
         composeRule.onNodeWithTag("world_mode_page_combined").assertIsDisplayed()
     }

@@ -49,6 +49,8 @@ class TimerNotificationFailureRobolectricTest {
 
     @Before
     fun setUp() = runBlocking {
+        TimerNotificationManagerShadow.mode = TimerNotificationManagerShadow.Mode.NORMAL
+        TimerNotificationManagerShadow.notifyCalls = 0
         context = ApplicationProvider.getApplicationContext()
         repository = DaylightLocalRepository(DaylightDatabase.getInstance(context))
         notificationManager = context.getSystemService(NotificationManager::class.java)
@@ -63,12 +65,11 @@ class TimerNotificationFailureRobolectricTest {
         notificationManager.deleteNotificationChannel(NotificationChannels.CHANNEL_TIMERS)
         NotificationChannels.ensureCreated(context)
         shadowOfApplication().grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        TimerNotificationManagerShadow.mode = TimerNotificationManagerShadow.Mode.NORMAL
-        TimerNotificationManagerShadow.notifyCalls = 0
     }
 
     @After
     fun tearDown() = runBlocking {
+        TimerNotificationManagerShadow.mode = TimerNotificationManagerShadow.Mode.NORMAL
         SystemTimeReceiver.onReceiverFinishedForTest = originalFinishedHook
         runCatching { repository.deleteTimer(TIMER_ID) }
         runCatching { repository.clearNotifications() }
@@ -81,7 +82,6 @@ class TimerNotificationFailureRobolectricTest {
         } else {
             shadowOfApplication().denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         }
-        TimerNotificationManagerShadow.mode = TimerNotificationManagerShadow.Mode.NORMAL
         TimerNotificationManagerShadow.notifyCalls = 0
     }
 
