@@ -11,6 +11,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
@@ -20,6 +21,7 @@ import com.example.domain.TimerItem
 import com.example.platform.ActiveAlarmAudioStatus
 import com.example.platform.ActiveAlarmPhase
 import com.example.platform.ActiveAlarmStateStore
+import com.example.platform.AlarmReceiver
 import com.example.platform.AndroidAlarmScheduler
 import com.example.platform.NotificationChannels
 import com.example.platform.SystemTimeReceiver
@@ -325,10 +327,30 @@ class TimerSystemTimeReceiverRobolectricTest {
             assertTrue("unrelated running timer must remain scheduled", restoredTimer!!.running)
             assertEquals(deadline, restoredTimer.deadlineEpochMs)
 
-            val scheduledData = shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms
-                .mapNotNull { it.operation?.intent?.dataString }
-            assertTrue("SystemTimeReceiver must schedule the unrelated alarm", "daylight://alarm/$alarmId/fire" in scheduledData)
-            assertTrue("SystemTimeReceiver must schedule the unrelated timer", "daylight://timer/$timerId/fire" in scheduledData)
+            val scheduledOperations = shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms
+                .mapNotNull { it.operation }
+            val alarmPendingIntent = PendingIntent.getBroadcast(
+                context,
+                10_000 + (alarmId % 9_000L).toInt(),
+                Intent(context, AlarmReceiver::class.java).apply {
+                    action = AlarmReceiver.ACTION_FIRE_ALARM
+                    data = Uri.parse("daylight://alarm/$alarmId/fire")
+                },
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            val timerPendingIntent = PendingIntent.getBroadcast(
+                context,
+                30_000 + (timerId % 9_000L).toInt(),
+                Intent(context, TimerReceiver::class.java).apply {
+                    action = TimerReceiver.ACTION_FIRE_TIMER
+                    data = Uri.parse("daylight://timer/$timerId/fire")
+                },
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            assertNotNull("SystemTimeReceiver must create the unrelated alarm PendingIntent", alarmPendingIntent)
+            assertNotNull("SystemTimeReceiver must create the unrelated timer PendingIntent", timerPendingIntent)
+            assertTrue("SystemTimeReceiver must schedule the unrelated alarm", alarmPendingIntent in scheduledOperations)
+            assertTrue("SystemTimeReceiver must schedule the unrelated timer", timerPendingIntent in scheduledOperations)
         } finally {
             ActiveAlarmStateStore.sharedPreferencesForTest = originalTestPrefs
             ActiveAlarmStateStore.resetProcessStateForTest()
