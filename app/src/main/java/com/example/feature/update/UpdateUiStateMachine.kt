@@ -11,6 +11,7 @@ internal sealed interface UpdateUiState {
     data class Downloaded(val release: UpdateRelease, val file: File) : UpdateUiState
     data class VerifyingInstall(val release: UpdateRelease, val file: File) : UpdateUiState
     data class InstallPending(val release: UpdateRelease, val file: File) : UpdateUiState
+    data class Installed(val versionCode: Long, val tag: String) : UpdateUiState
     data class Failed(val reason: String) : UpdateUiState
 }
 
@@ -23,6 +24,7 @@ internal sealed interface UpdateUiEvent {
     data object InstallStarted : UpdateUiEvent
     data object InstallerLaunched : UpdateUiEvent
     data object InstallerPermissionRequired : UpdateUiEvent
+    data class InstallationConfirmed(val versionCode: Long, val tag: String) : UpdateUiEvent
     data class Failed(val reason: String) : UpdateUiEvent
 }
 
@@ -55,6 +57,9 @@ internal object UpdateUiStateMachine {
         }
         UpdateUiEvent.InstallerPermissionRequired -> if (state is UpdateUiState.VerifyingInstall) {
             UpdateUiState.Downloaded(state.release, state.file)
+        } else state
+        is UpdateUiEvent.InstallationConfirmed -> if (event.versionCode > 0L && event.tag.isNotBlank()) {
+            UpdateUiState.Installed(event.versionCode, event.tag)
         } else state
         is UpdateUiEvent.Failed -> UpdateUiState.Failed(event.reason)
     }

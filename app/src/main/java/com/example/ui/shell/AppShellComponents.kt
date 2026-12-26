@@ -325,17 +325,20 @@ fun BottomNavigation(
                                 }
                                 val change = event.changes.firstOrNull { it.id == down.id }
                                     ?: break
+                                if (change.isConsumed) break
                                 if (!change.pressed) {
                                     completed = event.type == PointerEventType.Release
                                     break
                                 }
-                                if (change.isConsumed) break
 
                                 accumulatedX += change.position.x - change.previousPosition.x
                                 accumulatedY += change.position.y - change.previousPosition.y
                                 if (!dragStarted) {
                                     val touchSlop = viewConfiguration.touchSlop
                                     if (abs(accumulatedY) > touchSlop && abs(accumulatedY) > abs(accumulatedX)) {
+                                        // A vertical gesture is not a tab tap. Consume it so the
+                                        // child clickable cannot select its tab on release.
+                                        change.consume()
                                         break
                                     }
                                     if (abs(accumulatedX) <= touchSlop || abs(accumulatedX) <= abs(accumulatedY)) {

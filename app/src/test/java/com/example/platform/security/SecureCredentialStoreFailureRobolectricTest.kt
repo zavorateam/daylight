@@ -101,6 +101,23 @@ class SecureCredentialStoreFailureRobolectricTest {
     }
 
     @Test
+    fun missingKeystoreAliasWithExistingCiphertextFailsClosedWithoutReplacingKey() {
+        val original = encryptedEnvelope("stored-token")
+        putCiphertext(original)
+        FakeCredentialKeyStore.mode = FakeCredentialKeyStore.Mode.MISSING
+        FakeCredentialKeyStore.key = null
+
+        val store = SecureCredentialStore(context)
+
+        assertNull(store.readSecret(ALIAS))
+        assertFalse(store.saveSecret(ALIAS, "replacement-token"))
+        assertTrue(store.hasSecret(ALIAS))
+        assertEquals(original, preferences.getString(KEY_HOME_ASSISTANT, null))
+        assertNull("a missing alias must not be regenerated while ciphertext remains", FakeCredentialKeyStore.key)
+        assertEquals(FakeCredentialKeyStore.Mode.MISSING, FakeCredentialKeyStore.mode)
+    }
+
+    @Test
     fun failedSharedPreferencesCommitPreservesExistingCiphertextOnSaveAndClear() {
         val original = encryptedEnvelope("stored-token")
         putCiphertext(original)
@@ -176,7 +193,7 @@ class SecureCredentialStoreFailureRobolectricTest {
 }
 
 private object FakeCredentialKeyStore {
-    enum class Mode { VALID, INVALIDATED, UNAVAILABLE }
+    enum class Mode { VALID, MISSING, INVALIDATED, UNAVAILABLE }
 
     @Volatile
     var mode: Mode = Mode.VALID
@@ -200,6 +217,7 @@ private class TestCredentialKeyStoreProvider : Provider(
 class TestCredentialKeyStoreSpi : KeyStoreSpi() {
     override fun engineGetKey(alias: String?, password: CharArray?): Key? = when (FakeCredentialKeyStore.mode) {
         FakeCredentialKeyStore.Mode.VALID -> FakeCredentialKeyStore.key
+        FakeCredentialKeyStore.Mode.MISSING -> null
         FakeCredentialKeyStore.Mode.INVALIDATED -> throw UnrecoverableKeyException("test key invalidated")
         FakeCredentialKeyStore.Mode.UNAVAILABLE -> throw UnrecoverableKeyException("keystore unavailable")
     }
@@ -214,9 +232,9 @@ class TestCredentialKeyStoreSpi : KeyStoreSpi() {
     override fun engineSetCertificateEntry(alias: String?, cert: Certificate?) = throw UnsupportedOperationException()
     override fun engineDeleteEntry(alias: String?) = Unit
     override fun engineAliases(): Enumeration<String> = Collections.enumeration(emptyList())
-    override fun engineContainsAlias(alias: String?): Boolean = true
-    override fun engineSize(): Int = 1
-    override fun engineIsKeyEntry(alias: String?): Boolean = true
+    override fun engineContainsAlias(alias: String?): Boolean = FakeCredentialKeyStore.mode != FakeCredentialKeyStore.Mode.MISSING
+    override fun engineSize(): Int = if (FakeCredentialKeyStore.mode == FakeCredentialKeyStore.Mode.MISSING) 0 else 1
+    override fun engineIsKeyEntry(alias: String?): Boolean = FakeCredentialKeyStore.mode != FakeCredentialKeyStore.Mode.MISSING
     override fun engineIsCertificateEntry(alias: String?): Boolean = false
     override fun engineGetCertificateAlias(cert: Certificate?): String? = null
     override fun engineStore(stream: OutputStream?, password: CharArray?) = Unit

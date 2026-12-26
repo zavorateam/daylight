@@ -658,6 +658,8 @@
     <string name="widget_pin_unavailable_note">El lanzador no permite fijar widgets directamente. Mantén pulsada la pantalla de inicio.</string>
     <string name="widget_solar_day">Día</string>
     <string name="widget_solar_night">Noche</string>
+    <string name="widget_solar_dawn">Amanecer</string>
+    <string name="widget_solar_dusk">Anochecer</string>
     <string name="widget_solar_polar_day">Día polar</string>
     <string name="widget_solar_polar_night">Noche polar</string>
     <string name="widget_state_idle">Inactivo</string>
@@ -693,6 +695,7 @@
     <string name="update_open_release">Abrir detalles de la versión</string>
     <string name="update_install_pending">Se abrió el instalador de Android. Confirma allí la instalación.</string>
     <string name="update_verifying_install">Verificando el APK antes de abrir el instalador…</string>
+    <string name="update_installed">Instalada %1$s (%2$d)</string>
     <string name="alarm_quest_title">Desafío de Quest</string>
     <string name="alarm_quest_hint">Resuelve un problema de aritmética antes de detener esta alarma.</string>
     <string name="alarm_quest_difficulty">Dificultad</string>

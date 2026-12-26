@@ -658,6 +658,8 @@
     <string name="widget_pin_unavailable_note">当前桌面不支持一键固定，请长按主屏幕添加。</string>
     <string name="widget_solar_day">白昼</string>
     <string name="widget_solar_night">黑夜</string>
+    <string name="widget_solar_dawn">黎明</string>
+    <string name="widget_solar_dusk">黄昏</string>
     <string name="widget_solar_polar_day">极昼</string>
     <string name="widget_solar_polar_night">极夜</string>
     <string name="widget_state_idle">空闲</string>
@@ -693,6 +695,7 @@
     <string name="update_open_release">打开版本详情</string>
     <string name="update_install_pending">Android 安装程序已打开，请在其中确认安装。</string>
     <string name="update_verifying_install">正在验证 APK，然后打开安装程序…</string>
+    <string name="update_installed">已安装 %1$s（%2$d）</string>
     <string name="alarm_quest_title">Quest 挑战</string>
     <string name="alarm_quest_hint">停止此闹钟前，请先解答一道算术题。</string>
     <string name="alarm_quest_difficulty">难度</string>

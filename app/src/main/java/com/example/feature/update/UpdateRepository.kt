@@ -16,13 +16,17 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.WeakHashMap
 import java.util.concurrent.TimeUnit
 
 internal class UpdateRepository(
     private val context: Context,
     private val client: OkHttpClient = defaultClient(),
     private val preferences: SharedPreferences = context.getSharedPreferences("app_updates", Context.MODE_PRIVATE),
-    private val channelOverride: UpdateDistributionChannel? = null
+    private val channelOverride: UpdateDistributionChannel? = null,
+    private val notificationSender: (Context, UpdateRelease) -> Boolean = { appContext, release ->
+        UpdateNotifier.notify(appContext, release)
+    }
 ) {
     fun check(): UpdateCheckResult = synchronized(CHECK_LOCK) { checkInternal() }
 
@@ -31,7 +35,11 @@ internal class UpdateRepository(
             return UpdateCheckResult.Failed("Updates for this installation are managed by Google Play")
         }
         val now = System.currentTimeMillis()
-        val retryAt = preferences.getLong(KEY_RETRY_AT, 0L)
+        val retryAt = try {
+            preferences.getLong(KEY_RETRY_AT, 0L)
+        } catch (_: RuntimeException) {
+            0L
+        }
         if (now < retryAt) return UpdateCheckResult.Failed("Update check is temporarily delayed; retry later")
         return try {
             val request = Request.Builder()
@@ -66,12 +74,7 @@ internal class UpdateRepository(
                     )
                     .commit()
                 if (result is UpdateCheckResult.Available) {
-                    val lastNotified = preferences.getString(KEY_LAST_NOTIFIED, null)
-                    if (UpdateNotificationDeduplication.shouldNotify(lastNotified, result.release.tag)) {
-                        if (UpdateNotifier.notify(context, result.release)) {
-                            preferences.edit().putString(KEY_LAST_NOTIFIED, result.release.tag).commit()
-                        }
-                    }
+                    notifyReleaseIfNeeded(result.release)
                 }
                 result
             }
@@ -80,6 +83,85 @@ internal class UpdateRepository(
         } catch (_: RuntimeException) {
             failWithBackoff(now, "Update check could not be completed")
         }
+    }
+
+    /**
+     * Reserves a tag durably before handing it to Android. A reservation left by a process
+     * death suppresses a possible duplicate; only accepted deliveries enter notification history.
+     * CHECK_LOCK serializes this read/reserve/deliver/record sequence across repository instances.
+     */
+    private fun notifyReleaseIfNeeded(release: UpdateRelease) {
+        if (NOTIFICATION_PERSISTENCE_FAILURES.containsKey(preferences)) return
+        if (!runCatching { UpdateNotifier.notificationsEnabled(context) }.getOrDefault(false)) return
+
+        val all = try {
+            preferences.all
+        } catch (_: RuntimeException) {
+            return
+        }
+        val historyValue = all[KEY_NOTIFIED_HISTORY]
+        val history = when (historyValue) {
+            null -> linkedSetOf<String>()
+            is Set<*> -> if (historyValue.all { it is String }) historyValue.filterIsInstance<String>().toCollection(linkedSetOf()) else return
+            else -> return
+        }
+        val pendingValue = all[KEY_PENDING_NOTIFICATIONS]
+        val pending = when (pendingValue) {
+            null -> linkedSetOf<String>()
+            is Set<*> -> if (pendingValue.all { it is String }) pendingValue.filterIsInstance<String>().toCollection(linkedSetOf()) else return
+            else -> return
+        }
+
+        // Migrate the former single-tag value once. Inspect all() first so a corrupt value type
+        // cannot escape through SharedPreferences.getString() as ClassCastException.
+        if (KEY_NOTIFIED_HISTORY !in all) {
+            when (val legacyValue = all[KEY_LAST_NOTIFIED]) {
+                null -> Unit
+                is String -> if (legacyValue.isNotBlank()) history += legacyValue
+                else -> return
+            }
+            if (!commitNotificationState(history, pending)) {
+                NOTIFICATION_PERSISTENCE_FAILURES[preferences] = Unit
+                return
+            }
+        }
+
+        if (release.tag.isBlank() || release.tag in history || release.tag in pending) return
+
+        pending += release.tag
+        if (!commitNotificationState(history, pending)) {
+            NOTIFICATION_PERSISTENCE_FAILURES[preferences] = Unit
+            return
+        }
+
+        val accepted = try {
+            notificationSender(context, release)
+        } catch (_: RuntimeException) {
+            false
+        }
+        if (accepted) {
+            history += release.tag
+            pending -= release.tag
+            // If this commit fails, the already committed reservation remains durable and keeps
+            // the release suppressed. The history is never claimed to contain an unaccepted send.
+            val committed = commitNotificationState(history, pending)
+            if (!committed) NOTIFICATION_PERSISTENCE_FAILURES[preferences] = Unit
+        } else {
+            pending -= release.tag
+            // A failed cleanup leaves a conservative reservation on disk; it is not history.
+            if (!commitNotificationState(history, pending)) {
+                NOTIFICATION_PERSISTENCE_FAILURES[preferences] = Unit
+            }
+        }
+    }
+
+    private fun commitNotificationState(history: Set<String>, pending: Set<String>): Boolean = try {
+        preferences.edit()
+            .putStringSet(KEY_NOTIFIED_HISTORY, history)
+            .putStringSet(KEY_PENDING_NOTIFICATIONS, pending)
+            .commit()
+    } catch (_: RuntimeException) {
+        false
     }
 
     private fun failWithBackoff(now: Long, reason: String, delayMs: Long = FAILURE_BACKOFF_MS) =
@@ -92,6 +174,17 @@ internal class UpdateRepository(
             "Google Play installations must be updated through Google Play"
         }
         require(release.apkUrl == "https://github.com/zavorateam/daylight/releases/download/${release.tag}/app-release.apk")
+        val target = File(context.filesDir, "updates/${release.tag}.apk")
+        val hasPendingInstall = UpdateInstallationStateStore.hasPendingMarker(context)
+        val pendingTag = UpdateInstallationStateStore.pendingTag(context)
+        if (hasPendingInstall && pendingTag == null) {
+            throw IllegalStateException("Pending installation state is malformed; refusing to replace update APKs")
+        }
+        if (pendingTag == release.tag) {
+            return findVerifiedDownloaded(release)
+                ?: throw IllegalStateException("The pending installer APK is missing or no longer verifies")
+        }
+        val pendingApk = pendingTag?.let { File(target.parentFile, "$it.apk") }
         val response = executeDownload(release.apkUrl)
         return response.use {
             kotlin.check(response.isSuccessful) { "APK download failed (HTTP ${response.code})" }
@@ -101,10 +194,11 @@ internal class UpdateRepository(
             kotlin.check((responseSize == -1L || responseSize == expectedSize) && expectedSize in 1L..MAX_APK_BYTES) {
                 "APK size does not match the release metadata or exceeds the limit"
             }
-            val target = File(context.filesDir, "updates/${release.tag}.apk")
             target.parentFile?.mkdirs()
-            target.parentFile?.listFiles()?.filter { it.name.endsWith(".part") || (it.extension == "apk" && it != target) }
-                ?.forEach { it.delete() }
+
+            target.parentFile?.listFiles()?.filter {
+                it.name.endsWith(".part") || (it.extension == "apk" && it != target && it != pendingApk)
+            }?.forEach { obsolete -> runCatching { obsolete.delete() } }
             val temporary = File(target.parentFile, "${target.name}.part")
             try {
                 body.byteStream().use { input ->
@@ -304,12 +398,15 @@ internal class UpdateRepository(
         const val MAX_APK_BYTES = 150L * 1024L * 1024L
         private const val KEY_LAST_CHECKED = "last_checked"
         private const val KEY_LAST_NOTIFIED = "last_notified_release"
+        private const val KEY_NOTIFIED_HISTORY = "notified_release_history"
+        private const val KEY_PENDING_NOTIFICATIONS = "pending_release_notifications"
         private const val KEY_RETRY_AT = "retry_at"
         private const val FAILURE_BACKOFF_MS = 30L * 60L * 1000L
         private const val RATE_LIMIT_BACKOFF_MS = 6L * 60L * 60L * 1000L
         private const val MAX_REDIRECTS = 5
         private const val MAX_DOWNLOAD_DURATION_MS = 2L * 60L * 1000L
         private val CHECK_LOCK = Any()
+        private val NOTIFICATION_PERSISTENCE_FAILURES = WeakHashMap<SharedPreferences, Unit>()
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
         private val ALLOWED_DOWNLOAD_HOSTS = setOf(
             "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"

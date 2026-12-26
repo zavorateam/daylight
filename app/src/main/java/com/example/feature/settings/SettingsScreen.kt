@@ -98,6 +98,7 @@ import com.example.feature.update.UpdateCheckResult
 import com.example.feature.update.UpdateDistributionChannel
 import com.example.feature.update.UpdateNotifier
 import com.example.feature.update.UpdateRepository
+import com.example.feature.update.UpdateInstallationStateStore
 import com.example.feature.update.UpdateUiEvent
 import com.example.feature.update.UpdateUiState
 import com.example.feature.update.UpdateUiStateMachine
@@ -343,6 +344,12 @@ fun SettingsDetail(
     LaunchedEffect(section, updateChannel) {
         if (section == SettingsSection.ABOUT && updateChannel == UpdateDistributionChannel.GITHUB_SIDELOAD) {
             runCatching { UpdateBackgroundChecks.ensureScheduled(context.applicationContext) }
+            UpdateInstallationStateStore.consumeInstalled(context.applicationContext)?.let { installed ->
+                updateState = UpdateUiStateMachine.transition(
+                    updateState,
+                    UpdateUiEvent.InstallationConfirmed(installed.versionCode, installed.tag)
+                )
+            }
         }
     }
     val launchUpdateInstaller: (java.io.File) -> Unit = { file ->
@@ -358,14 +365,34 @@ fun SettingsDetail(
                     UpdateUiEvent.Failed("APK package, signature or signer verification failed")
                 )
             } else {
-                runCatching { updateRepository.launchInstaller(verifiedApk) }
+                val pendingRecorded = UpdateInstallationStateStore.recordPending(
+                    context.applicationContext,
+                    verifiedApk.release.tag,
+                    verifiedApk.release.versionCode
+                )
+                runCatching {
+                    check(pendingRecorded) { "Installation state could not be saved" }
+                    updateRepository.launchInstaller(verifiedApk)
+                }
                     .onSuccess { launched ->
+                        if (!launched) {
+                            UpdateInstallationStateStore.clearPending(
+                                context.applicationContext,
+                                verifiedApk.release.tag,
+                                verifiedApk.release.versionCode
+                            )
+                        }
                         updateState = UpdateUiStateMachine.transition(
                             updateState,
                             if (launched) UpdateUiEvent.InstallerLaunched else UpdateUiEvent.InstallerPermissionRequired
                         )
                     }
                     .onFailure {
+                        UpdateInstallationStateStore.clearPending(
+                            context.applicationContext,
+                            verifiedApk.release.tag,
+                            verifiedApk.release.versionCode
+                        )
                         updateState = UpdateUiStateMachine.transition(
                             updateState,
                             UpdateUiEvent.Failed(it.message ?: "Installer could not be opened")
@@ -1250,6 +1277,10 @@ fun SettingsDetail(
                                     testTag = "updates_install_retry"
                                 )
                             }
+                            is UpdateUiState.Installed -> StatusBadge(
+                                text = stringResource(R.string.update_installed, state.tag, state.versionCode),
+                                tone = BadgeTone.TEAL
+                            )
                         }
                         SettingRow(
                             title = stringResource(R.string.update_notifications),
@@ -1271,7 +1302,8 @@ fun SettingsDetail(
                             ),
                             enabled = updateState != UpdateUiState.Checking &&
                                 updateState !is UpdateUiState.Downloading &&
-                                updateState !is UpdateUiState.VerifyingInstall,
+                                updateState !is UpdateUiState.VerifyingInstall &&
+                                updateState !is UpdateUiState.InstallPending,
                             variant = ActionVariant.SECONDARY,
                             onClick = {
                                 updateState = UpdateUiStateMachine.transition(updateState, UpdateUiEvent.CheckStarted)

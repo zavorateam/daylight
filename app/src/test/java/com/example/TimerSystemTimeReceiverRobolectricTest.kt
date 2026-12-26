@@ -14,7 +14,12 @@ import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
+import com.example.domain.AlarmItem
+import com.example.domain.SYSTEM_DEFAULT_ALARM_SOUND
 import com.example.domain.TimerItem
+import com.example.platform.ActiveAlarmAudioStatus
+import com.example.platform.ActiveAlarmPhase
+import com.example.platform.ActiveAlarmStateStore
 import com.example.platform.AndroidAlarmScheduler
 import com.example.platform.NotificationChannels
 import com.example.platform.SystemTimeReceiver
@@ -200,7 +205,7 @@ class TimerSystemTimeReceiverRobolectricTest {
     }
 
     @Test
-    fun setupExceptionStillFinishesBothReceiversAsyncWork() {
+    fun localePreferencesFailureFallsBackAndBothReceiversFinishAsyncWork() {
         val timerFinished = CountDownLatch(1)
         val systemFinished = CountDownLatch(1)
         TimerReceiver.onReceiverFinishedForTest = { timerFinished.countDown() }
@@ -209,9 +214,9 @@ class TimerSystemTimeReceiverRobolectricTest {
 
         TimerReceiver().onReceive(failingContext, timerFireIntent(TIMER_ID, System.currentTimeMillis()))
         SystemTimeReceiver().onReceive(failingContext, Intent(Intent.ACTION_TIME_CHANGED))
-        assertTrue("TimerReceiver must finish after locale setup throws", timerFinished.await(5, TimeUnit.SECONDS))
-        assertTrue("SystemTimeReceiver must finish after locale setup throws", systemFinished.await(5, TimeUnit.SECONDS))
-        assertEquals("both receivers must reach the injected locale setup failure", 2, failingContext.failureCount.get())
+        assertTrue("TimerReceiver must finish after locale preference read fails", timerFinished.await(5, TimeUnit.SECONDS))
+        assertTrue("SystemTimeReceiver must finish after locale preference read fails", systemFinished.await(5, TimeUnit.SECONDS))
+        assertEquals("both receivers must reach the locale preference fallback", 2, failingContext.failureCount.get())
     }
 
     @Test
@@ -262,6 +267,76 @@ class TimerSystemTimeReceiverRobolectricTest {
             assertTrue("TimerReceiver did not finish", finished.await(5, TimeUnit.SECONDS))
         } finally {
             TimerReceiver.onReceiverFinishedForTest = {}
+        }
+    }
+
+    @Test
+    fun malformedActiveAlarmPreferencesDoNotBlockUnrelatedAlarmAndTimerRestoration() = runBlocking {
+        val alarmId = 883_456L
+        val timerId = TIMER_ID + 17L
+        val now = System.currentTimeMillis()
+        val deadline = now + 5 * 60_000L
+        val activePrefs = context.getSharedPreferences("daylight_active_alarm_state", Context.MODE_PRIVATE)
+        val originalTestPrefs = ActiveAlarmStateStore.sharedPreferencesForTest
+
+        repository.deleteAlarm(alarmId)
+        repository.deleteTimer(timerId)
+        repository.upsertAlarm(
+            AlarmItem(
+                id = alarmId,
+                hour24 = 23,
+                minute = 59,
+                label = "Unrelated restoration alarm",
+                repeatDays = emptySet(),
+                enabled = true,
+                soundName = SYSTEM_DEFAULT_ALARM_SOUND,
+                volume = 70,
+                fadeIn = false,
+                vibration = true,
+                snoozeMinutes = 8,
+                autoStopMinutes = 15,
+                smartWake = false
+            ),
+            nextTriggerEpochMs = null
+        )
+        repository.upsertTimer(timer(timerId, deadline))
+
+        try {
+            ActiveAlarmStateStore.sharedPreferencesForTest = activePrefs
+            ActiveAlarmStateStore.resetProcessStateForTest()
+            activePrefs.edit().clear()
+                .putString("alarm_id", "not-a-long")
+                .putString("phase", ActiveAlarmPhase.RINGING.name)
+                .putLong("generation_token", 123L)
+                .commit()
+
+            awaitSystemTimeReceiver(Intent(Intent.ACTION_TIME_CHANGED))
+
+            val normalized = ActiveAlarmStateStore.read(context)
+            assertEquals(ActiveAlarmPhase.IDLE, normalized.phase)
+            assertEquals(ActiveAlarmAudioStatus.ERROR, normalized.audioStatus)
+
+            val restoredAlarm = repository.getAlarm(alarmId)
+            assertNotNull("unrelated enabled alarm must still be restored", restoredAlarm?.nextTriggerEpochMs)
+            assertTrue("restored alarm trigger must be in the future", restoredAlarm!!.nextTriggerEpochMs!! > now)
+
+            val restoredTimer = repository.getTimer(timerId)
+            assertNotNull(restoredTimer)
+            assertTrue("unrelated running timer must remain scheduled", restoredTimer!!.running)
+            assertEquals(deadline, restoredTimer.deadlineEpochMs)
+
+            val scheduledData = shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms
+                .mapNotNull { it.operation?.intent?.dataString }
+            assertTrue("SystemTimeReceiver must schedule the unrelated alarm", "daylight://alarm/$alarmId/fire" in scheduledData)
+            assertTrue("SystemTimeReceiver must schedule the unrelated timer", "daylight://timer/$timerId/fire" in scheduledData)
+        } finally {
+            ActiveAlarmStateStore.sharedPreferencesForTest = originalTestPrefs
+            ActiveAlarmStateStore.resetProcessStateForTest()
+            activePrefs.edit().clear().commit()
+            runCatching { repository.deleteAlarm(alarmId) }
+            runCatching { repository.deleteTimer(timerId) }
+            runCatching { AndroidAlarmScheduler(context).cancelAlarm(alarmId) }
+            runCatching { AndroidAlarmScheduler(context).cancelTimer(timerId) }
         }
     }
 

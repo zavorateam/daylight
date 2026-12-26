@@ -658,6 +658,8 @@
     <string name="widget_pin_unavailable_note">आपका लॉन्चर सीधी पिनिंग समर्थित नहीं करता। होम स्क्रीन पर देर तक दबाएं।</string>
     <string name="widget_solar_day">दिन</string>
     <string name="widget_solar_night">रात</string>
+    <string name="widget_solar_dawn">भोर</string>
+    <string name="widget_solar_dusk">संध्या</string>
     <string name="widget_solar_polar_day">ध्रुवीय दिन</string>
     <string name="widget_solar_polar_night">ध्रुवीय रात</string>
     <string name="widget_state_idle">निष्क्रिय</string>
@@ -693,6 +695,7 @@
     <string name="update_open_release">रिलीज़ विवरण खोलें</string>
     <string name="update_install_pending">Android इंस्टॉलर खुल गया है। वहीं इंस्टॉलेशन की पुष्टि करें।</string>
     <string name="update_verifying_install">इंस्टॉलर खोलने से पहले APK सत्यापित हो रहा है…</string>
+    <string name="update_installed">%1$s इंस्टॉल किया गया (%2$d)</string>
     <string name="alarm_quest_title">Quest चुनौती</string>
     <string name="alarm_quest_hint">अलार्म बंद करने से पहले एक गणितीय सवाल हल करें।</string>
     <string name="alarm_quest_difficulty">कठिनाई</string>

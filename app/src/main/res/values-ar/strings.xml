@@ -658,6 +658,8 @@
     <string name="widget_pin_unavailable_note">المشغّل لا يدعم التثبيت المباشر. اضغط مطولاً على الشاشة الرئيسية.</string>
     <string name="widget_solar_day">نهار</string>
     <string name="widget_solar_night">ليل</string>
+    <string name="widget_solar_dawn">الفجر</string>
+    <string name="widget_solar_dusk">الغسق</string>
     <string name="widget_solar_polar_day">نهار قطبي</string>
     <string name="widget_solar_polar_night">ليل قطبي</string>
     <string name="widget_state_idle">خامل</string>
@@ -693,6 +695,7 @@
     <string name="update_open_release">فتح تفاصيل الإصدار</string>
     <string name="update_install_pending">تم فتح مثبّت Android. أكّد التثبيت هناك.</string>
     <string name="update_verifying_install">جارٍ التحقق من APK قبل فتح المثبّت…</string>
+    <string name="update_installed">تم تثبيت %1$s (%2$d)</string>
     <string name="alarm_quest_title">تحدي Quest</string>
     <string name="alarm_quest_hint">حل مسألة حسابية قبل إيقاف هذا المنبّه.</string>
     <string name="alarm_quest_difficulty">الصعوبة</string>

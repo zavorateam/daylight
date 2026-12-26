@@ -42,9 +42,34 @@ class WorldClockTabsRobolectricTest {
 
     @Test
     fun dragSelectsPlanetCombinedAndListDestinations() {
-        assertDragSelects(WorldMode.LIST, WorldMode.GLOBE, 0.16f)
-        assertDragSelects(WorldMode.GLOBE, WorldMode.COMBINED, 0.5f)
-        assertDragSelects(WorldMode.COMBINED, WorldMode.LIST, 0.84f)
+        var selected by mutableStateOf(WorldMode.LIST)
+        composeRule.setContent {
+            DaylightClockTheme {
+                WorldClockTabs(selectedMode = selected, onSelectMode = { selected = it })
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun drag(start: WorldMode, destination: WorldMode, destinationFraction: Float) {
+            composeRule.runOnIdle { selected = start }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_tabs_drag_surface").performTouchInput {
+                val startFraction = when (start) {
+                    WorldMode.GLOBE -> 0.16f
+                    WorldMode.COMBINED -> 0.5f
+                    WorldMode.LIST -> 0.84f
+                }
+                down(Offset(width * startFraction, height / 2f))
+                moveTo(Offset(width * destinationFraction, height / 2f), delayMillis = 180)
+                up()
+            }
+            composeRule.waitForIdle()
+            assertEquals(destination, selected)
+        }
+
+        drag(WorldMode.LIST, WorldMode.GLOBE, 0.16f)
+        drag(WorldMode.GLOBE, WorldMode.COMBINED, 0.5f)
+        drag(WorldMode.COMBINED, WorldMode.LIST, 0.84f)
     }
 
     @Test
@@ -149,9 +174,10 @@ class WorldClockTabsRobolectricTest {
         setWorldScreen(reduceMotion = false, currentMode = { mode }, onSelectMode = { mode = it })
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_mode_pager").performTouchInput {
-            down(Offset(width * 0.8f, height / 2f))
-            moveTo(Offset(width * 0.65f, height / 2f), delayMillis = 80)
-            moveTo(Offset(width * 0.2f, height / 2f), delayMillis = 400)
+            // LIST is the last page; swipe right to move back to COMBINED.
+            down(Offset(width * 0.2f, height / 2f))
+            moveTo(Offset(width * 0.35f, height / 2f), delayMillis = 80)
+            moveTo(Offset(width * 0.8f, height / 2f), delayMillis = 400)
             up()
         }
         composeRule.waitUntil(5_000) { mode == WorldMode.COMBINED }
@@ -174,9 +200,10 @@ class WorldClockTabsRobolectricTest {
         var mode by mutableStateOf(WorldMode.LIST)
         setWorldScreen(reduceMotion = true, currentMode = { mode }, onSelectMode = { mode = it })
         composeRule.onNodeWithTag("world_mode_pager").performTouchInput {
-            down(Offset(width * 0.8f, height / 2f))
-            moveTo(Offset(width * 0.65f, height / 2f), delayMillis = 80)
-            moveTo(Offset(width * 0.2f, height / 2f), delayMillis = 400)
+            // Reduce Motion affects animation, not the pager's user-scroll capability.
+            down(Offset(width * 0.2f, height / 2f))
+            moveTo(Offset(width * 0.35f, height / 2f), delayMillis = 80)
+            moveTo(Offset(width * 0.8f, height / 2f), delayMillis = 400)
             up()
         }
         composeRule.waitUntil(5_000) { mode == WorldMode.COMBINED }
@@ -186,22 +213,6 @@ class WorldClockTabsRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(WorldMode.GLOBE, mode)
         composeRule.onNodeWithTag("world_mode_page_globe").assertIsDisplayed()
-    }
-
-    private fun assertDragSelects(start: WorldMode, destination: WorldMode, destinationFraction: Float) {
-        var selected by mutableStateOf(start)
-        setTabs(selected, reduceMotion = false) { selected = it }
-        composeRule.onNodeWithTag("world_tabs_drag_surface").performTouchInput {
-            val startFraction = when (start) {
-                WorldMode.GLOBE -> 0.16f
-                WorldMode.COMBINED -> 0.5f
-                WorldMode.LIST -> 0.84f
-            }
-            down(Offset(width * startFraction, height / 2f))
-            moveTo(Offset(width * destinationFraction, height / 2f), delayMillis = 180)
-            up()
-        }
-        assertEquals(destination, selected)
     }
 
     private fun setTabs(

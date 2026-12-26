@@ -761,4 +761,5 @@
     <string name="update_open_release">Открыть страницу выпуска</string>
     <string name="update_install_pending">Открыт установщик Android. Подтвердите установку в нём.</string>
     <string name="update_verifying_install">Проверка APK перед запуском установщика…</string>
+    <string name="update_installed">Установлено %1$s (%2$d)</string>
 </resources>

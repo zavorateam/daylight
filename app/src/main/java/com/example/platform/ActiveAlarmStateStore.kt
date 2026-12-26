@@ -78,6 +78,11 @@ data class ActiveAlarmRecord(
  */
 object ActiveAlarmStateStore {
     private const val PREFS_NAME = "daylight_active_alarm_state"
+    // Long.MAX_VALUE is reserved as an invalid/corrupt sentinel so incrementing a
+    // persisted generation can never wrap into a negative token.
+    private const val MAX_GENERATION_TOKEN = Long.MAX_VALUE - 1L
+    private const val MAX_AUTO_STOP_DURATION_MS = 120L * 60_000L
+    private const val MAX_SAFE_ALARM_TIMESTAMP_MS = Long.MAX_VALUE - MAX_AUTO_STOP_DURATION_MS
 
     private const val KEY_ALARM_ID = "alarm_id"
     private const val KEY_LABEL = "label"
@@ -117,8 +122,22 @@ object ActiveAlarmStateStore {
     fun nextToken(nowEpochMs: Long = System.currentTimeMillis()): Long {
         synchronized(lock) {
             val candidate = maxOf(nowEpochMs, SystemClock.elapsedRealtime())
-            lastToken = if (candidate > lastToken) candidate else lastToken + 1L
+            check(lastToken < MAX_GENERATION_TOKEN) { "Active alarm generation token space exhausted" }
+            lastToken = if (candidate in 1L..MAX_GENERATION_TOKEN && candidate > lastToken) {
+                candidate
+            } else {
+                lastToken + 1L
+            }
             return lastToken
+        }
+    }
+
+    /** Simulates process death for persistence/recovery tests; never used by app flows. */
+    internal fun resetProcessStateForTest() {
+        synchronized(lock) {
+            transientRecord = null
+            lastToken = 0L
+            mutableState.value = ActiveAlarmRecord()
         }
     }
 
@@ -163,7 +182,9 @@ object ActiveAlarmStateStore {
                     questEnabled = current.questEnabled
                 )
             } else record
-            val normalized = normalizeRingingRecord(context, claimRecord)
+            val normalized = runCatching { normalizeRingingRecord(context, claimRecord) }.getOrElse {
+                return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.PERSISTENCE_FAILED)
+            }
             // A receiver must not start audio or publish a ringing UI unless the
             // generation claim is durable. SharedPreferences may expose a failed
             // commit's in-memory editor values, so pin the previous record in the
@@ -475,11 +496,35 @@ object ActiveAlarmStateStore {
         Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
     }.getOrDefault(-1)
 
-    private fun normalizeRingingRecord(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord = record.copy(
-        phase = ActiveAlarmPhase.RINGING,
-        bootCount = record.bootCount.takeIf { it >= 0 } ?: currentBootCount(context),
-        generationToken = if (record.generationToken > 0L) record.generationToken else nextToken(record.startedAtEpochMs)
-    )
+    private fun normalizeRingingRecord(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord {
+        // Trusted in-process claims from older callers/tests may omit the newer
+        // timing fields. Complete them at claim time; persisted snapshots are never
+        // repaired this way and must pass the strict read validation below.
+        val nowEpochMs = System.currentTimeMillis().coerceIn(1L..MAX_SAFE_ALARM_TIMESTAMP_MS)
+        val startedAtEpochMs = record.startedAtEpochMs.takeIf {
+            it in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS
+        } ?: nowEpochMs
+        val startedAtElapsedMs = record.startedAtElapsedMs.takeIf {
+            it in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS
+        } ?: SystemClock.elapsedRealtime().coerceIn(1L..MAX_SAFE_ALARM_TIMESTAMP_MS)
+        val triggerEpochMs = record.triggerEpochMs.takeIf {
+            it in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS
+        } ?: startedAtEpochMs
+        return record.copy(
+            phase = ActiveAlarmPhase.RINGING,
+            startedAtEpochMs = startedAtEpochMs,
+            startedAtElapsedMs = startedAtElapsedMs,
+            triggerEpochMs = triggerEpochMs,
+            bootCount = record.bootCount.takeIf { it >= 0 } ?: currentBootCount(context),
+            snoozeTriggerEpochMs = record.snoozeTriggerEpochMs.coerceIn(0L..MAX_SAFE_ALARM_TIMESTAMP_MS),
+            snoozeMinutes = record.snoozeMinutes.coerceIn(1..120),
+            autoStopMinutes = record.autoStopMinutes.coerceIn(1..120),
+            volume = record.volume.coerceIn(0..100),
+            generationToken = record.generationToken.takeIf {
+                it in 1L..MAX_GENERATION_TOKEN
+            } ?: nextToken()
+        )
+    }
 
     /**
      * A lost Handler fallback or missed AlarmManager delivery must not let an
@@ -558,7 +603,6 @@ object ActiveAlarmStateStore {
             ActiveAlarmAudioStatus.IDLE
         }
         val token = readLong(KEY_GENERATION_TOKEN, 0L)
-        if (token > lastToken) lastToken = token
         val stored = ActiveAlarmRecord(
             alarmId = alarmId,
             label = readString(KEY_LABEL, "").orEmpty(),
@@ -586,21 +630,33 @@ object ActiveAlarmStateStore {
             stored.startedAtElapsedMs < 0L ||
             stored.triggerEpochMs < 0L ||
             stored.snoozeTriggerEpochMs < 0L ||
+            stored.snoozeTriggerEpochMs > MAX_SAFE_ALARM_TIMESTAMP_MS ||
             stored.bootCount < -1 ||
             stored.snoozeMinutes !in 1..120 ||
             stored.autoStopMinutes !in 1..120 ||
             stored.volume !in 0..100 ||
-            stored.generationToken < 0L ||
+            stored.generationToken !in 0L..MAX_GENERATION_TOKEN ||
             (stored.phase == ActiveAlarmPhase.RINGING && stored.alarmId <= 0L) ||
+            (stored.phase == ActiveAlarmPhase.RINGING && !hasCompleteRingingFields(stored)) ||
             (stored.phase == ActiveAlarmPhase.SNOOZED &&
-                (stored.alarmId <= 0L || stored.snoozeTriggerEpochMs <= 0L || stored.generationToken <= 0L))
+                (stored.alarmId <= 0L || stored.snoozeTriggerEpochMs <= 0L || stored.generationToken <= 0L ||
+                    !hasCompleteRingingFields(stored)))
         if (malformed || invalidRange) return publishCorruptIdle(context)
+
+        // Only a fully decoded and validated snapshot may influence future token
+        // allocation. In particular, malformed Long.MAX_VALUE data cannot poison it.
+        if (stored.generationToken > lastToken) lastToken = stored.generationToken
 
         if (stored.isRinging && stored.generationToken <= 0L) {
             // Upgrade an in-flight pre-generation record before accepting any legacy
             // tokenless notification/AlarmManager action against it.
+            // A wall-clock timestamp is persisted data, not an identity source. Do not
+            // let a valid-range but implausibly large timestamp exhaust generation IDs.
+            val upgradedToken = runCatching { nextToken() }.getOrElse {
+                return publishCorruptIdle(context)
+            }
             val upgraded = stored.copy(
-                generationToken = nextToken(stored.startedAtEpochMs),
+                generationToken = upgradedToken,
                 bootCount = stored.bootCount.takeIf { it >= 0 } ?: currentBootCount(context)
             )
             if (persistLocked(context, upgraded)) {
@@ -617,6 +673,11 @@ object ActiveAlarmStateStore {
         }
         return stored
     }
+
+    private fun hasCompleteRingingFields(record: ActiveAlarmRecord): Boolean =
+        record.alarmId > 0L && record.startedAtEpochMs in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS &&
+            record.startedAtElapsedMs in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS &&
+            record.triggerEpochMs in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS
 
     private fun publishCorruptIdle(context: Context): ActiveAlarmRecord {
         val safe = ActiveAlarmRecord(

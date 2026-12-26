@@ -18,6 +18,7 @@ import com.example.data.integrations.WeatherIntegrationRepository
 import com.example.data.local.DaylightDatabase
 import com.example.data.local.DaylightLocalRepository
 import com.example.domain.AppRoute
+import com.example.feature.update.UpdateBackgroundChecks
 import com.example.platform.ActiveAlarmStateStore
 import com.example.platform.AlarmQuestStateStore
 import com.example.platform.AlarmQuestStoreResult
@@ -195,6 +196,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UpdateBackgroundChecks.ensureScheduledForAppLaunch(applicationContext)
         val restoredAlarmId = savedInstanceState?.getLong(STATE_ALARM_PRESENTATION_ID, -1L) ?: -1L
         val restoredGenerationToken = savedInstanceState?.getLong(STATE_ALARM_PRESENTATION_TOKEN, 0L) ?: 0L
         if (restoredAlarmId > 0L && restoredGenerationToken > 0L) {

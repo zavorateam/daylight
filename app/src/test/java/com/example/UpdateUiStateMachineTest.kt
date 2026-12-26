@@ -65,4 +65,22 @@ class UpdateUiStateMachineTest {
             )
         )
     }
+
+    @Test
+    fun installationConfirmedTransitionsToDistinctInstalledState() {
+        assertEquals(
+            UpdateUiState.Installed(3L, "v0.913.2026"),
+            UpdateUiStateMachine.transition(
+                UpdateUiState.InstallPending(release, File("pending.apk")),
+                UpdateUiEvent.InstallationConfirmed(3L, "v0.913.2026")
+            )
+        )
+    }
+
+    @Test
+    fun invalidInstallationConfirmationDoesNotClaimSuccess() {
+        val state = UpdateUiState.InstallPending(release, File("pending.apk"))
+        assertEquals(state, UpdateUiStateMachine.transition(state, UpdateUiEvent.InstallationConfirmed(0L, "v0.913.2026")))
+        assertEquals(state, UpdateUiStateMachine.transition(state, UpdateUiEvent.InstallationConfirmed(3L, "")))
+    }
 }

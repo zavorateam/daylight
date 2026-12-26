@@ -8,10 +8,15 @@ import androidx.core.content.ContextCompat
 
 internal fun canPostTimerNotification(context: Context, notificationManager: NotificationManager?): Boolean {
     if (notificationManager == null) return false
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
-        PackageManager.PERMISSION_GRANTED
-    ) return false
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val permissionGranted = try {
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } catch (_: RuntimeException) {
+            false
+        }
+        if (!permissionGranted) return false
+    }
     if (!runCatching { notificationManager.areNotificationsEnabled() }.getOrDefault(false)) return false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val channel = runCatching {
