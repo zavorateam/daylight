@@ -15,10 +15,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.PlatformDeliveryStatus
+import com.example.platform.PlatformCapabilities
 
 /**
  * Concise, truthful Android delivery capability card for Settings → Alarms and Notifications.
@@ -30,11 +32,17 @@ fun DeliveryStatusCard(
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
-    showFullScreenIntentStatus: Boolean = false,
-    onOpenFullScreenIntentSettings: () -> Unit = {},
+    showFullScreenIntentStatus: Boolean = true,
+    onOpenFullScreenIntentSettings: (() -> Unit)? = null,
+    onOpenAlarmChannelSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val c = DaylightTheme.colors
+    val context = LocalContext.current
+    val openFullScreenIntentSettings: () -> Unit = onOpenFullScreenIntentSettings
+        ?: { PlatformCapabilities.openFullScreenIntentSettings(context) }
+    val openAlarmChannelSettings: () -> Unit = onOpenAlarmChannelSettings
+        ?: { PlatformCapabilities.openAlarmChannelSettings(context) }
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = c.surface2,
@@ -125,6 +133,53 @@ fun DeliveryStatusCard(
                 }
             }
 
+            if (status.alarmChannelBlocked || status.alarmChannelLowImportance) {
+                val blocked = status.alarmChannelBlocked
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.notif_channel_alarms),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.text
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(
+                                if (blocked) {
+                                    R.string.delivery_alarm_channel_blocked_note
+                                } else {
+                                    R.string.delivery_alarm_channel_low_importance_note
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.muted
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusBadge(
+                            text = stringResource(
+                                if (blocked) {
+                                    R.string.delivery_alarm_channel_blocked
+                                } else {
+                                    R.string.delivery_alarm_channel_low_importance
+                                }
+                            ),
+                            tone = if (blocked) BadgeTone.DANGER else BadgeTone.WARNING
+                        )
+                        ActionButton(
+                            text = stringResource(R.string.delivery_status_settings_action),
+                            variant = ActionVariant.SECONDARY,
+                            onClick = openAlarmChannelSettings,
+                            testTag = "delivery_open_alarm_channel_settings_button"
+                        )
+                    }
+                }
+            }
+
             if (showFullScreenIntentStatus) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -155,7 +210,7 @@ fun DeliveryStatusCard(
                         ActionButton(
                             text = stringResource(R.string.delivery_status_settings_action),
                             variant = ActionVariant.SECONDARY,
-                            onClick = onOpenFullScreenIntentSettings,
+                            onClick = openFullScreenIntentSettings,
                             testTag = "delivery_open_full_screen_intent_settings_button"
                         )
                     }

@@ -97,6 +97,7 @@ import com.example.design.SwitchControl
 import com.example.design.TimeDisplay
 import com.example.domain.AlarmDraft
 import com.example.domain.AlarmItem
+import com.example.domain.AlarmQuestDifficulty
 import com.example.domain.ClockFormat
 import com.example.domain.TimeFormatting
 
@@ -107,6 +108,7 @@ fun AlarmScreen(
     showLabel: Boolean = true,
     showRepeatDays: Boolean = true,
     showWakeUpCard: Boolean = true,
+    alarmScheduleStatusReady: Boolean = false,
     onToggleAlarm: (Long, Boolean) -> Unit,
     onOpenEditor: (Long) -> Unit,
     onOpenContextMenu: (Long) -> Unit,
@@ -127,6 +129,7 @@ fun AlarmScreen(
                 showLabel = showLabel,
                 showRepeatDays = showRepeatDays,
                 showWakeUpCard = showWakeUpCard,
+                alarmScheduleStatusReady = alarmScheduleStatusReady,
                 onToggleAlarm = onToggleAlarm,
                 onEditAlarm = onOpenEditor,
                 onOpenMenu = onOpenContextMenu,
@@ -151,6 +154,7 @@ fun AlarmGrid(
     showLabel: Boolean = true,
     showRepeatDays: Boolean = true,
     showWakeUpCard: Boolean = true,
+    alarmScheduleStatusReady: Boolean = false,
     onToggleAlarm: (Long, Boolean) -> Unit,
     onEditAlarm: (Long) -> Unit,
     onOpenMenu: (Long) -> Unit,
@@ -198,6 +202,7 @@ fun AlarmGrid(
                                     cardHeight = cardHeight,
                                     showLabel = showLabel,
                                     showRepeatDays = showRepeatDays,
+                                    alarmScheduleStatusReady = alarmScheduleStatusReady,
                                     onToggle = { onToggleAlarm(alarm.id, it) },
                                     onEdit = { onEditAlarm(alarm.id) },
                                     onOpenMenu = { onOpenMenu(alarm.id) },
@@ -256,6 +261,7 @@ fun AlarmCard(
     cardHeight: Dp,
     showLabel: Boolean = true,
     showRepeatDays: Boolean = true,
+    alarmScheduleStatusReady: Boolean = false,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onOpenMenu: () -> Unit,
@@ -322,7 +328,9 @@ fun AlarmCard(
     val cardRadius = DaylightTheme.shapes.cardRadius
     val repeatSummary = formatRepeatDaysLabel(alarm.repeatDays)
     val showLabelLine = showLabel && alarm.label.isNotBlank()
-    val showMeta = showLabelLine || showRepeatDays
+    val showScheduleFailure = alarmScheduleStatusReady && alarm.enabled && alarm.nextTriggerEpochMs == null
+    val scheduleFailureText = if (showScheduleFailure) stringResource(R.string.alarm_schedule_failed) else null
+    val showMeta = showLabelLine || showRepeatDays || showScheduleFailure
     val smartWakeLabel = if (alarm.smartWake) stringResource(R.string.alarm_field_smart) else null
     val cardAccessibilityDescription = buildList {
         add(parts.accessibilityText)
@@ -330,6 +338,7 @@ fun AlarmCard(
         if (showRepeatDays) add(repeatSummary)
         add(stateWord)
         if (showMeta) smartWakeLabel?.let { add(it) }
+        scheduleFailureText?.let { add(it) }
     }.joinToString(", ")
 
     Surface(
@@ -362,6 +371,13 @@ fun AlarmCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    if (showScheduleFailure) {
+                        StatusBadge(
+                            text = stringResource(R.string.alarm_not_scheduled),
+                            tone = BadgeTone.WARNING,
+                            modifier = Modifier.testTag("alarm_schedule_failed_${alarm.id}")
+                        )
+                    }
                     if (showLabelLine || alarm.smartWake) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
@@ -760,6 +776,46 @@ fun AlarmEditorSheet(
                 contentDescriptionText = stringResource(R.string.alarm_field_dawn),
                 modifier = Modifier.testTag("alarm_editor_dawn_toggle")
             )
+        }
+
+        SettingRow(
+            title = stringResource(R.string.alarm_quest_title),
+            subtitle = stringResource(R.string.alarm_quest_hint)
+        ) {
+            SwitchControl(
+                checked = draft.questEnabled,
+                onCheckedChange = { on -> onUpdateDraft { it.copy(questEnabled = on) } },
+                contentDescriptionText = stringResource(R.string.alarm_quest_title),
+                modifier = Modifier.testTag("alarm_editor_quest_toggle")
+            )
+        }
+
+        if (draft.questEnabled) {
+            Text(
+                text = stringResource(R.string.alarm_quest_difficulty),
+                style = MaterialTheme.typography.labelMedium,
+                color = c.muted
+            )
+            listOf(
+                AlarmQuestDifficulty.EASY to R.string.alarm_quest_easy,
+                AlarmQuestDifficulty.MEDIUM to R.string.alarm_quest_medium,
+                AlarmQuestDifficulty.HARD to R.string.alarm_quest_hard
+            ).forEach { (difficulty, labelRes) ->
+                SheetOptionRow(
+                    title = stringResource(labelRes),
+                    subtitle = stringResource(
+                        when (difficulty) {
+                            AlarmQuestDifficulty.EASY -> R.string.alarm_quest_easy_hint
+                            AlarmQuestDifficulty.MEDIUM -> R.string.alarm_quest_medium_hint
+                            AlarmQuestDifficulty.HARD -> R.string.alarm_quest_hard_hint
+                        }
+                    ),
+                    selected = draft.questDifficulty == difficulty,
+                    onClick = { onUpdateDraft { it.copy(questDifficulty = difficulty) } },
+                    trailing = { SelectionCheckIcon(draft.questDifficulty == difficulty) },
+                    testTag = "alarm_editor_quest_${difficulty.name.lowercase()}"
+                )
+            }
         }
 
         SettingRow(

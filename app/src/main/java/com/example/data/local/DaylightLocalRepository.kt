@@ -17,6 +17,11 @@ import com.example.domain.wake.ModelSleepSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+sealed interface TimerCompletionResult {
+    data object NotCompleted : TimerCompletionResult
+    data class Completed(val notification: NotificationItem) : TimerCompletionResult
+}
+
 /**
  * Local persistence repository backed by Room (Phase 02).
  * Shared by ViewModel and Android BroadcastReceivers.
@@ -124,27 +129,49 @@ class DaylightLocalRepository(
         timerDao.deleteById(id)
     }
 
-    suspend fun recordTimerCompletion(
+    suspend fun recordTimerCompletionAndNotification(
         timer: TimerItem,
         completedAtEpochMs: Long,
-        label: String
-    ) {
-        val updated = timer.copy(
-            running = false,
-            remainingSeconds = 0,
-            endElapsedMs = null,
-            firedDeadlineEpochMs = timer.deadlineEpochMs
-        )
-        timerDao.upsert(TimerEntity.fromDomain(updated))
-        timerDao.insertHistory(
-            TimerHistoryEntity(
-                id = completedAtEpochMs,
-                name = timer.name,
-                totalSeconds = timer.totalSeconds,
-                completedLabel = label,
-                completedAtEpochMs = completedAtEpochMs
-            )
-        )
+        label: String,
+        notificationTitle: String,
+        notificationMessage: String,
+        notificationTimeLabel: String
+    ): TimerCompletionResult {
+        val deadlineEpochMs = timer.deadlineEpochMs ?: return TimerCompletionResult.NotCompleted
+        return db.withTransaction {
+            if (timerDao.claimCompletion(timer.id, deadlineEpochMs) != 1) {
+                TimerCompletionResult.NotCompleted
+            } else {
+                timerDao.insertHistory(
+                    TimerHistoryEntity(
+                        id = nextUniqueId(completedAtEpochMs, timerDao.getMaxHistoryId()),
+                        name = timer.name,
+                        totalSeconds = timer.totalSeconds,
+                        completedLabel = label,
+                        completedAtEpochMs = completedAtEpochMs
+                    )
+                )
+                val notification = NotificationItem(
+                    id = nextUniqueId(completedAtEpochMs, notificationDao.getMaxId()),
+                    title = notificationTitle,
+                    message = notificationMessage,
+                    timeLabel = notificationTimeLabel,
+                    unread = true,
+                    category = NotificationCategory.SYSTEM,
+                    targetRoute = AppRoute.TIMERS
+                )
+                notificationDao.upsert(NotificationEntity.fromDomain(notification, completedAtEpochMs))
+                TimerCompletionResult.Completed(notification)
+            }
+        }
+    }
+
+    private fun nextUniqueId(requestedId: Long, currentMaxId: Long?): Long {
+        val nextAfterMax = currentMaxId?.let {
+            check(it < Long.MAX_VALUE) { "No notification/history IDs remain" }
+            it + 1L
+        } ?: Long.MIN_VALUE
+        return maxOf(requestedId, nextAfterMax)
     }
 
     suspend fun clearTimerHistory() {
@@ -183,19 +210,23 @@ class DaylightLocalRepository(
         targetRoute: AppRoute,
         unread: Boolean = true,
         createdAtEpochMs: Long = id
-    ) {
-        notificationDao.upsert(
-            NotificationEntity(
-                id = id,
-                title = title,
-                message = message,
-                timeLabel = timeLabel,
-                unread = unread,
-                categoryName = category.name,
-                targetRouteName = targetRoute.name,
-                createdAtEpochMs = createdAtEpochMs
+    ): Long {
+        return db.withTransaction {
+            val uniqueId = nextUniqueId(id, notificationDao.getMaxId())
+            notificationDao.upsert(
+                NotificationEntity(
+                    id = uniqueId,
+                    title = title,
+                    message = message,
+                    timeLabel = timeLabel,
+                    unread = unread,
+                    categoryName = category.name,
+                    targetRouteName = targetRoute.name,
+                    createdAtEpochMs = createdAtEpochMs
+                )
             )
-        )
+            uniqueId
+        }
     }
 
     suspend fun markAllNotificationsRead() = notificationDao.markAllRead()

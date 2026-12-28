@@ -353,7 +353,7 @@ object DayTimelineWidgetBitmapRenderer {
         val dawnCol = if (p.id == WidgetPaletteId.CORAL) Color.parseColor("#FFFF9BA0") else Color.parseColor("#FFC86D7C")
 
         val shader = when (solar.state) {
-            SolarState.DAY, SolarState.NIGHT -> {
+            SolarState.DAWN, SolarState.DAY, SolarState.DUSK, SolarState.NIGHT -> {
                 val sr = ((solar.sunriseMinutesOfDay ?: 360) / 1440f).coerceIn(0.02f, 0.90f)
                 val ss = ((solar.sunsetMinutesOfDay ?: 1080) / 1440f).coerceIn(sr + 0.05f, 0.98f)
                 val tw = 0.045f
@@ -519,8 +519,6 @@ object DayTimelineWidgetBitmapRenderer {
         // Honest message when solar events are unavailable / polar
         val statusMsg = when (solar.state) {
             SolarState.UNAVAILABLE -> input.unavailableLabel
-            SolarState.POLAR_DAY -> input.polarDayLabel
-            SolarState.POLAR_NIGHT -> input.polarNightLabel
             else -> null
         }
         if (statusMsg != null) {

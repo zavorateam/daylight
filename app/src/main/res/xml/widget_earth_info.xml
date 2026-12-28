@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android limits periodic AppWidget updates to at least 30 minutes; clock/date/timezone
+     broadcasts trigger immediate refreshes between these periodic updates. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/widget_earth"
     android:minWidth="220dp"

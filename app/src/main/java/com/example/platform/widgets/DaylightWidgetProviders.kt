@@ -220,15 +220,28 @@ class EarthWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        fun buildRemoteViews(context: Context, widgetId: Int): RemoteViews {
+        internal fun solarStatusText(context: Context, state: SolarState): String = when (state) {
+            SolarState.DAWN -> context.getString(R.string.widget_solar_dawn)
+            SolarState.DAY, SolarState.POLAR_DAY -> context.getString(R.string.widget_solar_day)
+            SolarState.DUSK -> context.getString(R.string.widget_solar_dusk)
+            SolarState.NIGHT, SolarState.POLAR_NIGHT -> context.getString(R.string.widget_solar_night)
+            SolarState.UNAVAILABLE -> context.getString(R.string.widget_earth_title)
+        }
+
+        fun buildRemoteViews(
+            context: Context,
+            widgetId: Int,
+            instantMillis: Long = System.currentTimeMillis()
+        ): RemoteViews {
             val locCtx = AppLocaleManager.localizedContext(context)
             val store = WidgetStateStore(context)
             val snap = store.loadSnapshot()
             val rich = store.loadRichContext()
             val inst = store.loadInstanceConfig(widgetId, WidgetFamily.EARTH)
             val pal = WidgetPalettes.resolve(inst.paletteId)
-            val now = System.currentTimeMillis()
-            val zoneId = rich.observerZoneId.ifBlank { snap.homeZoneId }
+            // One instant and one resolved observer zone drive solar phase, globe, and date.
+            val now = instantMillis
+            val zoneId = resolveWidgetObserverZone(snap, rich)
             val minW = WidgetUpdateCoordinator.readMinWidthDp(context, widgetId, 240)
             val earthSizePx = when {
                 minW >= 320 -> 300
@@ -261,15 +274,13 @@ class EarthWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_earth_status, pal.accent)
             views.setTextColor(R.id.widget_earth_date, pal.muted)
 
-            val statusText = when (solar.state) {
-                SolarState.DAY -> locCtx.getString(R.string.widget_solar_day)
-                SolarState.NIGHT -> locCtx.getString(R.string.widget_solar_night)
-                SolarState.POLAR_DAY -> locCtx.getString(R.string.widget_solar_polar_day)
-                SolarState.POLAR_NIGHT -> locCtx.getString(R.string.widget_solar_polar_night)
-                SolarState.UNAVAILABLE -> locCtx.getString(R.string.widget_earth_title)
-            }
+            val statusText = solarStatusText(locCtx, solar.state)
             views.setTextViewText(R.id.widget_earth_status, statusText)
-            val cityLabel = rich.locationLabel.ifBlank { snap.homeCityName.ifBlank { zoneId } }
+            val cityLabel = if (!rich.observerLocationConfirmed && snap.homeZoneUsesSystemDefault) {
+                zoneId
+            } else {
+                rich.locationLabel.ifBlank { snap.homeCityName.ifBlank { zoneId } }
+            }
             views.setTextViewText(R.id.widget_earth_city, cityLabel)
 
             val dateFmt = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).apply {
@@ -318,7 +329,7 @@ class DayTimelineWidgetProvider : AppWidgetProvider() {
             val inst = store.loadInstanceConfig(widgetId, WidgetFamily.DAY_TIMELINE)
             val pal = WidgetPalettes.resolve(inst.paletteId)
             val now = System.currentTimeMillis()
-            val zoneId = rich.observerZoneId.ifBlank { snap.homeZoneId }
+            val zoneId = resolveWidgetObserverZone(snap, rich)
             val minW = WidgetUpdateCoordinator.readMinWidthDp(context, widgetId, 280)
             val minH = WidgetUpdateCoordinator.readMinHeightDp(context, widgetId, 110)
 
@@ -371,10 +382,12 @@ class DayTimelineWidgetProvider : AppWidgetProvider() {
             val statusStr = when {
                 !rich.observerLocationConfirmed -> locCtx.getString(R.string.widget_timeline_location_unconfirmed)
                 stale -> locCtx.getString(R.string.widget_state_stale)
+                solar.state == SolarState.DAWN -> locCtx.getString(R.string.widget_solar_dawn)
                 solar.state == SolarState.DAY -> locCtx.getString(R.string.widget_solar_day)
+                solar.state == SolarState.DUSK -> locCtx.getString(R.string.widget_solar_dusk)
                 solar.state == SolarState.NIGHT -> locCtx.getString(R.string.widget_solar_night)
-                solar.state == SolarState.POLAR_DAY -> locCtx.getString(R.string.widget_solar_polar_day)
-                solar.state == SolarState.POLAR_NIGHT -> locCtx.getString(R.string.widget_solar_polar_night)
+                solar.state == SolarState.POLAR_DAY -> locCtx.getString(R.string.widget_solar_day)
+                solar.state == SolarState.POLAR_NIGHT -> locCtx.getString(R.string.widget_solar_night)
                 else -> ""
             }
             views.setTextViewText(R.id.widget_timeline_status, statusStr)
@@ -433,6 +446,18 @@ class WorldClockWidgetProvider : AppWidgetProvider() {
             val snap = store.loadSnapshot()
             val inst = store.loadInstanceConfig(widgetId, WidgetFamily.WORLD)
             val pal = WidgetPalettes.resolve(inst.paletteId)
+            val now = System.currentTimeMillis()
+            val homeZoneId = if (snap.homeZoneUsesSystemDefault) TimeZone.getDefault().id else snap.homeZoneId
+            val homeCityLabel = if (snap.homeZoneUsesSystemDefault) homeZoneId else snap.homeCityName.ifBlank { homeZoneId }
+            val offsetMinutes = TimeZone.getTimeZone(homeZoneId).getOffset(now) / 60_000
+            val offsetHours = offsetMinutes / 60.0
+            val offsetLabel = if (offsetHours % 1.0 == 0.0) {
+                val hours = offsetHours.toInt()
+                if (hours >= 0) "UTC+$hours" else "UTC$hours"
+            } else {
+                val sign = if (offsetHours >= 0) "+" else ""
+                String.format(Locale.ROOT, "UTC%s%.1f", sign, offsetHours)
+            }
 
             val views = RemoteViews(context.packageName, R.layout.widget_world_clock)
             views.setInt(R.id.widget_root, "setBackgroundResource", pal.backgroundRes)
@@ -440,9 +465,9 @@ class WorldClockWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_world_clock, pal.text)
             views.setTextColor(R.id.widget_world_subtitle, pal.muted)
 
-            views.setTextViewText(R.id.widget_world_city, snap.homeCityName.ifBlank { snap.homeZoneId })
-            views.setString(R.id.widget_world_clock, "setTimeZone", snap.homeZoneId)
-            views.setTextViewText(R.id.widget_world_subtitle, snap.homeOffsetLabel)
+            views.setTextViewText(R.id.widget_world_city, homeCityLabel)
+            views.setString(R.id.widget_world_clock, "setTimeZone", homeZoneId)
+            views.setTextViewText(R.id.widget_world_subtitle, offsetLabel)
             views.setViewVisibility(R.id.widget_world_subtitle, if (inst.showSecondary) View.VISIBLE else View.GONE)
 
             when (inst.style) {
@@ -451,7 +476,7 @@ class WorldClockWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_world_dial, View.VISIBLE)
                     views.setImageViewBitmap(
                         R.id.widget_world_dial,
-                        WidgetUpdateCoordinator.renderAnalogDialBitmap(snap.homeZoneId, accentColor = pal.accent)
+                        WidgetUpdateCoordinator.renderAnalogDialBitmap(homeZoneId, accentColor = pal.accent)
                     )
                 }
                 ClockStyle.HYBRID -> {
@@ -459,7 +484,7 @@ class WorldClockWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_world_dial, View.VISIBLE)
                     views.setImageViewBitmap(
                         R.id.widget_world_dial,
-                        WidgetUpdateCoordinator.renderAnalogDialBitmap(snap.homeZoneId, accentColor = pal.accent)
+                        WidgetUpdateCoordinator.renderAnalogDialBitmap(homeZoneId, accentColor = pal.accent)
                     )
                 }
                 ClockStyle.DIGITAL -> {

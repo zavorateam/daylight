@@ -4,7 +4,7 @@
 
 Daylight Clock is a local-first Android clock application built with Kotlin, Jetpack Compose, and Material 3. It combines a world clock with an interactive 3D Earth globe, alarms with optional Dawn presentation, multiple independent timers, a monotonic stopwatch, the Daylight Wake-up 0.3.1 optimization model, sleep history, seven Android home-screen widget families, and opt-in device integrations.
 
-**Release identity:** `ru.zavorateam.daylightclock.vkmpzq` · `0.911.2026` (`versionCode=1`).
+**Release candidate identity:** `ru.zavorateam.daylightclock.vkmpzq` · `0.912.2026` (`versionCode=2`). Publication is pending full CI/API 36 emulator validation and durable production signing; the existing `0.911.2026` release remains historical and UNVERIFIED.
 
 This package ID is distinct from the earlier AI Studio prototype package. Android installs it as a separate application; prototype data is not upgraded or migrated.
 
@@ -31,7 +31,7 @@ The following concept render illustrates an earlier five-family widget draft in 
 - **Stopwatch**: Monotonic elapsed-time tracking with lap splits, deltas, best/average/worst metrics, and running-state visual border.
 - **Daylight Wake-up 0.3.1 and Sleep History**: Faithful Kotlin port of the reference Python 0.3.1 model (exact exponential Process S, optional anchored five-harmonic Process C, log-normal NREM-REM cycles, Monte Carlo uncertainty quantiles, and room daylight transfer). Validated by a parity unit-test suite. Personalization remains disabled when required biological or PSG/EDI inputs are missing.
 - **Home Screen Widgets**: Seven native Android `AppWidgetProvider` families (Earth, Day Timeline, World Clock, Alarm, Timer, Stopwatch, and Daylight Wake-up) with per-instance palette/secondary-field configuration, OS-friendly deadline `Chronometer` updates where applicable, and deep links back into the app.
-- **Opt-In Integrations and Secure Storage**: Optional Calendar Provider access, coarse device location (with manual coordinate override), Open-Meteo weather fetch, and Home Assistant over HTTPS or restricted local-network HTTP, with tokens encrypted via Android Keystore (`AES/GCM/NoPadding`). Every integration is disabled by default and requires explicit user opt-in. Open-Meteo's free API is for non-commercial use and requires CC BY 4.0 attribution; commercial distribution requires owner-approved commercial terms.
+- **Opt-In Integrations and Secure Storage**: Optional Calendar Provider access, coarse device location (with manual coordinate override), [Open-Meteo](https://open-meteo.com/) weather fetch, and Home Assistant over HTTPS or HTTP (including public endpoints), with tokens encrypted at rest via Android Keystore (`AES/GCM/NoPadding`). HTTP is an explicit user choice: bearer tokens and API traffic are not transport-encrypted; HTTPS is recommended whenever available. Every integration is disabled by default and requires explicit user opt-in. Open-Meteo data is attributed in Settings; its [CC BY 4.0 licence](https://creativecommons.org/licenses/by/4.0/) requires attribution and notice of modifications. The free API is non-commercial only (see [Open-Meteo terms](https://open-meteo.com/en/terms)); commercial distribution requires an owner-approved paid plan.
 - **Localization**: Seven resource locales: English (default), Russian, Simplified Chinese, Hindi, Spanish, Arabic (RTL), and French, plus an in-app language picker. Locale key coverage is not yet fully at parity; missing translations fall back to default resources.
 - **Theming**: Four central-token palettes paired with Light, Dark, System, and Scheduled modes, Dynamic Color option, shared corner radius, card/time scaling, surface opacity, and Reduce Motion support.
 
@@ -57,6 +57,8 @@ The codebase follows a layered MVVM structure with immutable state holders (`Vie
 | Phase 05 | Adaptive UI, accessibility, privacy, alarm lifecycle, and visual QA | In progress; device acceptance pending |
 
 Detailed task tracking, including deferred design unification items, is maintained in [TASK.md](TASK.md).
+
+The sideload update lifecycle, signer continuity rules, notification behavior and installer safeguards are documented in [docs/updates.md](docs/updates.md).
 
 ## Requirements and Build Instructions
 
@@ -84,6 +86,7 @@ Configure release signing through environment variables matching `app/build.grad
 export KEYSTORE_PATH=/path/to/my-upload-key.jks
 export STORE_PASSWORD=your_store_password
 export KEY_PASSWORD=your_key_password
+export EXPECTED_CERT_SHA256=owner_pinned_certificate_sha256_without_or_with_colons
 
 ./gradlew :app:assembleRelease :app:bundleRelease
 ```
@@ -102,14 +105,16 @@ The CI pipeline runs:
 
 All third-party GitHub Actions are pinned to full commit SHAs. Job permissions are scoped to the minimum required. CodeQL and Scorecard upload SARIF to the repository Security tab; OSV, Trivy, Gitleaks and coverage reports are retained as workflow logs/artifacts.
 
-The `v0.911.2026` personal release is explicitly unverified: run `51139204863` failed its Robolectric, instrumentation, CodeQL Java/Kotlin and zizmor checks. The tag workflow publishes APK/AAB artifacts signed with a temporary CI-generated key, plus SBOM and SHA-256 checksums, despite failed validation at the owner's direction. The About screen can confirm that the matching GitHub Release and unique verification code exist; this is an availability marker only, not APK integrity or signer verification. The temporary signing key is not retained, so later releases may not install as in-place updates. Google Play publication is separate.
+The `v0.911.2026` personal release is explicitly unverified: its validation run (`51147938044`) failed Robolectric, instrumentation and security checks. It was published by a one-time owner-approved exception using a temporary CI-generated key, plus SBOM and SHA-256 checksums. That historical publication job is now disabled. The About screen can confirm that the matching GitHub Release and unique verification code exist; this is an availability marker only, not APK integrity or signer verification. The temporary signing key is not retained, so a later production-signed release may not install as an in-place update. Google Play publication is separate.
+
+The next candidate is `v0.912.2026` (`versionCode=2`). It must not be tagged or published until the exact-SHA unit/Robolectric, coverage, API 36 instrumentation, CodeQL and security gates pass; the production-signing environment has required owner review; and APK/AAB signatures match an independently pinned durable upload-certificate fingerprint. The release workflow also emits and verifies GitHub SLSA provenance for the exact source ref/SHA and a separate SBOM attestation. The old `v0.911.2026` tag and release must not be overwritten or reused.
 
 ## Privacy and Model Notes
 
 - Daylight Wake-up 0.3.1 outputs relative candidate rankings, not clinical probabilities or medical advice.
 - Process C remains inactive unless a valid biological phase anchor is provided.
 - Consumer sleep records and modelled room daylight estimates are explicitly labeled and are never presented as PSG or calibrated melanopic EDI sensor measurements.
-- Home Assistant credentials are encrypted on-device using Android Keystore and are never hardcoded or written to logs.
+- Home Assistant credentials are encrypted at rest on-device using Android Keystore and are never hardcoded or written to logs. HTTP endpoints may be local or public; when HTTP is used, bearer tokens and API traffic are sent without transport encryption and may be exposed to network observers or interception. The app warns about this risk; use HTTPS whenever the HA server supports it.
 - Connectivity toggles manage only app-level data sources and never alter system Wi-Fi or cellular radio state.
 
 ## License

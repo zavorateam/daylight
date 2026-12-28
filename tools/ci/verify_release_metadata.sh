@@ -18,7 +18,7 @@ printf 'applicationId=%s\nversionName=%s\nversionCode=%s\nminSdk=%s\ntargetSdk=%
   "$application_id" "$version_name" "$version_code" "$min_sdk" "$target_sdk"
 
 test "$application_id" = "ru.zavorateam.daylightclock.vkmpzq"
-test "$version_name" = "0.911.2026"
-test "$version_code" = "1"
+test "$version_name" = "0.912.2026"
+test "$version_code" = "2"
 test "$min_sdk" = "24"
 test "$target_sdk" = "37"

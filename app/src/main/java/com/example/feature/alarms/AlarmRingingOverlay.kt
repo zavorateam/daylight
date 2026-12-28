@@ -20,17 +20,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
@@ -47,6 +51,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -55,6 +61,7 @@ import com.example.design.DaylightTheme
 import com.example.design.StatusBadge
 import com.example.design.TimeDisplay
 import com.example.domain.AlarmItem
+import com.example.platform.AlarmQuestPrompt
 import com.example.domain.ClockFormat
 import com.example.domain.TimeFormatting
 import com.example.platform.ActiveAlarmAudioStatus
@@ -230,6 +237,16 @@ fun AlarmRingingOverlay(
     startedAtElapsedMs: Long = 0L,
     audioStatus: ActiveAlarmAudioStatus = ActiveAlarmAudioStatus.PLAYING,
     notificationPosted: Boolean = true,
+    questPrompt: AlarmQuestPrompt? = null,
+    questGenerationToken: Long = questPrompt?.generationToken ?: 0L,
+    questSolved: Boolean = false,
+    questRecoveryArmed: Boolean = false,
+    questFeedback: String? = null,
+    onQuestSubmit: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onArmQuestRecovery: (Long, Long) -> Unit = { _, _ -> },
+    onConfirmQuestRecovery: (Long, Long) -> Unit = { _, _ -> },
+    onSnoozeForGeneration: ((Long, Long) -> Unit)? = null,
+    onStopForGeneration: ((Long, Long) -> Unit)? = null,
     onSnooze: () -> Unit,
     onStop: () -> Unit,
     elapsedOverrideMsForTest: Long? = null
@@ -284,6 +301,7 @@ fun AlarmRingingOverlay(
         TimeFormatting.formatAlarmDisplay(alarm.hour24, alarm.minute, clockFormat)
     }
     val displayLabel = alarm.label.ifBlank { stringResource(R.string.alarm_default_label) }
+    var questAnswer by remember(alarm.id, questPrompt?.generationToken) { mutableStateOf("") }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -361,7 +379,8 @@ fun AlarmRingingOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -411,6 +430,98 @@ fun AlarmRingingOverlay(
                         .padding(horizontal = 8.dp)
                         .testTag("ringing_alarm_label")
                 )
+                if (alarm.questEnabled) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.alarm_quest_prompt),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primaryText,
+                        textAlign = TextAlign.Center
+                    )
+                    if (questPrompt != null) {
+                        Text(
+                            text = stringResource(R.string.alarm_quest_difficulty) + ": " + stringResource(
+                                when (questPrompt.difficulty) {
+                                    com.example.domain.AlarmQuestDifficulty.EASY -> R.string.alarm_quest_easy
+                                    com.example.domain.AlarmQuestDifficulty.MEDIUM -> R.string.alarm_quest_medium
+                                    com.example.domain.AlarmQuestDifficulty.HARD -> R.string.alarm_quest_hard
+                                }
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.secondaryText,
+                            modifier = Modifier.testTag("ringing_quest_difficulty")
+                        )
+                        Text(
+                            text = questPrompt.expression,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.primaryText,
+                            modifier = Modifier.testTag("ringing_quest_expression")
+                        )
+                        OutlinedTextField(
+                            value = questAnswer,
+                            onValueChange = { value ->
+                                if (value.length <= 8 && value.all { it.isDigit() || it == '-' || it.isWhitespace() }) {
+                                    questAnswer = value
+                                }
+                            },
+                            label = { Text(stringResource(R.string.alarm_quest_answer)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ringing_quest_answer")
+                        )
+                        Button(
+                            onClick = { onQuestSubmit(questPrompt.alarmId, questPrompt.generationToken, questAnswer) },
+                            enabled = questAnswer.isNotBlank() && !questSolved,
+                            modifier = Modifier.testTag("ringing_quest_submit")
+                        ) { Text(stringResource(R.string.alarm_quest_submit)) }
+                        questFeedback?.let { feedback ->
+                            Text(
+                                text = feedback,
+                                color = palette.secondaryText,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.testTag("ringing_quest_feedback")
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = questFeedback ?: stringResource(R.string.alarm_quest_corrupt),
+                            color = palette.secondaryText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("ringing_quest_unavailable")
+                        )
+                    }
+                    if (!questSolved) {
+                        Text(
+                            text = stringResource(R.string.alarm_quest_recovery),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.secondaryText
+                        )
+                        Text(
+                            text = stringResource(R.string.alarm_quest_recovery_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.secondaryText,
+                            textAlign = TextAlign.Center
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (questRecoveryArmed) onConfirmQuestRecovery(alarm.id, questGenerationToken)
+                                else onArmQuestRecovery(alarm.id, questGenerationToken)
+                            },
+                            modifier = Modifier.testTag(
+                                if (questRecoveryArmed) "ringing_quest_recovery_confirm" else "ringing_quest_recovery_arm"
+                            )
+                        ) {
+                            Text(stringResource(
+                                if (questRecoveryArmed) R.string.alarm_quest_recovery_confirm
+                                else R.string.alarm_quest_recovery_arm
+                            ))
+                        }
+                    }
+                }
             }
 
             Row(
@@ -420,7 +531,9 @@ fun AlarmRingingOverlay(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 OutlinedButton(
-                    onClick = onSnooze,
+                    onClick = {
+                        onSnoozeForGeneration?.invoke(alarm.id, questGenerationToken) ?: onSnooze()
+                    },
                     shape = RoundedCornerShape(24.dp),
                     border = BorderStroke(1.dp, palette.snoozeBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -441,7 +554,10 @@ fun AlarmRingingOverlay(
                     )
                 }
                 Button(
-                    onClick = onStop,
+                    onClick = {
+                        onStopForGeneration?.invoke(alarm.id, questGenerationToken) ?: onStop()
+                    },
+                    enabled = !alarm.questEnabled || questSolved,
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.stopContainer,

@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: read # Default least-privilege access for repository metadata reads.
 
 jobs:
   analysis:
@@ -22,9 +22,9 @@ jobs:
     # Scorecard reads repository metadata and uploads its SARIF security report.
     permissions:
       # Scorecard needs OIDC identity and Security-tab upload access for SARIF.
-      contents: read
-      id-token: write
-      security-events: write
+      contents: read # Scorecard reads repository metadata for supply-chain analysis.
+      id-token: write # Scorecard requests an OIDC token for its GitHub security workflow identity.
+      security-events: write # Uploads the Scorecard SARIF report to GitHub code scanning.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2

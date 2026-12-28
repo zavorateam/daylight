@@ -11,8 +11,8 @@ from pathlib import Path
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 EXPECTED = {
     "package": "ru.zavorateam.daylightclock.vkmpzq",
-    "versionName": "0.911.2026",
-    "versionCode": "1",
+    "versionName": "0.912.2026",
+    "versionCode": "2",
     "minSdkVersion": "24",
     "targetSdkVersion": "37",
 }

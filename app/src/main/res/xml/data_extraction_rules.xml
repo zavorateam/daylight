@@ -7,9 +7,13 @@
     <cloud-backup>
         <!-- Keystore master keys are device-bound; encrypted credential blobs are not restorable. -->
         <exclude domain="sharedpref" path="daylight_secure_creds.xml" />
+        <!-- Exclude the whole Room file because legacy Health Connect rows cannot be filtered per table. -->
+        <exclude domain="database" path="daylight_clock.db" />
     </cloud-backup>
     <device-transfer>
         <!-- Do not transfer ciphertext without its non-exportable Android Keystore key. -->
         <exclude domain="sharedpref" path="daylight_secure_creds.xml" />
+        <!-- Device transfer must not copy legacy Health Connect rows embedded in the Room database. -->
+        <exclude domain="database" path="daylight_clock.db" />
     </device-transfer>
 </data-extraction-rules>

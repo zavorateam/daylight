@@ -1012,7 +1012,6 @@ class AlarmDeliveryReliabilityRobolectricTest {
     @Test
     fun alarmPlaybackServiceStickyRecoveryCleansExpiredGenerationNotification() {
         val now = System.currentTimeMillis()
-        val elapsed = android.os.SystemClock.elapsedRealtime()
         Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 42)
         val owner = ActiveAlarmStateStore.markRinging(
             context,
@@ -1020,9 +1019,9 @@ class AlarmDeliveryReliabilityRobolectricTest {
                 alarmId = 635L,
                 label = "Expired foreground owner",
                 startedAtEpochMs = now - 61_000L,
-                startedAtElapsedMs = 0L,
+                startedAtElapsedMs = 1L,
                 triggerEpochMs = now - 61_000L,
-                bootCount = -1,
+                bootCount = 41,
                 generationToken = 635L,
                 autoStopMinutes = 1
             )

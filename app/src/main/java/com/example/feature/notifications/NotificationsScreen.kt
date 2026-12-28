@@ -58,6 +58,7 @@ fun NotificationsScreen(
     onOpenNotificationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onOpenFullScreenIntentSettings: () -> Unit,
+    onOpenAlarmChannelSettings: () -> Unit = {},
     onSelectFilter: (NotificationFilter) -> Unit,
     onMarkAllRead: () -> Unit,
     onClearAll: () -> Unit,
@@ -100,7 +101,8 @@ fun NotificationsScreen(
                 onOpenNotificationSettings = onOpenNotificationSettings,
                 onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                 showFullScreenIntentStatus = true,
-                onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings
+                onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings,
+                onOpenAlarmChannelSettings = onOpenAlarmChannelSettings
             )
 
             if (items.isEmpty()) {

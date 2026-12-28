@@ -8,4 +8,11 @@
 <full-backup-content>
     <!-- Android Keystore keys are device-bound; never migrate encrypted credential blobs. -->
     <exclude domain="sharedpref" path="daylight_secure_creds.xml" />
+    <!--
+      The Room database also contains legacy Health Connect-derived rows from older builds.
+      Android backup rules operate on files, not individual SQLite tables, so exclude the whole
+      database rather than transfer potentially sensitive health records to another device.
+      This also means alarms, timers, history and Room-backed preferences are not restored.
+    -->
+    <exclude domain="database" path="daylight_clock.db" />
 </full-backup-content>

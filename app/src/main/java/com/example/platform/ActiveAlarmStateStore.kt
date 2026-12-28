@@ -61,6 +61,7 @@ data class ActiveAlarmRecord(
     val vibration: Boolean = true,
     val fadeIn: Boolean = true,
     val generationToken: Long = 0L,
+    val questEnabled: Boolean = false,
     val phase: ActiveAlarmPhase = ActiveAlarmPhase.IDLE,
     val audioStatus: ActiveAlarmAudioStatus = ActiveAlarmAudioStatus.IDLE,
     val notificationPosted: Boolean = false,
@@ -77,6 +78,11 @@ data class ActiveAlarmRecord(
  */
 object ActiveAlarmStateStore {
     private const val PREFS_NAME = "daylight_active_alarm_state"
+    // Long.MAX_VALUE is reserved as an invalid/corrupt sentinel so incrementing a
+    // persisted generation can never wrap into a negative token.
+    private const val MAX_GENERATION_TOKEN = Long.MAX_VALUE - 1L
+    private const val MAX_AUTO_STOP_DURATION_MS = 120L * 60_000L
+    private const val MAX_SAFE_ALARM_TIMESTAMP_MS = Long.MAX_VALUE - MAX_AUTO_STOP_DURATION_MS
 
     private const val KEY_ALARM_ID = "alarm_id"
     private const val KEY_LABEL = "label"
@@ -93,6 +99,7 @@ object ActiveAlarmStateStore {
     private const val KEY_VIBRATION = "vibration"
     private const val KEY_FADE_IN = "fade_in"
     private const val KEY_GENERATION_TOKEN = "generation_token"
+    private const val KEY_QUEST_ENABLED = "quest_enabled"
     private const val KEY_PHASE = "phase"
     private const val KEY_AUDIO_STATUS = "audio_status"
     private const val KEY_NOTIFICATION_POSTED = "notification_posted"
@@ -115,8 +122,22 @@ object ActiveAlarmStateStore {
     fun nextToken(nowEpochMs: Long = System.currentTimeMillis()): Long {
         synchronized(lock) {
             val candidate = maxOf(nowEpochMs, SystemClock.elapsedRealtime())
-            lastToken = if (candidate > lastToken) candidate else lastToken + 1L
+            check(lastToken < MAX_GENERATION_TOKEN) { "Active alarm generation token space exhausted" }
+            lastToken = if (candidate in 1L..MAX_GENERATION_TOKEN && candidate > lastToken) {
+                candidate
+            } else {
+                lastToken + 1L
+            }
             return lastToken
+        }
+    }
+
+    /** Simulates process death for persistence/recovery tests; never used by app flows. */
+    internal fun resetProcessStateForTest() {
+        synchronized(lock) {
+            transientRecord = null
+            lastToken = 0L
+            mutableState.value = ActiveAlarmRecord()
         }
     }
 
@@ -138,13 +159,13 @@ object ActiveAlarmStateStore {
             ) {
                 return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.DUPLICATE)
             }
+            val isExactSnoozeResume = current.phase == ActiveAlarmPhase.SNOOZED &&
+                record.alarmId == current.alarmId && record.isSnooze &&
+                record.triggerEpochMs > 0L && record.triggerEpochMs == current.snoozeTriggerEpochMs
             when (current.phase) {
                 ActiveAlarmPhase.RINGING ->
                     return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.ACTIVE_OWNER)
                 ActiveAlarmPhase.SNOOZED -> {
-                    val isExactSnoozeResume = record.alarmId == current.alarmId &&
-                        record.isSnooze && record.triggerEpochMs > 0L &&
-                        record.triggerEpochMs == current.snoozeTriggerEpochMs
                     if (!isExactSnoozeResume) {
                         return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.ACTIVE_OWNER)
                     }
@@ -153,7 +174,17 @@ object ActiveAlarmStateStore {
                     return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.STALE_SNOOZE)
                 }
             }
-            val normalized = normalizeRingingRecord(context, record)
+            // A Quest snooze resumes the same challenge generation. Preserve its token
+            // and opt-in even if the alarm's editable settings changed while snoozed.
+            val claimRecord = if (isExactSnoozeResume && current.questEnabled) {
+                record.copy(
+                    generationToken = current.generationToken,
+                    questEnabled = current.questEnabled
+                )
+            } else record
+            val normalized = runCatching { normalizeRingingRecord(context, claimRecord) }.getOrElse {
+                return ActiveAlarmClaimResult(ActiveAlarmClaimStatus.PERSISTENCE_FAILED)
+            }
             // A receiver must not start audio or publish a ringing UI unless the
             // generation claim is durable. SharedPreferences may expose a failed
             // commit's in-memory editor values, so pin the previous record in the
@@ -465,11 +496,35 @@ object ActiveAlarmStateStore {
         Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
     }.getOrDefault(-1)
 
-    private fun normalizeRingingRecord(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord = record.copy(
-        phase = ActiveAlarmPhase.RINGING,
-        bootCount = record.bootCount.takeIf { it >= 0 } ?: currentBootCount(context),
-        generationToken = if (record.generationToken > 0L) record.generationToken else nextToken(record.startedAtEpochMs)
-    )
+    private fun normalizeRingingRecord(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord {
+        // Trusted in-process claims from older callers/tests may omit the newer
+        // timing fields. Complete them at claim time; persisted snapshots are never
+        // repaired this way and must pass the strict read validation below.
+        val nowEpochMs = System.currentTimeMillis().coerceIn(1L..MAX_SAFE_ALARM_TIMESTAMP_MS)
+        val startedAtEpochMs = record.startedAtEpochMs.takeIf {
+            it in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS
+        } ?: nowEpochMs
+        val startedAtElapsedMs = record.startedAtElapsedMs.takeIf {
+            it in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS
+        } ?: SystemClock.elapsedRealtime().coerceIn(1L..MAX_SAFE_ALARM_TIMESTAMP_MS)
+        val triggerEpochMs = record.triggerEpochMs.takeIf {
+            it in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS
+        } ?: startedAtEpochMs
+        return record.copy(
+            phase = ActiveAlarmPhase.RINGING,
+            startedAtEpochMs = startedAtEpochMs,
+            startedAtElapsedMs = startedAtElapsedMs,
+            triggerEpochMs = triggerEpochMs,
+            bootCount = record.bootCount.takeIf { it >= 0 } ?: currentBootCount(context),
+            snoozeTriggerEpochMs = record.snoozeTriggerEpochMs.coerceIn(0L..MAX_SAFE_ALARM_TIMESTAMP_MS),
+            snoozeMinutes = record.snoozeMinutes.coerceIn(1..120),
+            autoStopMinutes = record.autoStopMinutes.coerceIn(1..120),
+            volume = record.volume.coerceIn(0..100),
+            generationToken = record.generationToken.takeIf {
+                it in 1L..MAX_GENERATION_TOKEN
+            } ?: nextToken()
+        )
+    }
 
     /**
      * A lost Handler fallback or missed AlarmManager delivery must not let an
@@ -500,41 +555,108 @@ object ActiveAlarmStateStore {
 
     private fun readLocked(context: Context): ActiveAlarmRecord {
         transientRecord?.let { return it }
-        val prefs = sharedPreferencesForTest
-            ?: context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val alarmId = prefs.getLong(KEY_ALARM_ID, -1L)
-        val phaseName = prefs.getString(KEY_PHASE, ActiveAlarmPhase.IDLE.name)
-        val phase = ActiveAlarmPhase.entries.firstOrNull { it.name == phaseName } ?: ActiveAlarmPhase.IDLE
-        val audioName = prefs.getString(KEY_AUDIO_STATUS, ActiveAlarmAudioStatus.IDLE.name)
-        val audioStatus = ActiveAlarmAudioStatus.entries.firstOrNull { it.name == audioName } ?: ActiveAlarmAudioStatus.IDLE
-        val token = prefs.getLong(KEY_GENERATION_TOKEN, 0L)
-        if (token > lastToken) lastToken = token
+        val prefs = try {
+            sharedPreferencesForTest
+                ?: context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        } catch (_: RuntimeException) {
+            return publishCorruptIdle(context)
+        }
+
+        // A typed SharedPreferences getter throws ClassCastException when a key was
+        // written with another type. Read the entire snapshot as untrusted; never
+        // combine defaults from a malformed RINGING record into a replayable owner.
+        var malformed = false
+        fun readLong(key: String, default: Long): Long = try {
+            prefs.getLong(key, default)
+        } catch (_: Exception) {
+            malformed = true
+            default
+        }
+        fun readInt(key: String, default: Int): Int = try {
+            prefs.getInt(key, default)
+        } catch (_: Exception) {
+            malformed = true
+            default
+        }
+        fun readBoolean(key: String, default: Boolean): Boolean = try {
+            prefs.getBoolean(key, default)
+        } catch (_: Exception) {
+            malformed = true
+            default
+        }
+        fun readString(key: String, default: String?): String? = try {
+            prefs.getString(key, default)
+        } catch (_: Exception) {
+            malformed = true
+            default
+        }
+
+        val alarmId = readLong(KEY_ALARM_ID, -1L)
+        val phaseName = readString(KEY_PHASE, ActiveAlarmPhase.IDLE.name)
+        val phase = ActiveAlarmPhase.entries.firstOrNull { it.name == phaseName } ?: run {
+            malformed = true
+            ActiveAlarmPhase.IDLE
+        }
+        val audioName = readString(KEY_AUDIO_STATUS, ActiveAlarmAudioStatus.IDLE.name)
+        val audioStatus = ActiveAlarmAudioStatus.entries.firstOrNull { it.name == audioName } ?: run {
+            malformed = true
+            ActiveAlarmAudioStatus.IDLE
+        }
+        val token = readLong(KEY_GENERATION_TOKEN, 0L)
         val stored = ActiveAlarmRecord(
             alarmId = alarmId,
-            label = prefs.getString(KEY_LABEL, "").orEmpty(),
-            startedAtEpochMs = prefs.getLong(KEY_STARTED_EPOCH, 0L),
-            startedAtElapsedMs = prefs.getLong(KEY_STARTED_ELAPSED, 0L),
-            triggerEpochMs = prefs.getLong(KEY_TRIGGER_EPOCH, 0L),
-            snoozeTriggerEpochMs = prefs.getLong(KEY_SNOOZE_TRIGGER_EPOCH, 0L),
-            bootCount = prefs.getInt(KEY_BOOT_COUNT, -1),
-            isSnooze = prefs.getBoolean(KEY_IS_SNOOZE, false),
-            dawnMode = prefs.getBoolean(KEY_DAWN_MODE, false),
-            snoozeMinutes = prefs.getInt(KEY_SNOOZE_MINUTES, 10),
-            autoStopMinutes = prefs.getInt(KEY_AUTO_STOP_MINUTES, 15),
-            volume = prefs.getInt(KEY_VOLUME, 72),
-            vibration = prefs.getBoolean(KEY_VIBRATION, true),
-            fadeIn = prefs.getBoolean(KEY_FADE_IN, true),
+            label = readString(KEY_LABEL, "").orEmpty(),
+            startedAtEpochMs = readLong(KEY_STARTED_EPOCH, 0L),
+            startedAtElapsedMs = readLong(KEY_STARTED_ELAPSED, 0L),
+            triggerEpochMs = readLong(KEY_TRIGGER_EPOCH, 0L),
+            snoozeTriggerEpochMs = readLong(KEY_SNOOZE_TRIGGER_EPOCH, 0L),
+            bootCount = readInt(KEY_BOOT_COUNT, -1),
+            isSnooze = readBoolean(KEY_IS_SNOOZE, false),
+            dawnMode = readBoolean(KEY_DAWN_MODE, false),
+            snoozeMinutes = readInt(KEY_SNOOZE_MINUTES, 10),
+            autoStopMinutes = readInt(KEY_AUTO_STOP_MINUTES, 15),
+            volume = readInt(KEY_VOLUME, 72),
+            vibration = readBoolean(KEY_VIBRATION, true),
+            fadeIn = readBoolean(KEY_FADE_IN, true),
             generationToken = token,
+            questEnabled = readBoolean(KEY_QUEST_ENABLED, false),
             phase = phase,
             audioStatus = audioStatus,
-            notificationPosted = prefs.getBoolean(KEY_NOTIFICATION_POSTED, false),
-            lastError = prefs.getString(KEY_LAST_ERROR, null)
+            notificationPosted = readBoolean(KEY_NOTIFICATION_POSTED, false),
+            lastError = readString(KEY_LAST_ERROR, null)
         )
+        val invalidRange = stored.alarmId < -1L ||
+            stored.startedAtEpochMs < 0L ||
+            stored.startedAtElapsedMs < 0L ||
+            stored.triggerEpochMs < 0L ||
+            stored.snoozeTriggerEpochMs < 0L ||
+            stored.snoozeTriggerEpochMs > MAX_SAFE_ALARM_TIMESTAMP_MS ||
+            stored.bootCount < -1 ||
+            stored.snoozeMinutes !in 1..120 ||
+            stored.autoStopMinutes !in 1..120 ||
+            stored.volume !in 0..100 ||
+            stored.generationToken !in 0L..MAX_GENERATION_TOKEN ||
+            (stored.phase == ActiveAlarmPhase.RINGING && stored.alarmId <= 0L) ||
+            (stored.phase == ActiveAlarmPhase.RINGING && !hasCompleteRingingFields(stored)) ||
+            (stored.phase == ActiveAlarmPhase.SNOOZED &&
+                (stored.alarmId <= 0L || stored.snoozeTriggerEpochMs <= 0L || stored.generationToken <= 0L ||
+                    !hasCompleteRingingFields(stored)))
+        if (malformed || invalidRange) return publishCorruptIdle(context)
+
+        // Only a fully decoded and validated snapshot may influence future token
+        // allocation. In particular, malformed Long.MAX_VALUE data cannot poison it.
+        if (stored.generationToken > lastToken) lastToken = stored.generationToken
+
         if (stored.isRinging && stored.generationToken <= 0L) {
             // Upgrade an in-flight pre-generation record before accepting any legacy
             // tokenless notification/AlarmManager action against it.
+            // A wall-clock timestamp is persisted data, not an identity source. Do not
+            // let a valid-range but implausibly large timestamp exhaust generation IDs.
+            val upgradedToken = runCatching { nextToken() }.getOrElse {
+                return publishCorruptIdle(context)
+            }
             val upgraded = stored.copy(
-                generationToken = nextToken(stored.startedAtEpochMs),
+                generationToken = upgradedToken,
                 bootCount = stored.bootCount.takeIf { it >= 0 } ?: currentBootCount(context)
             )
             if (persistLocked(context, upgraded)) {
@@ -550,6 +672,23 @@ object ActiveAlarmStateStore {
             return failed
         }
         return stored
+    }
+
+    private fun hasCompleteRingingFields(record: ActiveAlarmRecord): Boolean =
+        record.alarmId > 0L && record.startedAtEpochMs in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS &&
+            record.startedAtElapsedMs in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS &&
+            record.triggerEpochMs in 1L..MAX_SAFE_ALARM_TIMESTAMP_MS
+
+    private fun publishCorruptIdle(context: Context): ActiveAlarmRecord {
+        val safe = ActiveAlarmRecord(
+            phase = ActiveAlarmPhase.IDLE,
+            audioStatus = ActiveAlarmAudioStatus.ERROR,
+            lastError = "Malformed persisted active alarm state"
+        )
+        val persisted = runCatching { persistLocked(context, safe) }.getOrDefault(false)
+        transientRecord = safe.takeUnless { persisted }
+        mutableState.value = safe
+        return safe
     }
 
     private fun persistAndPublishLocked(context: Context, record: ActiveAlarmRecord): ActiveAlarmRecord {
@@ -569,29 +708,32 @@ object ActiveAlarmStateStore {
     }
 
     private fun persistLocked(context: Context, record: ActiveAlarmRecord): Boolean {
-        val prefs = sharedPreferencesForTest
-            ?: context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val editor = prefs.edit()
-            .putLong(KEY_ALARM_ID, record.alarmId)
-            .putString(KEY_LABEL, record.label)
-            .putLong(KEY_STARTED_EPOCH, record.startedAtEpochMs)
-            .putLong(KEY_STARTED_ELAPSED, record.startedAtElapsedMs)
-            .putLong(KEY_TRIGGER_EPOCH, record.triggerEpochMs)
-            .putLong(KEY_SNOOZE_TRIGGER_EPOCH, record.snoozeTriggerEpochMs)
-            .putInt(KEY_BOOT_COUNT, record.bootCount)
-            .putBoolean(KEY_IS_SNOOZE, record.isSnooze)
-            .putBoolean(KEY_DAWN_MODE, record.dawnMode)
-            .putInt(KEY_SNOOZE_MINUTES, record.snoozeMinutes)
-            .putInt(KEY_AUTO_STOP_MINUTES, record.autoStopMinutes)
-            .putInt(KEY_VOLUME, record.volume)
-            .putBoolean(KEY_VIBRATION, record.vibration)
-            .putBoolean(KEY_FADE_IN, record.fadeIn)
-            .putLong(KEY_GENERATION_TOKEN, record.generationToken)
-            .putString(KEY_PHASE, record.phase.name)
-            .putString(KEY_AUDIO_STATUS, record.audioStatus.name)
-            .putBoolean(KEY_NOTIFICATION_POSTED, record.notificationPosted)
-            .putString(KEY_LAST_ERROR, record.lastError)
-        return !forceCommitFailureForTest && editor.commit()
+        return runCatching {
+            val prefs = sharedPreferencesForTest
+                ?: context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+                .putLong(KEY_ALARM_ID, record.alarmId)
+                .putString(KEY_LABEL, record.label)
+                .putLong(KEY_STARTED_EPOCH, record.startedAtEpochMs)
+                .putLong(KEY_STARTED_ELAPSED, record.startedAtElapsedMs)
+                .putLong(KEY_TRIGGER_EPOCH, record.triggerEpochMs)
+                .putLong(KEY_SNOOZE_TRIGGER_EPOCH, record.snoozeTriggerEpochMs)
+                .putInt(KEY_BOOT_COUNT, record.bootCount)
+                .putBoolean(KEY_IS_SNOOZE, record.isSnooze)
+                .putBoolean(KEY_DAWN_MODE, record.dawnMode)
+                .putInt(KEY_SNOOZE_MINUTES, record.snoozeMinutes)
+                .putInt(KEY_AUTO_STOP_MINUTES, record.autoStopMinutes)
+                .putInt(KEY_VOLUME, record.volume)
+                .putBoolean(KEY_VIBRATION, record.vibration)
+                .putBoolean(KEY_FADE_IN, record.fadeIn)
+                .putLong(KEY_GENERATION_TOKEN, record.generationToken)
+                .putBoolean(KEY_QUEST_ENABLED, record.questEnabled)
+                .putString(KEY_PHASE, record.phase.name)
+                .putString(KEY_AUDIO_STATUS, record.audioStatus.name)
+                .putBoolean(KEY_NOTIFICATION_POSTED, record.notificationPosted)
+                .putString(KEY_LAST_ERROR, record.lastError)
+            !forceCommitFailureForTest && editor.commit()
+        }.getOrDefault(false)
     }
 }
 

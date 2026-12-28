@@ -8,7 +8,7 @@ plugins {
   alias(libs.plugins.google.services) apply false
 }
 
-version = "0.911.2026"
+version = "0.912.2026"
 
 tasks.cyclonedxBom {
   schemaVersion.set(org.cyclonedx.Version.VERSION_16)

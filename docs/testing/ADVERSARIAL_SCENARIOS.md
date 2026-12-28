@@ -19,6 +19,7 @@ Status meanings:
 | Alarm arbitration | Actual process death/reboot while RINGING or SNOOZED | Old RINGING does not resurrect; valid persisted Snooze is reconciled exactly once | Emulator required |
 | Alarm arbitration | Normal alarm reschedule while RINGING | Existing generation's auto-stop PendingIntent remains present | Implemented — CI pending |
 | Alarm arbitration | Room write or notification publication throws after a successful claim | A finite auto-stop remains armed; no permanent owner or unbounded audio | CI required |
+| Alarm delivery | Room alarm read throws, SQLite reports busy/locked, or the database is corrupt | Delivery fails closed without trusting Intent extras; a durable occurrence-specific failure record and user-visible notice are produced; a successful retry clears only the matching occurrence's failure | Implemented — CI pending |
 | Alarm/FGS | Foreground-service start denied or throws | Bounded fallback only; no stale generation can start audio | CI required |
 | Alarm/FGS | Service destroyed while a newer owner claims | Old `onDestroy` cannot stop new playback or cancel its notification | Implemented — CI pending |
 | Alarm/FGS | MediaPlayer delayed error arrives after owner changes | Error callback cannot vibrate or mutate the new owner's state | Implemented — CI pending |

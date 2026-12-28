@@ -84,6 +84,7 @@ import com.example.platform.widgets.WidgetRichContext
 import com.example.platform.widgets.WidgetSnapshot
 import com.example.platform.widgets.WidgetStateStore
 import com.example.platform.widgets.WidgetUpdateCoordinator
+import com.example.platform.widgets.resolveWidgetObserverZone
 
 /** Formats a launcher appWidgetId route key for DownMenuRoute.WidgetConfigurator. */
 fun encodeInstalledWidgetKey(family: WidgetFamily, appWidgetId: Int): String =
@@ -510,13 +511,14 @@ fun WidgetPreview(
     val mutedColor = Color(pal.muted)
     val accentColor = Color(pal.accent)
     val now = remember { System.currentTimeMillis() }
+    val observerZoneId = resolveWidgetObserverZone(snapshot, rich)
 
-    val solar = remember(now, rich.observerLat, rich.observerLon, rich.observerZoneId, rich.observerLocationConfirmed) {
+    val solar = remember(now, rich.observerLat, rich.observerLon, observerZoneId, rich.observerLocationConfirmed) {
         SolarEventsCalculator.compute(
             instantMillis = now,
             latitudeDeg = rich.observerLat,
             longitudeDeg = rich.observerLon,
-            zoneId = rich.observerZoneId.ifBlank { snapshot.homeZoneId },
+            zoneId = observerZoneId,
             locationConfirmed = rich.observerLocationConfirmed
         )
     }
@@ -568,10 +570,12 @@ fun WidgetPreview(
                     ) {
                         Text(
                             text = when (solar.state) {
+                                SolarState.DAWN -> stringResource(R.string.widget_solar_dawn)
                                 SolarState.DAY -> stringResource(R.string.widget_solar_day)
+                                SolarState.DUSK -> stringResource(R.string.widget_solar_dusk)
                                 SolarState.NIGHT -> stringResource(R.string.widget_solar_night)
-                                SolarState.POLAR_DAY -> stringResource(R.string.widget_solar_polar_day)
-                                SolarState.POLAR_NIGHT -> stringResource(R.string.widget_solar_polar_night)
+                                SolarState.POLAR_DAY -> stringResource(R.string.widget_solar_day)
+                                SolarState.POLAR_NIGHT -> stringResource(R.string.widget_solar_night)
                                 SolarState.UNAVAILABLE -> stringResource(R.string.widget_earth_title)
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -581,14 +585,18 @@ fun WidgetPreview(
                         TimeDisplay(
                             text = SolarEventsCalculator.currentMinutesOfDay(
                                 now,
-                                rich.observerZoneId.ifBlank { snapshot.homeZoneId }
+                                observerZoneId
                             )?.let { SolarEventsCalculator.formatMinutes(it, rich.use24Hour).substringBefore(' ') } ?: "—",
                             fontSize = 30.sp,
                             color = textColor
                         )
                         if (showSecondary) {
                             Text(
-                                text = rich.locationLabel.ifBlank { snapshot.homeCityName.ifBlank { snapshot.homeZoneId } },
+                                text = if (!rich.observerLocationConfirmed && snapshot.homeZoneUsesSystemDefault) {
+                                    observerZoneId
+                                } else {
+                                    rich.locationLabel.ifBlank { snapshot.homeCityName.ifBlank { observerZoneId } }
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = mutedColor,
                                 maxLines = 1,
@@ -612,7 +620,7 @@ fun WidgetPreview(
                     DayTimelineWidgetBitmapRenderer.render(
                         input = DayTimelineInput(
                             instantMillis = now,
-                            zoneId = rich.observerZoneId.ifBlank { snapshot.homeZoneId },
+                            zoneId = observerZoneId,
                             use24Hour = rich.use24Hour,
                             solarEvents = solar,
                             bedMinutesOfDay = if (rich.hasConfirmedSchedule) rich.scheduledBedMinutes else null,
